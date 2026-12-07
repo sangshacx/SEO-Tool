@@ -31,6 +31,7 @@
   <div class="nav-section">
     <div class="nav-label">关键词</div>
     <button class="nav-item" data-page="keyword-explorer" data-click="navigate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>关键词分析</button>
+    <button class="nav-item" data-page="keyword-workbench" data-click="navigate">关键词工作台</button>
   </div>
   <div class="nav-section">
     <div class="nav-label">外链</div>
@@ -57,7 +58,7 @@
     <label for="mobile-nav">页面</label>
     <select id="mobile-nav">
       <option value="dashboard">仪表盘</option><option value="site-explorer">站点分析</option>
-      <option value="my-sites">我的站点</option><option value="keyword-explorer">关键词分析</option>
+      <option value="my-sites">我的站点</option><option value="keyword-explorer">关键词分析</option><option value="keyword-workbench">关键词工作台</option>
       <option value="kw-detail" hidden>关键词详情</option><option value="backlinks">外链分析</option>
       <option value="batch">批量域名分析</option><option value="history">分析历史</option>
     </select>
@@ -166,6 +167,77 @@
     </div>
 
     <!-- KEYWORD EXPLORER -->
+    <section class="page keyword-workbench" id="page-keyword-workbench" aria-labelledby="kw-workbench-heading">
+      <header class="workbench-heading">
+        <h1 id="kw-workbench-heading" data-kw-label="title">关键词工作台</h1>
+        <label><span data-kw-label="interface">界面语言</span>
+          <select id="kw-ui-language"><option value="zh">简体中文</option><option value="en">English</option></select>
+        </label>
+      </header>
+      <form id="kw-analysis-form">
+        <p class="workbench-note" data-kw-label="intro"></p>
+        <div class="workbench-controls">
+          <label><span data-kw-label="file">导入 CSV / XLSX</span> <input id="kw-import" type="file" accept=".csv,.xlsx"></label>
+          <button class="btn btn-ghost" id="kw-template" type="button" data-kw-label="template">下载 CSV 模板</button>
+          <label><span data-kw-label="defaultLanguage">默认关键词语言</span>
+            <select id="kw-token-language">
+              <option value="" data-kw-label="auto">自动分词</option>
+              <option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option>
+              <option value="es">Español</option><option value="de">Deutsch</option>
+              <option value="fr">Français</option><option value="pt">Português</option>
+            </select>
+          </label>
+        </div>
+        <label for="kw-paste" data-kw-label="paste">或粘贴关键词，每行一个</label>
+        <textarea id="kw-paste" rows="3" maxlength="384000"></textarea>
+        <button class="btn btn-primary" id="kw-analyze" data-kw-label="analyze">分析粘贴的关键词</button>
+      </form>
+      <p class="workbench-status" id="kw-analysis-status" role="status"></p>
+      <div id="kw-analysis-results" hidden>
+        <div class="workbench-controls">
+          <label><span data-kw-label="view">视图</span>
+            <select id="kw-view"><option value="0" data-kw-label="keywords">关键词</option>
+            <option value="1" data-kw-label="frequency">词频</option>
+            <option value="2">2-gram</option><option value="3">3-gram</option>
+            <option value="4">4-gram</option><option value="5">5-gram</option></select>
+          </label>
+          <label><span data-kw-label="search">搜索关键词或分组</span><input id="kw-filter" type="search"></label>
+          <label><span data-kw-label="intent">意图</span>
+            <select id="kw-intent"><option value="" data-kw-label="all">全部</option>
+              <option value="transactional" data-kw-label="transactional">交易</option>
+              <option value="commercial" data-kw-label="commercial">商业调研</option>
+              <option value="informational" data-kw-label="informational">信息</option>
+              <option value="navigational" data-kw-label="navigational">导航</option>
+              <option value="unknown" data-kw-label="unknown">未判定</option>
+            </select>
+          </label>
+          <label><span data-kw-label="sort">排序</span>
+            <select id="kw-sort"><option value="input" data-kw-label="inputOrder">导入顺序</option>
+              <option value="keyword" data-kw-label="alphabetical">关键词</option>
+              <option value="volume" data-kw-label="volume">搜索量</option>
+              <option value="cpc">CPC</option><option value="kd">KD</option>
+            </select>
+          </label>
+          <label class="workbench-check"><input id="kw-tail" type="checkbox"> <span data-kw-label="tailOnly">只看长尾候选</span></label>
+        </div>
+        <div class="workbench-controls">
+          <form class="workbench-controls" id="kw-mapping">
+            <label><span data-kw-label="destination">目标页面</span><input id="kw-page-target" maxlength="2048" placeholder="/products/gearboxes"></label>
+            <button class="btn btn-ghost" data-kw-label="assign">映射选中行</button>
+          </form>
+          <button class="btn btn-ghost" id="kw-export-csv" data-kw-label="csv">导出 CSV</button>
+          <button class="btn btn-ghost" id="kw-export-xlsx" data-kw-label="xlsx">导出 XLSX</button>
+        </div>
+        <p class="workbench-note" data-kw-label="method"></p>
+        <div class="table-wrap" id="kw-analysis-table"></div>
+        <div class="workbench-controls" id="kw-pagination">
+          <button class="btn btn-ghost" id="kw-prev" data-kw-label="prev">上一页</button>
+          <span id="kw-page-count" aria-live="polite"></span>
+          <button class="btn btn-ghost" id="kw-next" data-kw-label="next">下一页</button>
+        </div>
+      </div>
+    </section>
+
     <div class="page" id="page-keyword-explorer">
       <div class="workspace-actions">
         <button id="kw-mode-single" class="btn btn-ghost active" aria-pressed="true" data-click="keywordSingle">关键词建议</button>
@@ -211,7 +283,7 @@
 <!-- DEBUG MODAL -->
 <div class="modal-overlay" id="debug-modal">
   <div class="modal-box" style="max-width:800px">
-    <div class="modal-hd"><h3>🔍 API 调试 — 外链数据</h3><button class="modal-close" data-click="closeDebugAction">×</button></div>
+    <div class="modal-hd"><h2>🔍 API 调试 — 外链数据</h2><button class="modal-close" data-click="closeDebugAction">×</button></div>
     <div class="modal-body" id="debug-body"><div class="loading">点击下方按钮测试</div></div>
     <div style="padding:16px;border-top:1px solid var(--border);display:flex;gap:8px;flex-wrap:wrap">
       <input type="text" id="debug-domain" placeholder="输入域名" style="flex:1;min-width:200px">

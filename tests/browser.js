@@ -120,6 +120,12 @@ test('desktop workspace, analyses, safe rendering, CSV export, and history', asy
     await page.locator('[data-page="keyword-explorer"]').click();
     await page.getByRole('textbox', { name: '关键词', exact: true }).fill(keyword + '\nsecond keyword');
     await page.locator('#kw-btn').click();
+    await page.getByRole('button', { name: '在关键词工作台分析' }).click();
+    const transferred = page.locator('#kw-analysis-table').getByRole('row').filter({ hasText: keyword });
+    await transferred.getByText('DataForSEO', { exact: true }).waitFor();
+    await transferred.getByText('2026-01-01', { exact: true }).waitFor();
+    await transferred.getByText('US', { exact: true }).waitFor();
+    await page.locator('[data-page="keyword-explorer"]').click();
     await page.locator('#kwr-main').getByText(keyword, { exact: true }).first().click();
     await page.getByRole('button', { name: 'SERP 排名', exact: false }).click();
     await page.getByText('SERP fixture', { exact: true }).waitFor();
@@ -162,4 +168,58 @@ test('mobile navigation, theme, status dialog, keyword batch, and no horizontal 
   } finally {
     await page.close();
   }
+});
+
+test('desktop workbench imports CSV, maps and exports XLSX, then reimports it under CSP', async () => {
+  const page = await browser.newPage({ acceptDownloads: true });
+  try {
+    await fixtures(page);
+    await page.goto(base);
+    await page.locator('[data-page="keyword-workbench"]').click();
+    await page.locator('#kw-import').setInputFiles({
+      name: 'keywords.csv', mimeType: 'text/csv', buffer: Buffer.from(
+        'keyword,language,country,volume,cpc,kd,source,date,serp\n' +
+        'buy gear pump now,en,US,12,0,5,Fixture,2026-01-01,https://example.org/\n' +
+        'buy gear pump,en,US,8,1.1,15,Fixture,2026-01-01,https://example.org/\n')
+    });
+    const workbench = page.locator('#page-keyword-workbench');
+    await workbench.getByText('buy gear pump now', { exact: true }).waitFor();
+    await workbench.getByRole('checkbox', { name: '选择 buy gear pump now' }).check();
+    await page.locator('#kw-page-target').fill('/pumps');
+    await workbench.getByRole('button', { name: '映射选中行' }).click();
+    await workbench.getByText('/pumps', { exact: true }).waitFor();
+    const download = page.waitForEvent('download');
+    await workbench.getByRole('button', { name: '导出 XLSX' }).click();
+    const exported = await download;
+    assert.equal(exported.suggestedFilename(), 'seo-keywords.xlsx');
+    const bytes = await (await import('node:fs/promises')).readFile(await exported.path());
+    await page.locator('#kw-paste').fill('temporary replacement');
+    await workbench.getByRole('button', { name: '分析粘贴的关键词' }).click();
+    await workbench.getByText('temporary replacement', { exact: true }).waitFor();
+    await page.locator('#kw-import').setInputFiles({ name: 'roundtrip.xlsx', mimeType: 'application/octet-stream', buffer: bytes });
+    await workbench.getByRole('status').getByText(/^2 个关键词/).waitFor();
+    await workbench.getByText('/pumps', { exact: true }).waitFor();
+    await page.locator('#kw-view').selectOption('2');
+    await workbench.getByText('gear pump', { exact: true }).waitFor();
+    await page.locator('#kw-ui-language').selectOption('en');
+    await workbench.getByRole('heading', { name: 'Keyword Workbench' }).waitFor();
+  } finally { await page.close(); }
+});
+
+test('mobile workbench runs local multilingual analysis and filters long-tail rows', async () => {
+  const page = await browser.newPage({ ...devices['Pixel 7'] });
+  let paidCalls = 0;
+  try {
+    await fixtures(page);
+    page.on('request', request => { if (request.url().includes('/api/dataforseo/')) paidCalls++; });
+    await page.goto(base);
+    await page.getByLabel('页面', { exact: true }).selectOption('keyword-workbench');
+    await page.locator('#kw-paste').fill('how to choose a gear pump\n齿轮泵\n齿轮泵');
+    await page.getByRole('button', { name: '分析粘贴的关键词' }).click();
+    await page.locator('#kw-analysis-status').getByText(/去重 1 行/).waitFor();
+    await page.locator('#kw-tail').check();
+    assert.equal(await page.locator('#kw-analysis-table tbody tr').count(), 1);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    assert.equal(paidCalls, 0);
+  } finally { await page.close(); }
 });

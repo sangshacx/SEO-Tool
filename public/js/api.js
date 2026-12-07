@@ -32,6 +32,12 @@ async function fetchJson(method, path, payload) {
   return data;
 }
 
+function attachProvenance(data) {
+  return { ...data, tasks: Array.isArray(data.tasks) ? data.tasks.map(task => ({
+    ...task, seo_pro: data.seo_pro
+  })) : [] };
+}
+
 function runTask(path, task) {
   const payload = JSON.stringify([task]);
   const key = path + payload;
@@ -42,7 +48,7 @@ function runTask(path, task) {
   const request = new Promise((resolve, reject) => {
     queue.push(async () => {
       try {
-        resolve(await fetchJson('POST', path, payload));
+        resolve(attachProvenance(await fetchJson('POST', path, payload)));
       } catch (error) {
         if (banner) {
           banner.textContent = error.message;

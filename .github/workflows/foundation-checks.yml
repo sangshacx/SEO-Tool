@@ -2,7 +2,7 @@ name: SEO Pro foundation checks
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/seo-pro-v2]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +25,7 @@ jobs:
       - run: npm audit --omit=dev
       - run: cmp node_modules/dompurify/dist/purify.min.js public/js/vendor/dompurify.js
       - run: npm run vendor:jose && git diff --exit-code -- src/server/vendor
+      - run: npm run vendor:xlsx && git diff --exit-code -- public/js/vendor
       - run: npm run check:build
       - run: npx wrangler d1 migrations apply SEO_DB --local --config wrangler.local.jsonc
       - run: npx playwright-core install --with-deps chromium

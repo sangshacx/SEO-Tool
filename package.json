@@ -7,7 +7,8 @@
     "check:build": "wrangler pages functions build functions --outdir /tmp/seo-pro-functions-build",
     "dev": "wrangler pages dev public --port 3000 --compatibility-date 2026-01-01 --d1 SEO_DB=00000000-0000-4000-8000-000000000001 --binding DATAFORSEO_ENABLED=false",
     "test:browser": "node --test tests/browser.js",
-    "vendor:jose": "node scripts/vendor-jose.js"
+    "vendor:jose": "node scripts/vendor-jose.js",
+    "vendor:xlsx": "node scripts/vendor-xlsx.js"
   },
   "dependencies": {
     "dompurify": "3.5.1",
@@ -16,6 +17,11 @@
   "devDependencies": {
     "esbuild": "0.28.2",
     "playwright-core": "1.65.2",
-    "wrangler": "4.171.0"
+    "read-excel-file": "9.3.24",
+    "wrangler": "4.171.0",
+    "write-excel-file": "4.1.7"
+  },
+  "overrides": {
+    "minimatch": "11.0.10"
   }
 }
