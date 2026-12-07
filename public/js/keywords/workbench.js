@@ -1,0 +1,211 @@
+import { analyze, columns, frequency, normalizeRows, validPage } from './analysis.js';
+import { importFile, makeXlsx } from './files.js';
+import { csvCell, dlCsv, download } from '../ui.js';
+
+const zh = {
+  title:'关键词工作台', interface:'界面语言', intro:'文件留在浏览器。支持 UTF-8 或带 BOM 的 UTF-16 CSV，以及 XLSX 第一张工作表，每次最多 1,500 行。',
+  file:'导入 CSV / XLSX', template:'下载 CSV 模板', defaultLanguage:'默认关键词语言', auto:'自动分词', paste:'或粘贴关键词，每行一个',
+  analyze:'分析粘贴的关键词', view:'视图', keywords:'关键词', frequency:'词频', search:'搜索词、市场、页面或分组',
+  intent:'意图', all:'全部', transactional:'交易', commercial:'商业调研', informational:'信息', navigational:'导航', unknown:'未判定',
+  sort:'排序', inputOrder:'导入顺序', alphabetical:'关键词', volume:'搜索量', tailOnly:'只看长尾候选', destination:'目标页面',
+  assign:'映射选中行', csv:'导出 CSV', xlsx:'导出 XLSX', prev:'上一页', next:'下一页',
+  method:'主题按词项重合度分组。SERP 按导入的前十条 URL 分组。意图和商业价值是规则估算，长尾候选为至少四个词项。导出包含当前筛选结果。',
+  keyword:'关键词', country:'国家', language:'语言', value:'商业价值', tail:'长尾候选', topic:'主题', serpGroup:'SERP 组',
+  source:'来源', date:'查询日期', page:'目标页面', high:'高', medium:'中', low:'低', yes:'是', no:'否',
+  phrase:'词项', count:'出现次数', keywordCount:'覆盖关键词', select:'选择', selectPage:'全选当前页',
+  empty:'没有匹配结果。', EMPTY:'没有可用的关键词。', MISSING_HEADER:'首行需要 keyword 或 关键词 列。',
+  DUPLICATE_HEADER:'同一个字段有重复的列名。', INVALID_CSV:'CSV 格式或引号不正确。', ROW_LIMIT:'每次最多处理 1,500 行。', FILE_LIMIT:'文件过大或压缩后展开量超限。',
+  INVALID_XLSX:'无法读取 XLSX 第一张工作表。', INVALID_FILE:'请选择 CSV 或 XLSX。', error:'文件处理失败。请确认编码和文件格式。',
+  mappingError:'请选择关键词并输入站内路径或 HTTP(S) URL。', imported:(rows, duplicates, incomplete, skipped) =>
+    rows + ' 个关键词 · 去重 ' + duplicates + ' 行 · 未采用 ' + incomplete + ' 个缺少出处或无效的指标 · 跳过 ' + skipped + ' 行',
+  mapped: count => '已更新 ' + count + ' 个关键词的目标页面。'
+};
+const en = {
+  title:'Keyword Workbench', interface:'Interface language', intro:'Files stay in your browser. Import UTF-8 or BOM-marked UTF-16 CSV, or the first XLSX sheet, up to 1,500 rows.',
+  file:'Import CSV / XLSX', template:'Download CSV template', defaultLanguage:'Default keyword language', auto:'Automatic segmentation',
+  paste:'Or paste one keyword per line', analyze:'Analyze pasted keywords', view:'View', keywords:'Keywords', frequency:'Word frequency',
+  search:'Search terms, markets, pages or groups', intent:'Intent', all:'All', transactional:'Transactional', commercial:'Commercial research',
+  informational:'Informational', navigational:'Navigational', unknown:'Unclassified', sort:'Sort', inputOrder:'Import order', alphabetical:'Keyword',
+  volume:'Search volume', tailOnly:'Long-tail candidates', destination:'Target page', assign:'Map selected rows', csv:'Export CSV', xlsx:'Export XLSX',
+  prev:'Previous', next:'Next', method:'Topics use token overlap. SERP groups use the first ten imported URLs. Intent and commercial value are rule-based estimates. Long-tail candidates have at least four tokens. Exports include all filtered rows.',
+  keyword:'Keyword', country:'Country', language:'Language', value:'Commercial value', tail:'Long-tail candidate', topic:'Topic',
+  serpGroup:'SERP group', source:'Source', date:'Query date', page:'Target page', high:'High', medium:'Medium', low:'Low', yes:'Yes', no:'No',
+  phrase:'Term', count:'Occurrences', keywordCount:'Keywords covered', select:'Select', selectPage:'Select current page', empty:'No matching results.',
+  EMPTY:'No usable keywords.', MISSING_HEADER:'Add a keyword column to the first row.', DUPLICATE_HEADER:'A field has duplicate column headers.', INVALID_CSV:'The CSV format or quoting is invalid.',
+  ROW_LIMIT:'Limit: 1,500 rows.', FILE_LIMIT:'The file exceeds the size or expansion limit.', INVALID_XLSX:'Cannot read the first XLSX worksheet.',
+  INVALID_FILE:'Select a CSV or XLSX file.', error:'Could not process the file. Check the format and encoding.',
+  mappingError:'Select keywords and enter a site path or HTTP(S) URL.', imported:(rows, duplicates, incomplete, skipped) =>
+    rows + ' keywords · ' + duplicates + ' duplicate rows · ' + incomplete + ' metrics omitted · ' + skipped + ' skipped rows',
+  mapped: count => 'Target page updated for ' + count + ' keywords.'
+};
+
+const field = id => document.getElementById('kw-' + id);
+const label = key => locale[key] ?? key;
+const root = document.getElementById('page-keyword-workbench');
+const PAGE_SIZE = 25;
+const rowColumns = ['keyword', 'country', 'language', 'intent', 'value', 'tail', 'topic', 'serpGroup', 'volume', 'cpc', 'kd', 'source', 'date', 'page'];
+let locale = zh;
+let dataset = [];
+let selected = new Set();
+let page = 0;
+let notice = null;
+
+const element = (tag, text) => {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  return node;
+};
+
+function status(key, ...args) {
+  notice = [key, args];
+  const message = locale[key] ?? locale.error;
+  field('analysis-status').textContent = typeof message === 'function' ? message(...args) : message;
+}
+
+function applyLanguage() {
+  const english = field('ui-language').value === 'en';
+  locale = english ? en : zh;
+  root.lang = english ? 'en' : 'zh-CN';
+  for (const node of root.querySelectorAll('[data-kw-label]')) node.textContent = label(node.dataset.kwLabel);
+  const navButton = document.querySelector('[data-page="keyword-workbench"]');
+  const navOption = document.querySelector('#mobile-nav option[value="keyword-workbench"]');
+  navButton.textContent = navOption.textContent = locale.title;
+  if (root.classList.contains('active')) document.getElementById('topbar-title').textContent = locale.title;
+  if (notice) status(notice[0], ...notice[1]);
+  render();
+}
+
+function filteredRows() {
+  const query = field('filter').value.normalize('NFKC').trim().toLowerCase();
+  const intent = field('intent').value;
+  const rows = dataset.filter(row => (!intent || row.intent === intent) && (!field('tail').checked || row.longTail) &&
+    (!query || [row.keyword, row.country, row.language, row.topic, row.serpGroup, row.page].some(value =>
+      value.toLowerCase().includes(query))));
+  const sort = field('sort').value;
+  if (sort === 'keyword') rows.sort((a, b) => a.keyword.localeCompare(b.keyword));
+  else if (sort !== 'input') rows.sort((a, b) => (b[sort] ?? -1) - (a[sort] ?? -1));
+  return rows;
+}
+
+function view() {
+  const rows = filteredRows();
+  const size = Number(field('view').value);
+  return size ? { rows: frequency(rows, size), keys: ['phrase', 'count', 'keywords'], frequencyView: true }
+    : { rows, keys: rowColumns, frequencyView: false };
+}
+
+function value(row, key, display) {
+  if (key === 'tail') return display ? label(row.longTail ? 'yes' : 'no') : row.longTail ? 'yes' : 'no';
+  if (key === 'serp') return row.serp.join(' | ');
+  if (display && (key === 'intent' || key === 'value')) return label(row[key]);
+  return row[key];
+}
+
+function checkbox(name, checked, onChange) {
+  const input = element('input');
+  input.type = 'checkbox';
+  input.setAttribute('aria-label', name);
+  input.checked = checked;
+  input.addEventListener('change', () => onChange(input.checked));
+  return input;
+}
+
+function render() {
+  const { rows, keys, frequencyView } = view();
+  field('mapping').hidden = frequencyView;
+  field('analysis-results').hidden = dataset.length === 0;
+  if (!dataset.length) return;
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  page = Math.min(page, pages - 1);
+  const visible = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  field('page-count').textContent = (page + 1) + ' / ' + pages + ' · ' + rows.length;
+  field('prev').disabled = page === 0;
+  field('next').disabled = page === pages - 1;
+  field('export-csv').disabled = !rows.length;
+  field('export-xlsx').disabled = !rows.length;
+  const container = field('analysis-table');
+  container.replaceChildren();
+  if (!rows.length) { container.append(element('p', label('empty'))); return; }
+  const table = element('table');
+  table.setAttribute('aria-label', label(frequencyView ? 'frequency' : 'keywords'));
+  const header = table.createTHead().insertRow();
+  if (!frequencyView) {
+    const head = element('th');
+    head.append(checkbox(label('selectPage'), visible.every(row => selected.has(row)),
+      checked => { for (const row of visible) checked ? selected.add(row) : selected.delete(row); render(); }));
+    header.append(head);
+  }
+  for (const key of keys) header.append(element('th', key === 'keywords' ? label('keywordCount') : ['cpc','kd'].includes(key) ? key.toUpperCase() : label(key)));
+  const body = table.createTBody();
+  for (const row of visible) {
+    const line = body.insertRow();
+    if (!frequencyView) line.insertCell().append(checkbox(label('select') + ' ' + row.keyword, selected.has(row),
+      checked => { if (checked) selected.add(row); else selected.delete(row); }));
+    for (const key of keys) line.insertCell().textContent = value(row, key, true) ?? '—';
+  }
+  container.append(table);
+}
+
+export function loadKeywordRows(input) {
+  const stats = normalizeRows(input, { language: field('token-language').value });
+  if (!stats.rows.length) throw new Error('EMPTY');
+  dataset = analyze(stats.rows);
+  selected = new Set();
+  page = 0;
+  field('filter').value = '';
+  field('intent').value = '';
+  field('tail').checked = false;
+  field('view').value = '0';
+  status('imported', dataset.length, stats.duplicates, stats.incomplete, stats.skipped);
+  render();
+}
+
+function matrix() {
+  const { rows, keys, frequencyView } = view();
+  const fields = frequencyView ? keys : [...columns, ...keys.filter(key => !columns.includes(key))];
+  return [fields, ...rows.map(row => fields.map(key => value(row, key, false)))];
+}
+
+function exportCsv(rows, filename) {
+  dlCsv(rows.map(row => row.map(csvCell).join(',')).join('\r\n'), filename);
+}
+
+field('analysis-form').addEventListener('submit', event => {
+  event.preventDefault();
+  try { loadKeywordRows(field('paste').value.split(/\r?\n/u).filter(value => value.trim()).map(keyword => ({ keyword }))); }
+  catch (error) { status(error.message); }
+});
+field('import').addEventListener('change', async () => {
+  const input = field('import');
+  const file = input.files[0];
+  if (!file) return;
+  input.disabled = true;
+  field('analyze').disabled = true;
+  try { loadKeywordRows(await importFile(file)); }
+  catch (error) { status(error.message); }
+  finally { input.value = ''; input.disabled = false; field('analyze').disabled = false; }
+});
+field('mapping').addEventListener('submit', event => {
+  event.preventDefault();
+  const destination = validPage(field('page-target').value);
+  if (!destination || !selected.size) { status('mappingError'); return; }
+  for (const row of selected) row.page = destination;
+  status('mapped', selected.size);
+  selected.clear();
+  render();
+});
+field('template').addEventListener('click', () => exportCsv([columns], 'seo-keyword-template.csv'));
+field('export-csv').addEventListener('click', () => exportCsv(matrix(), 'seo-keywords.csv'));
+field('export-xlsx').addEventListener('click', async () => {
+  const button = field('export-xlsx');
+  button.disabled = true;
+  try { download(await makeXlsx(matrix()), 'seo-keywords.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }
+  catch { status('error'); }
+  finally { render(); }
+});
+field('ui-language').addEventListener('change', applyLanguage);
+field('filter').addEventListener('input', () => { page = 0; render(); });
+for (const key of ['intent', 'sort', 'tail', 'view']) field(key).addEventListener('change', () => { page = 0; render(); });
+field('prev').addEventListener('click', () => { page--; render(); });
+field('next').addEventListener('click', () => { page++; render(); });
+applyLanguage();

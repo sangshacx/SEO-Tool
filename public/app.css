@@ -153,7 +153,7 @@ textarea{resize:vertical;line-height:1.7}
 .modal-overlay.open{display:flex}
 .modal-box{width:100%;max-width:1080px;background:var(--bg2);border:1px solid var(--border2);border-radius:var(--rad);flex-shrink:0;box-shadow:var(--shadow-lg)}
 .modal-hd{display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1px solid var(--border)}
-.modal-hd h3{font-size:14px;font-weight:700}
+.modal-hd :is(h2,h3){font-size:14px;font-weight:700}
 .modal-close{background:none;border:none;color:var(--text3);cursor:pointer;font-size:22px;padding:2px 8px;border-radius:4px;transition:all .15s;line-height:1}
 .modal-close:hover{background:var(--bg3);color:var(--text)}
 .modal-body{padding:24px}
@@ -270,3 +270,21 @@ button.api-status{width:100%;font-family:inherit}
   .search-bar,.keyword-form{flex-wrap:wrap}
   .search-bar input,.keyword-form textarea{min-width:0;width:100%;flex-basis:100%!important}
 }
+
+/* Keyword workbench */
+.workbench-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:16px }
+.workbench-heading h1 { font-size:26px; line-height:1.25 }
+.keyword-workbench label { display:grid; gap:4px; min-width:0; color:var(--text2) }
+.keyword-workbench textarea { width:100%; margin:6px 0 10px }
+.keyword-workbench input:not([type=checkbox]), .keyword-workbench select { max-width:100%; min-height:36px }
+.keyword-workbench input[type=file] { padding:4px; width:min(100%,330px) }
+.workbench-note, .workbench-status { color:var(--text2); line-height:1.55; margin:8px 0; overflow-wrap:anywhere }
+.workbench-controls { display:flex; flex-wrap:wrap; align-items:end; gap:10px 12px; margin:10px 0 }
+.workbench-controls form { margin:0 }
+.keyword-workbench .workbench-check { display:flex; align-items:center; gap:8px; min-height:36px }
+.keyword-workbench .table-wrap { overflow-x:auto }
+.keyword-workbench th, .keyword-workbench td { white-space:normal; overflow-wrap:anywhere }
+.keyword-workbench td:first-child { min-width:42px }
+.keyword-workbench td:nth-child(2) { min-width:160px }
+.keyword-workbench .table-wrap table { font-variant-numeric:tabular-nums }
+.keyword-workbench [hidden] { display:none }

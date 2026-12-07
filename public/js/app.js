@@ -1,3 +1,4 @@
+import { loadKeywordRows } from './keywords/workbench.js';
 import { apiFetch, providerAvailable } from './api.js';
 import { cacheAge, cacheClear, cacheDelete, cacheGet, cacheKey, cacheSet, updateCacheStat } from './cache.js';
 import { csvCell, dlCsv, escapeHtml, safeMarkup } from './ui.js';
@@ -36,8 +37,8 @@ function invalidateKwCache() {
   runKw();
 }
 
-const pageTitles={history:'分析历史',dashboard:'仪表盘',batch:'批量域名分析','site-explorer':'站点分析','my-sites':'我的站点','keyword-explorer':'关键词分析','kw-detail':'关键词详情','backlinks':'外链分析'};
-const pageSubs={history:'DataForSEO · 最近 50 次请求',dashboard:'概览',batch:'一次分析最多200个域名 · 适合筛选 Guest Post 资源','site-explorer':'分析任意域名的 DR · 流量 · 关键词 · 外链 · DNS','my-sites':'监控你的站点','keyword-explorer':'搜索量 · KD · CPC · 相关词 · 问题词','kw-detail':'关键词深度分析','backlinks':'外链 · 引用域名'};
+const pageTitles={'keyword-workbench':'关键词工作台',history:'分析历史',dashboard:'仪表盘',batch:'批量域名分析','site-explorer':'站点分析','my-sites':'我的站点','keyword-explorer':'关键词分析','kw-detail':'关键词详情','backlinks':'外链分析'};
+const pageSubs={'keyword-workbench':'',history:'DataForSEO · 最近 50 次请求',dashboard:'概览',batch:'一次分析最多200个域名 · 适合筛选 Guest Post 资源','site-explorer':'分析任意域名的 DR · 流量 · 关键词 · 外链 · DNS','my-sites':'监控你的站点','keyword-explorer':'搜索量 · KD · CPC · 相关词 · 问题词','kw-detail':'关键词深度分析','backlinks':'外链 · 引用域名'};
 
 function nav(id,el){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
@@ -45,7 +46,7 @@ function nav(id,el){
   const pg=document.getElementById('page-'+id);if(pg)pg.classList.add('active');
   if(el)el.classList.add('active');
   else document.querySelectorAll('.nav-item').forEach(n=>{if(n.dataset.page===id)n.classList.add('active');});
-  document.getElementById('topbar-title').textContent=pageTitles[id]||id;
+  document.getElementById('topbar-title').textContent=(id === 'keyword-workbench' ? document.getElementById('kw-workbench-heading').textContent : pageTitles[id])||id;
   document.getElementById('topbar-sub').textContent=pageSubs[id]||'';
   document.getElementById('main-content').scrollTop=0;
   document.getElementById('mobile-nav').value=id;
@@ -563,6 +564,13 @@ const LOC_FLAGS={2840:'🇺🇸',2826:'🇬🇧',2276:'🇩🇪',2250:'🇫🇷'
 const SE_SUG={google:'dataforseo_labs/google/keyword_suggestions/live',bing:'dataforseo_labs/bing/related_keywords/live'};
 const GOOGLE_IDEAS = 'dataforseo_labs/google/keyword_ideas/live';
 
+const KEYWORD_COUNTRIES = {2840:'US',2826:'GB',2276:'DE',2250:'FR',2036:'AU',2124:'CA',2392:'JP',2356:'IN',2076:'BR',2528:'NL',2380:'IT',2724:'ES'};
+
+function keywordWithProvenance(item, task, location) {
+  return { ...parseKwItem(item), source: task.seo_pro?.source,
+    date: task.seo_pro?.queried_at?.slice(0, 10), country: KEYWORD_COUNTRIES[location], language: 'en' };
+}
+
 async function runKw(){
   const kws=document.getElementById('kw-input').value.split('\n').map(l=>l.trim()).filter(Boolean).slice(0,20);
   if(!kws.length){showErr('kw-res','请输入关键词');return;}
@@ -601,9 +609,9 @@ async function runKw(){
     (sugData.tasks||[]).forEach((t,ti)=>{
       const seedKw=kws[ti]||'';let topSv=0,topKw='';
       (t.result||[]).forEach(r=>{
-        if(r.seed_keyword_data){const row=parseKwItem(r.seed_keyword_data);if(row.kw){const lk=row.kw.toLowerCase();if(!seen.has(lk)){seen.add(lk);main.push(row);}}}
+        if(r.seed_keyword_data){const row=keywordWithProvenance(r.seed_keyword_data,t,loc);if(row.kw){const lk=row.kw.toLowerCase();if(!seen.has(lk)){seen.add(lk);main.push(row);}}}
         (r.items||[]).forEach(item=>{
-          const row=parseKwItem(item);if(!row.kw)return;const lk=row.kw.toLowerCase();
+          const row=keywordWithProvenance(item,t,loc);if(!row.kw)return;const lk=row.kw.toLowerCase();
           if((row.sv||0)>topSv){topSv=row.sv||0;topKw=row.kw;}
           if(isQ(lk)){if(!seenQ.has(lk)){seenQ.add(lk);q.push(row);}}
           else if(!inputSet.has(lk)&&!seen.has(lk)){seen.add(lk);rel.push(row);}
@@ -611,7 +619,7 @@ async function runKw(){
       });
       if(topKw)parentMap[seedKw.toLowerCase()]=topKw;
     });
-    (questData.tasks||[]).forEach(t=>(t.result||[]).forEach(r=>(r.items||[]).forEach(item=>{const row=parseKwItem(item);if(row.kw&&!seenQ.has(row.kw.toLowerCase())){seenQ.add(row.kw.toLowerCase());q.push(row);}})));
+    (questData.tasks||[]).forEach(t=>(t.result||[]).forEach(r=>(r.items||[]).forEach(item=>{const row=keywordWithProvenance(item,t,loc);if(row.kw&&!seenQ.has(row.kw.toLowerCase())){seenQ.add(row.kw.toLowerCase());q.push(row);}})));
     main.sort((a,b)=>{const ai=inputSet.has((a.kw||'').toLowerCase())?1:0,bi=inputSet.has((b.kw||'').toLowerCase())?1:0;return bi-ai||(b.sv||0)-(a.sv||0);});
     rel.sort((a,b)=>(b.sv||0)-(a.sv||0));q.sort((a,b)=>(b.sv||0)-(a.sv||0));
     S.kwResults={main,rel,q};S.kwParentMap=parentMap;S.kwInputSet=inputSet;S.sessionKws+=main.length;updateDash();
@@ -622,7 +630,7 @@ async function runKw(){
     const kwMetrics=[];
     (sugData.tasks||[]).forEach((t,ti)=>{
       (t.result||[]).forEach(r=>{
-        if(r.seed_keyword_data){const row=parseKwItem(r.seed_keyword_data);if(row.kw) kwMetrics.push(row);}
+        if(r.seed_keyword_data){const row=keywordWithProvenance(r.seed_keyword_data,t,loc);if(row.kw) kwMetrics.push(row);}
       });
     });
     setProg('kw',100,'完成');renderKwResults(main,rel,q,parentMap,inputSet,se,loc,null,kws,kwMetrics);
@@ -720,6 +728,7 @@ function renderKwResults(main,rel,q,parentMap,inputSet,se,loc,fromCache,origKws,
       <button class="stab" data-click="questionKeywordsTabAction">相关问题 (${q.length})</button>
       <button class="stab" data-click="relatedKeywordsTabAction">扩展相关词 (${rel.length})</button>
     </div>
+    <button class="btn btn-ghost btn-sm" data-click="openKeywordWorkbench">在关键词工作台分析</button>
     <button class="btn btn-ghost btn-sm" data-click="exportKeywordsAction">↓ 导出全部 CSV</button>
   </div>
   <div id="kwr-main" class="kwr-stab stab-content active">${kwTable(main,true,parentMap,inputSet,50,0)}</div>
@@ -1723,6 +1732,17 @@ function copyKw(btn){
 
 
 const actions = {
+  openKeywordWorkbench() {
+    const { main, rel, q } = S.kwResults;
+    try {
+      loadKeywordRows([...main, ...rel, ...q].map(row => ({
+        ...row, keyword: row.kw, volume: row.sv
+      })));
+      nav('keyword-workbench', null);
+    } catch {
+      showErr('kw-res', '当前结果为空或超过工作台 1,500 行上限。');
+    }
+  },
   openApiAction(event) { openApiModal() },
   cacheClearAction(event) { cacheClear() },
   openDebugAction(event) { debugBacklinks() },
