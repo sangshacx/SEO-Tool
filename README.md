@@ -10,7 +10,7 @@
     npm test
     npm run check:build
     npx wrangler d1 migrations apply SEO_DB --local --config wrangler.local.jsonc
-    npm run dev -- --config wrangler.local.jsonc
+    npm run dev
 
 在另一个终端运行浏览器测试。可以安装 Playwright Chromium，或将系统 Chromium 路径传给 CHROMIUM_PATH。
 

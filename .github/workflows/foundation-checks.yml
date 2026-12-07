@@ -29,7 +29,7 @@ jobs:
       - run: npx playwright-core install --with-deps chromium
       - name: Verify Pages app in Chromium
         run: |
-          npm run dev -- --config wrangler.local.jsonc > "$RUNNER_TEMP/seo-pro.log" 2>&1 &
+          npm run dev > "$RUNNER_TEMP/seo-pro.log" 2>&1 &
           trap 'cat "$RUNNER_TEMP/seo-pro.log"; kill "$!" 2>/dev/null || true' EXIT
           curl --retry 20 --retry-delay 1 --retry-connrefused --fail --silent http://127.0.0.1:3000/ >/dev/null
           npm run test:browser
