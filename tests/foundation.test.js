@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { requireUser } from '../src/server/access.js';
+import { safeHandler } from '../src/server/http.js';
+import { handleProvider } from '../src/server/provider.js';
+import { normalizeTasks, endpoints } from '../src/server/policy.js';
+import { usageSummary } from '../src/server/ledger.js';
+import { workspace } from '../src/server/workspace.js';
+import { csvCell } from '../public/js/ui.js';
+
+const endpoint = 'backlinks/summary/live';
+const auth = async request => request.headers.get('test-owner') || 'alice';
+const callProvider = (context, send) => safeHandler(c => handleProvider(c, auth, send))(context);
+const runWorkspace = (context, resource) => safeHandler(c => workspace(c, resource, auth))(context);
+
+function fixture(t, overrides = {}) {
+  const sqlite = new DatabaseSync(':memory:');
+  t.after(() => sqlite.close());
+  sqlite.exec(readFileSync(new URL('../migrations/0001_foundation.sql', import.meta.url), 'utf8'));
+  const db = {
+    prepare(sql) {
+      const statement = sqlite.prepare(sql);
+      function bind(...values) {
+        return {
+          run: async () => ({ meta: statement.run(...values) }),
+          first: async () => statement.get(...values) ?? null,
+          all: async () => ({ results: statement.all(...values) })
+        };
+      }
+      return { bind };
+    },
+    async batch(statements) {
+      sqlite.exec('BEGIN');
+      try {
+        const results = [];
+        for (const statement of statements) results.push(await statement.run());
+        sqlite.exec('COMMIT');
+        return results;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    }
+  };
+  const env = {
+    SEO_DB: db,
+    DATAFORSEO_ENABLED: 'true',
+    DATAFORSEO_LOGIN: 'fixture-user',
+    DATAFORSEO_PASSWORD: 'fixture-value',
+    DATAFORSEO_MAX_TASK_MICROS: JSON.stringify({ [endpoint]: 1000 }),
+    DATAFORSEO_DAILY_BUDGET_MICROS: '2000',
+    ...overrides
+  };
+  return { db, env };
+}
+
+function context(env, { owner, method = 'POST', target = 'example.com', path = endpoint, body, search = '' } = {}) {
+  const url = 'https://seo.example/api/' + path + search;
+  return {
+    env, params: { path: path.split('/') },
+    request: new Request(url, {
+      method,
+      headers: { 'content-type': 'application/json', origin: 'https://seo.example', 'test-owner': owner ?? 'alice' },
+      body: method === 'GET' ? undefined : JSON.stringify(body ?? [{ target }])
+    })
+  };
+}
+
+function provider(cost = 0.0005) {
+  return Response.json({ status_code: 20000, cost, tasks: [{ status_code: 20000, result: [] }] });
+}
+
+test('Access validates signature, issuer, audience, expiry and same-origin writes', async t => {
+  const { privateKey, publicKey } = await generateKeyPair('RS256');
+  const key = { ...await exportJWK(publicKey), kid: 'local', alg: 'RS256' };
+  const env = { ACCESS_ISSUER: 'https://fixture.cloudflareaccess.com', ACCESS_AUD: 'seo-demo' };
+  const urls = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    urls.push(String(url));
+    return Response.json({ keys: [key] });
+  });
+  const token = (audience, exp = '5m') => new SignJWT({ email: 'demo@example.com' })
+    .setProtectedHeader({ alg: 'RS256', kid: 'local' }).setIssuedAt().setExpirationTime(exp)
+    .setIssuer(env.ACCESS_ISSUER).setAudience(audience).setSubject('person-1').sign(privateKey);
+  const request = (assertion, origin = 'https://seo.example') => new Request('https://seo.example/api/test', {
+    method: 'POST', headers: { 'cf-access-jwt-assertion': assertion, origin }
+  });
+  const validToken = await token(env.ACCESS_AUD);
+  assert.equal(await requireUser(request(validToken), env), 'person-1');
+  assert.deepEqual(urls, [env.ACCESS_ISSUER + '/cdn-cgi/access/certs']);
+  await assert.rejects(() => requireUser(request(validToken, 'https://other.example'), env), { code: 'CROSS_ORIGIN' });
+  await assert.rejects(() => requireUser(request(''), env), { code: 'SIGN_IN_REQUIRED' });
+  await assert.rejects(() => requireUser(request(validToken.replace(/^[^.]+\.[^.]+\./, '$&AA')), env), { code: 'INVALID_SESSION' });
+  const wrongAud = await token('another-app');
+  await assert.rejects(() => requireUser(request(wrongAud), env), { code: 'INVALID_SESSION' });
+  const expired = await token(env.ACCESS_AUD, 1);
+  await assert.rejects(() => requireUser(request(expired), env), { code: 'INVALID_SESSION' });
+});
+
+test('provider allowlist covers all legacy request paths and rejects unexpected fields', () => {
+  const app = readFileSync(new URL('../public/js/app.js', import.meta.url), 'utf8');
+  const literals = [...app.matchAll(/(?:\/api\/dataforseo\/|['"])([a-z_]+\/[a-z_]+\/(?:[a-z_]+\/)?live(?:\/advanced)?)/g)]
+    .map(match => match[1]);
+  assert.deepEqual([...new Set(literals)].sort(), Object.keys(endpoints).sort());
+  assert.throws(() => normalizeTasks(endpoint, [{ target: 'example.com', unknown: true }]), { code: 'INVALID_TASK_FIELD' });
+  assert.throws(() => normalizeTasks('appendix/user_data', [{ target: 'example.com' }]), { code: 'ENDPOINT_FORBIDDEN' });
+  const filters = ['how','what','why','which','when','where','who','can','does','is ']
+    .flatMap((word, i) => [...(i ? ['or'] : []), 'keyword', 'like', '%' + word + '%']);
+  assert.equal(normalizeTasks('dataforseo_labs/google/keyword_ideas/live', [{keywords:['test'], filters}])[0].filters.length, 39);
+});
+
+test('provider charges once across concurrent duplicates, canonicalizes fields, and scopes cache to owner', async t => {
+  const { env, db } = fixture(t);
+  let confirmDispatch;
+  let complete;
+  const dispatched = new Promise(resolve => { confirmDispatch = resolve; });
+  const response = new Promise(resolve => { complete = resolve; });
+  let calls = 0;
+  const send = async (url, options) => {
+    calls++;
+    assert.equal(url, 'https://api.dataforseo.com/v3/' + endpoint);
+    assert.equal(options.headers.authorization, 'Basic ' + btoa('fixture-user:fixture-value'));
+    assert.equal(options.redirect, 'error');
+    confirmDispatch();
+    return response;
+  };
+  const first = callProvider(context(env, { body: [{ target: 'example.com', include_subdomains: true }] }), send);
+  await dispatched;
+  const second = await callProvider(context(env, { body: [{ include_subdomains: true, target: 'example.com' }] }), send);
+  assert.equal(second.status, 409);
+  complete(provider());
+  const fresh = await (await first).json();
+  const cached = await (await callProvider(context(env, { body: [{ include_subdomains: true, target: 'example.com' }] }), send)).json();
+  assert.equal(cached.seo_pro.cached, true);
+  assert.equal(cached.seo_pro.run_id, fresh.seo_pro.run_id);
+  assert.equal(calls, 1);
+  const alice = await usageSummary(db, 'alice');
+  assert.equal(alice.reported_micros, 500);
+  const bob = await callProvider(context(env, { owner: 'bob', body: [{ target: 'example.com', include_subdomains: true }] }), async () => provider());
+  assert.equal((await bob.json()).seo_pro.cached, false);
+});
+
+test('atomic budget blocks concurrent overspend across users', async t => {
+  const { env } = fixture(t, { DATAFORSEO_DAILY_BUDGET_MICROS: '1000' });
+  let calls = 0;
+  const send = async () => { calls++; return provider(0.001); };
+  const results = await Promise.all([
+    callProvider(context(env), send),
+    callProvider(context(env, { owner: 'bob', target: 'example.org' }), send)
+  ]);
+  assert.deepEqual(results.map(result => result.status).sort(), [200, 429]);
+  assert.equal(calls, 1);
+});
+
+test('uncertain cost keeps reservation, rate limit caps requests, and disabled provider skips dispatch', async t => {
+  const { env, db } = fixture(t, { SEO_RATE_PER_MINUTE: '2' });
+  const send = async () => { throw new Error('private transport details'); };
+  const failed = await callProvider(context(env), send);
+  assert.equal(failed.status, 502);
+  assert.doesNotMatch(await failed.text(), /private transport details/);
+  assert.equal((await callProvider(context(env), send)).status, 409);
+  assert.equal((await callProvider(context(env, { target: 'other.example' }), send)).headers.has('retry-after'), true);
+  assert.equal((await usageSummary(db, 'alice')).reserved_micros, 1000);
+  const disabled = await callProvider(context({ ...env, DATAFORSEO_ENABLED: 'false' }, { owner: 'bob' }),
+    async () => assert.fail('unexpected upstream request'));
+  assert.equal(disabled.status, 503);
+});
+
+test('reported price outside configured ceiling opens the endpoint circuit for the UTC day', async t => {
+  const { env } = fixture(t, { DATAFORSEO_DAILY_BUDGET_MICROS: '10000' });
+  const expensive = await callProvider(context(env), async () => provider(0.002));
+  assert.equal((await expensive.json()).code, 'PRICE_CEILING_EXCEEDED');
+  const next = await callProvider(context(env, { target: 'other.example' }), async () => assert.fail('unexpected dispatch'));
+  assert.equal(next.status, 429);
+});
+
+test('project migration is idempotent, owner-scoped, and history results are private', async t => {
+  const { env } = fixture(t);
+  const post = () => runWorkspace(context(env, { body: { domains: ['HTTPS://Example.COM/path', '例子.测试'] } }), 'projects');
+  assert.equal((await (await post()).json()).projects.length, 2);
+  assert.equal((await (await post()).json()).projects.length, 2);
+  const other = await runWorkspace(context(env, { method: 'GET', owner: 'bob' }), 'projects');
+  assert.deepEqual((await other.json()).projects, []);
+  const removed = await runWorkspace(context(env, { method: 'DELETE', body: { domain: 'example.com' } }), 'projects');
+  assert.equal((await removed.json()).projects.length, 1);
+  const saved = await callProvider(context(env), async () => provider());
+  const { seo_pro } = await saved.json();
+  const options = { method: 'GET', search: '?id=' + seo_pro.run_id };
+  assert.equal((await runWorkspace(context(env, options), 'history')).status, 200);
+  assert.equal((await runWorkspace(context(env, { ...options, owner: 'bob' }), 'history')).status, 404);
+});
+
+test('CSV cell escaping preserves delimiters and neutralizes formulas', () => {
+  assert.equal(csvCell('red, "blue"'), '"red, ""blue"""');
+  assert.equal(csvCell('  =1+1'), '"\'  =1+1"');
+  assert.equal(csvCell(-5), '"-5"');
+});

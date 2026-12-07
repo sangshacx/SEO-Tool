@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { chromium, devices } from 'playwright-core';
+
+const base = process.env.SEO_TEST_ORIGIN ?? 'http://127.0.0.1:3000';
+const responseBody = (result, task = {}) => ({
+  status_code: 20000, cost: 0, tasks: [{ status_code: 20000, result, ...task }],
+  seo_pro: { source: 'DataForSEO', queried_at: '2026-01-01T00:00:00Z', cached: false }
+});
+const keyword = '中英 gearbox';
+const backlinkAnchor = '<strong>Anchor fixture</strong>';
+let browser;
+
+before(async () => {
+  browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ['--no-sandbox', '--disable-dev-shm-usage']
+  });
+});
+after(async () => browser?.close());
+
+async function fixtures(page) {
+  const domains = new Set();
+  await page.route('https://dns.google/**', route => route.fulfill({ json: { Answer: [] } }));
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    assert.equal(request.headers().login, undefined);
+    assert.equal(request.headers().password, undefined);
+    if (url.pathname === '/api/test') return route.fulfill({
+      json: { authenticated: true, provider_enabled: true, usage: { reported_micros: 0, reserved_micros: 0 } }
+    });
+    if (url.pathname.endsWith('/projects')) {
+      if (request.method() === 'POST') for (const domain of request.postDataJSON().domains) domains.add(domain);
+      if (request.method() === 'DELETE') domains.delete(request.postDataJSON().domain);
+      return route.fulfill({ json: { projects: [...domains].map(domain => ({ domain })) } });
+    }
+    if (url.pathname.endsWith('/history')) {
+      return route.fulfill({ json: url.searchParams.has('id') ? { source: 'DataForSEO', result: { fixture: true } } : {
+        runs: [{ id: 'fixture-run', endpoint: 'backlinks/summary/live', requested_at: Date.UTC(2026, 0, 1),
+          state: 'success', reported_micros: 0, has_result: 1 }]
+      } });
+    }
+    assert.equal(request.postDataJSON().length, 1);
+    const metrics = { organic: { count: 42, etv: 56 } };
+    const k = { keyword, keyword_info: { search_volume: 400, cpc: 1.5 }, keyword_properties: { keyword_difficulty: 12 } };
+    let results = [];
+    if (url.pathname.includes('backlinks/summary')) results = [{ rank: 222, backlinks: 125, referring_domains: 19 }];
+    if (url.pathname.includes('backlinks/backlinks')) results = [{ items: [{
+      url_from: 'https://example.org/page', url_to: 'https://example.com/', anchor: backlinkAnchor, rank: 5
+    }] }];
+    if (url.pathname.includes('referring_domains')) results = [{ items: [{ domain: 'example.org', rank: 44, backlinks: 1 }] }];
+    if (url.pathname.includes('domain_rank_overview')) results = [{ items: [{ metrics }] }];
+    if (url.pathname.includes('historical_rank_overview')) results = [{ items: [{ date: '2025-11-01', metrics }, { date: '2025-12-01', metrics }] }];
+    if (url.pathname.includes('keyword_suggestions')) results = [{ seed_keyword_data: k, items: [{ keyword_data: k }] }];
+    if (url.pathname.includes('search_volume')) results = [{ keyword, search_volume: 400, cpc: 1.5 }];
+    if (url.pathname.includes('bulk_keyword_difficulty')) results = [{ items: [{ keyword, keyword_difficulty: 12 }] }];
+    if (url.pathname.includes('/serp/')) results = [{ items: [{ type: 'organic', title: 'SERP fixture', url: 'https://example.org/' }] }];
+    return route.fulfill({ json: responseBody(results) });
+  });
+}
+
+test('preview serves security headers and paid API fails closed', async () => {
+  const page = await browser.newPage();
+  try {
+    const response = await page.goto(base);
+    assert.equal(response.status(), 200);
+    assert.match(response.headers()['content-security-policy'], /script-src-attr 'none'/);
+    await page.getByRole('button', { name: '连接与费用', exact: true }).click();
+    await page.getByRole('dialog').getByText('管理员尚未配置登录服务').waitFor();
+    assert.equal(await page.locator('input[type=password]').count(), 0);
+    const api = await page.request.post(base + '/api/dataforseo/backlinks/summary/live', { data: [{ target: 'example.com' }] });
+    assert.ok([401, 403, 503].includes(api.status()));
+  } finally {
+    await page.close();
+  }
+});
+
+test('desktop workspace, analyses, safe rendering, CSV export, and history', async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      localStorage.setItem('seo_login', 'legacy-fixture');
+      localStorage.setItem('seo_pass', 'legacy-fixture');
+      localStorage.setItem('seo_sites', JSON.stringify([{ domain: 'legacy.example' }]));
+      sessionStorage.setItem('seeded', '1');
+    });
+    await fixtures(page);
+    await page.goto(base);
+    await page.getByText('API 已启用', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem('seo_pass')), null);
+    await page.locator('[data-page="my-sites"]').click();
+    await page.getByRole('button', { name: '导入旧版站点' }).click();
+    await page.locator('#my-sites-list').getByText('legacy.example', { exact: true }).waitFor();
+    await page.getByRole('textbox', { name: '项目域名' }).fill('example.com');
+    await page.getByRole('textbox', { name: '项目域名' }).press('Enter');
+    await page.locator('#my-sites-list').getByText('example.com', { exact: true }).waitFor();
+
+    await page.locator('[data-page="site-explorer"]').click();
+    await page.getByRole('textbox', { name: '分析域名或页面链接' }).fill('example.com');
+    await page.getByRole('textbox', { name: '分析域名或页面链接' }).press('Enter');
+    await page.getByText('权威分', { exact: false }).waitFor();
+    await page.getByRole('button', { name: '页面分析', exact: true }).click();
+    await page.locator('#se-pages-content').getByText('暂无页面数据').waitFor();
+
+    await page.locator('[data-page="backlinks"]').click();
+    await page.getByRole('textbox', { name: '外链分析域名或页面链接' }).fill('example.com');
+    await page.getByRole('textbox', { name: '外链分析域名或页面链接' }).press('Enter');
+    await page.getByText(backlinkAnchor, { exact: true }).waitFor();
+    assert.equal(await page.locator('#bl-bk strong').count(), 0);
+    const download = page.waitForEvent('download');
+    await page.locator('#bl-bk').getByRole('button', { name: '导出 CSV' }).click();
+    assert.equal((await download).suggestedFilename(), 'backlinks.csv');
+    await page.getByRole('button', { name: '引用域名 (1)' }).click();
+    await page.locator('#bl-rd').getByText('example.org').waitFor();
+
+    await page.locator('[data-page="keyword-explorer"]').click();
+    await page.getByRole('textbox', { name: '关键词', exact: true }).fill(keyword + '\nsecond keyword');
+    await page.locator('#kw-btn').click();
+    await page.locator('#kwr-main').getByText(keyword, { exact: true }).first().click();
+    await page.getByRole('button', { name: 'SERP 排名', exact: false }).click();
+    await page.getByText('SERP fixture', { exact: true }).waitFor();
+
+    await page.locator('[data-page="batch"]').click();
+    await page.locator('#batch-input').fill('example.com\nexample.org');
+    await page.locator('#batch-btn').click();
+    await page.locator('#batch-res').getByText('example.org', { exact: true }).waitFor();
+
+    await page.locator('[data-page="history"]').click();
+    await page.getByRole('button', { name: '查看结果' }).click();
+    await page.locator('#history-result').getByText('"fixture": true', { exact: false }).waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('mobile navigation, theme, status dialog, keyword batch, and no horizontal overflow', async () => {
+  const page = await browser.newPage({ ...devices['Pixel 7'] });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    await fixtures(page);
+    await page.goto(base);
+    await page.getByLabel('页面', { exact: true }).selectOption('keyword-explorer');
+    await page.getByRole('button', { name: '批量指标' }).click();
+    await page.getByRole('textbox', { name: '批量关键词' }).fill(keyword);
+    await page.getByRole('button', { name: '批量查询' }).click();
+    await page.locator('#kw-res').getByText(keyword, { exact: true }).waitFor();
+    await page.getByRole('button', { name: '浅色模式' }).click();
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+    await page.getByRole('button', { name: '连接与费用' }).click();
+    await page.getByRole('dialog').waitFor();
+    await page.getByRole('button', { name: '关闭', exact: true }).click();
+    await page.getByLabel('页面', { exact: true }).selectOption('history');
+    await page.getByRole('button', { name: '查看结果' }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});

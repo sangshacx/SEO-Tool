@@ -1,0 +1,19 @@
+{
+  "name": "seo-pro",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check:build": "wrangler pages functions build functions --outdir /tmp/seo-pro-functions-build",
+    "dev": "wrangler pages dev public --port 3000",
+    "test:browser": "node --test tests/browser.js"
+  },
+  "dependencies": {
+    "dompurify": "3.5.1",
+    "jose": "6.3.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2",
+    "wrangler": "4.171.0"
+  }
+}

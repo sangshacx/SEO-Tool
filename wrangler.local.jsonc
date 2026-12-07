@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "seo-pro-local",
+  "compatibility_date": "2026-01-01",
+  "pages_build_output_dir": "./public",
+  "vars": { "DATAFORSEO_ENABLED": "false" },
+  "d1_databases": [{
+    "binding": "SEO_DB",
+    "database_name": "seo-pro-local",
+    "database_id": "00000000-0000-4000-8000-000000000001",
+    "migrations_dir": "migrations"
+  }]
+}
