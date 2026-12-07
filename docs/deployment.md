@@ -4,7 +4,7 @@
 
 ## 独立 Cloudflare 预览
 
-1. 使用 Pages 构建输出目录 public，Node.js 24，构建命令 npm ci && npm test。部署分支只选 feature/seo-pro-v2。为独立测试数据库应用 migrations/0001_foundation.sql，并在 Pages 预览环境绑定为 SEO_DB。生产数据库使用单独的绑定。远程迁移前检查 D1 现有表结构、数据备份与迁移记录。
+1. 使用 Pages 构建输出目录 public，Node.js 24，构建命令可设为 npm ci && npm test。当前项目保持构建命令为空也可打包。服务端使用随仓库提交的 JOSE 模块，Cloudflare Pages 无需安装 npm 依赖即可编译 Functions。更新 JOSE 后运行 npm run vendor:jose 并提交生成文件与许可证。部署分支只选 feature/seo-pro-v2。为独立测试数据库应用 migrations/0001_foundation.sql，并在 Pages 预览环境绑定为 SEO_DB。生产数据库使用单独的绑定。远程迁移前检查 D1 现有表结构、数据备份与迁移记录。
 2. 创建或复用 Cloudflare Access 自托管应用，覆盖实际主机名的页面及 /api/*，并将访问策略限制在批准的人员。处理 Pages 默认域及部署别名，保证数据流量通过受保护主机。Pages Functions 独立校验 RS256 签名、签发方、应用受众、有效期及用户主体。公开路径上的静态文件不含分析结果或秘密。
 3. 在 Pages 中设置下列预览变量。默认保持 DATAFORSEO_ENABLED=false。先验证 Access 登录、项目同步和独立数据边界。任何付费测试需单独批准后再设定准确上限并启用调用。
 

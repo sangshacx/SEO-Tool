@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createRemoteJWKSet, jwtVerify } from './vendor/jose.js';
 import { ApiError } from './http.js';
 
 const keySets = new Map();

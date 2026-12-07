@@ -21,11 +21,11 @@ DataForSEO 文档核对使用了公开说明页，未发送供应商分析请求
 | 组件 | 文件 |
 | --- | --- |
 | Pages API | functions/api/dataforseo/[[path]].js、functions/api/test.js、functions/api/workspace/projects.js、functions/api/workspace/history.js |
-| 服务端 | src/server/access.js、http.js、ledger.js、policy.js、provider.js、workspace.js |
+| 服务端 | src/server/access.js、http.js、ledger.js、policy.js、provider.js、workspace.js、src/server/vendor/jose.js、src/server/vendor/JOSE-LICENSE.md |
 | 页面与前端模块 | public/index.html、public/app.css、public/js/api.js、app.js、cache.js、ui.js、workspace.js |
 | 安全与静态路由 | public/_headers、public/_routes.json、public/js/vendor/dompurify.js、public/js/vendor/DOMPurify-LICENSE |
 | 数据与本地配置 | migrations/0001_foundation.sql、wrangler.local.jsonc、.node-version、.gitignore |
-| 测试与依赖 | tests/foundation.test.js、tests/browser.js、.github/workflows/foundation-checks.yml、package.json、package-lock.json |
+| 测试与依赖 | tests/foundation.test.js、tests/browser.js、scripts/vendor-jose.js、.github/workflows/foundation-checks.yml、package.json、package-lock.json |
 | 交付 | README.md、docs/phase-1.md、docs/deployment.md、docs/roadmap.md |
 
 ## 验证和限制

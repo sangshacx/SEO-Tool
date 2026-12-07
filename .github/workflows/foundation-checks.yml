@@ -24,6 +24,7 @@ jobs:
       - run: npm test
       - run: npm audit --omit=dev
       - run: cmp node_modules/dompurify/dist/purify.min.js public/js/vendor/dompurify.js
+      - run: npm run vendor:jose && git diff --exit-code -- src/server/vendor
       - run: npm run check:build
       - run: npx wrangler d1 migrations apply SEO_DB --local --config wrangler.local.jsonc
       - run: npx playwright-core install --with-deps chromium
