@@ -1,0 +1,36 @@
+name: SEO Pro foundation checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm audit --omit=dev
+      - run: cmp node_modules/dompurify/dist/purify.min.js public/js/vendor/dompurify.js
+      - run: npm run vendor:jose && git diff --exit-code -- src/server/vendor
+      - run: npm run check:build
+      - run: npx wrangler d1 migrations apply SEO_DB --local --config wrangler.local.jsonc
+      - run: npx playwright-core install --with-deps chromium
+      - name: Verify Pages app in Chromium
+        run: |
+          npm run dev > "$RUNNER_TEMP/seo-pro.log" 2>&1 &
+          trap 'cat "$RUNNER_TEMP/seo-pro.log"; kill "$!" 2>/dev/null || true' EXIT
+          curl --retry 20 --retry-delay 1 --retry-connrefused --fail --silent http://127.0.0.1:3000/ >/dev/null
+          npm run test:browser

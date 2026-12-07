@@ -1,38 +1,24 @@
-# SEO 分析工具 — Cloudflare Pages 版
+# SEO Pro — Cloudflare Pages
 
-## 文件结构
+现有站点、关键词、外链、批量分析及 DNS 查询保留在 Cloudflare Pages。DataForSEO 提供第三方估算数据，DNS 查询使用 Google Public DNS。项目、分析记录和 API 使用账本使用 Cloudflare D1。
 
-```
-seo-tool-cf/
-├── functions/
-│   └── api/
-│       ├── test.js                   # 测试连接
-│       └── dataforseo/
-│           └── [[path]].js           # DataForSEO API 代理
-└── public/
-    └── index.html                    # 前端页面
-```
+## 本地验证
 
-## 部署步骤
+需要 Node.js 24。以下命令使用独立本地 D1，默认关闭 DataForSEO。
 
-### 第一步：上传到 GitHub
-1. 去 github.com 注册/登录
-2. 点右上角 "+" → "New repository"
-3. 填写仓库名（如 seo-tool），点 Create
-4. 把 seo-tool-cf 文件夹里的所有文件上传
+    npm ci
+    npm test
+    npm run check:build
+    npx wrangler d1 migrations apply SEO_DB --local --config wrangler.local.jsonc
+    npm run dev
 
-### 第二步：部署到 Cloudflare Pages
-1. 去 https://pages.cloudflare.com 登录（没有账号免费注册）
-2. 点 "Create a project" → "Connect to Git"
-3. 选择你刚才创建的 GitHub 仓库
-4. 配置如下：
-   - Framework preset: None
-   - Build command: （留空）
-   - Build output directory: public
-5. 点 "Save and Deploy"
+在另一个终端运行浏览器测试。可以安装 Playwright Chromium，或将系统 Chromium 路径传给 CHROMIUM_PATH。
 
-等待 1-2 分钟，部署完成后会得到一个网址，例如：
-https://seo-tool-xxx.pages.dev
+    npx playwright-core install chromium
+    npm run test:browser
 
-### 第三步：使用
-打开网址，填入 DataForSEO 的 Login 和 Password，点测试连接即可。
+浏览器测试覆盖桌面和模拟移动设备。测试拦截浏览器的 API 请求并使用固定样本。验证实际 Access 登录、远程 D1 和供应商接口需要单独配置环境。
+
+- [第一阶段审计与交付记录](docs/phase-1.md)
+- [Pages 配置、数据迁移及回滚](docs/deployment.md)
+- [第二至第六阶段路线图](docs/roadmap.md)
