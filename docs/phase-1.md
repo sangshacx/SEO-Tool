@@ -24,7 +24,7 @@ DataForSEO 文档核对使用了公开说明页，未发送供应商分析请求
 | 服务端 | src/server/access.js、http.js、ledger.js、policy.js、provider.js、workspace.js |
 | 页面与前端模块 | public/index.html、public/app.css、public/js/api.js、app.js、cache.js、ui.js、workspace.js |
 | 安全与静态路由 | public/_headers、public/_routes.json、public/js/vendor/dompurify.js、public/js/vendor/DOMPurify-LICENSE |
-| 数据与本地配置 | migrations/0001_foundation.sql、wrangler.local.jsonc、.gitignore |
+| 数据与本地配置 | migrations/0001_foundation.sql、wrangler.local.jsonc、.node-version、.gitignore |
 | 测试与依赖 | tests/foundation.test.js、tests/browser.js、.github/workflows/foundation-checks.yml、package.json、package-lock.json |
 | 交付 | README.md、docs/phase-1.md、docs/deployment.md、docs/roadmap.md |
 
