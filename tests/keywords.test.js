@@ -85,7 +85,7 @@ test('page coverage fetch validates DNS at each redirect and fetches public HTML
   };
   assert.deepEqual(await fetchPageHtml('https://example.com/#section', fetcher),
     { url: 'https://example.com/', html: '<title>Hello</title>' });
-  await assert.rejects(fetchPageHtml('https://example.com/redirect', fetcher), { code: 'PAGE_URL' });
+  await assert.rejects(fetchPageHtml('https://example.com/redirect', fetcher), { code: 'PAGE_ADDRESS' });
   assert.deepEqual(visited, ['https://example.com/', 'https://example.com/redirect']);
 });
 
@@ -100,4 +100,19 @@ test('page optimization checklist prioritizes evidenced gaps and distinguishes m
     ['double acting cylinder', 'coverageGap'], ['replacement kit', 'reviewTitle'], ['gear pump', 'keepCoverage']
   ]);
   assert.ok(coverageChecklist(rows, { description: 'Products' }).every(row => row.action === 'checkEvidence'));
+});
+
+
+test('page coverage falls back from unavailable DNS and reports a site challenge', async () => {
+  const { fetchPageHtml } = await import('../src/server/page-content.js');
+  const seen = [];
+  const fetcher = async url => {
+    seen.push(url.hostname);
+    if (url.hostname === 'cloudflare-dns.com') throw new Error('Unavailable');
+    if (url.hostname === 'dns.google') return Response.json({ Status: 0, Answer:
+      url.searchParams.get('type') === '1' ? [{ type: 1, data: '93.184.216.34' }] : [] });
+    return new Response('Challenge', { status: 403, headers: { 'cf-mitigated': 'challenge' } });
+  };
+  await assert.rejects(fetchPageHtml('https://example.com/', fetcher), { code: 'PAGE_CHALLENGE' });
+  assert.deepEqual([...new Set(seen)], ['cloudflare-dns.com', 'dns.google', 'example.com']);
 });

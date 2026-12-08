@@ -307,6 +307,12 @@ test('workbench reads a URL without first mapping the selected keywords', async 
     await page.getByRole('button', { name: '映射选中行' }).click();
     assert.equal(await page.locator('#kw-coverage-page').inputValue(), 'https://example.com/other');
     assert.equal(await page.locator('#kw-coverage-url').inputValue(), 'https://example.com/other');
+    await page.route('**/api/workspace/page-content', route => route.fulfill({
+      status: 422, json: { code: 'PAGE_HTTP', error: '目标站点返回 HTTP 403，无法检查页面' }
+    }));
+    await page.getByRole('button', { name: '读取页面并检查' }).click();
+    await page.locator('#kw-coverage-status').getByText('目标站点返回 HTTP 403，无法检查页面', { exact: true }).waitFor();
+
   } finally { await page.close(); }
 });
 

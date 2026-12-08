@@ -30,18 +30,36 @@ function publicAddress(address, type) {
     (a === 203 && b === 0 && c === 113));
 }
 
-async function checkDns(host, signal, fetcher) {
+const dnsResolvers = ['https://cloudflare-dns.com/dns-query', 'https://dns.google/resolve'];
+
+async function dnsAnswers(host, resolver, signal, fetcher) {
   const answers = await Promise.all([1, 28].map(async type => {
-    const query = new URL('https://cloudflare-dns.com/dns-query');
+    const query = new URL(resolver);
     query.search = new URLSearchParams({ name: host, type: String(type) }).toString();
     const response = await fetcher(query, { headers: { accept: 'application/dns-json' }, redirect: 'manual', signal });
-    if (!response.ok) throw invalidPage();
+    if (!response.ok) throw new Error('DNS resolver unavailable');
     const result = await response.json();
-    if (result.Status !== 0) throw invalidPage();
+    if (result.Status === 3) return [];
+    if (result.Status !== 0 || result.TC) throw new Error('DNS resolver returned an incomplete answer');
     return (result.Answer ?? []).filter(record => record.type === type);
   }));
-  const addresses = answers.flat();
-  if (!addresses.length || addresses.some(record => !publicAddress(record.data, record.type))) throw invalidPage();
+  return answers.flat();
+}
+
+async function checkDns(host, signal, fetcher) {
+  let addresses;
+  for (const resolver of dnsResolvers) {
+    try {
+      addresses = await dnsAnswers(host, resolver, AbortSignal.any([signal, AbortSignal.timeout(3000)]), fetcher);
+      break;
+    } catch {
+      if (signal.aborted) break;
+    }
+  }
+  if (!addresses) throw new ApiError(502, 'PAGE_DNS', '暂时无法解析目标站点域名，请稍后重试');
+  if (!addresses.length || addresses.some(record => !publicAddress(record.data, record.type))) {
+    throw new ApiError(400, 'PAGE_ADDRESS', '目标网址没有可读取的公开地址');
+  }
 }
 
 export async function fetchPageHtml(input, fetcher = fetch) {
@@ -54,20 +72,32 @@ export async function fetchPageHtml(input, fetcher = fetch) {
       if (REDIRECTS.has(response.status)) {
         await response.body?.cancel();
         const location = response.headers.get('location');
-        if (!location || hop === 3) break;
+        if (!location || hop === 3) throw new ApiError(422, 'PAGE_REDIRECT', '页面重定向异常或跳转次数过多');
         url = publicPageUrl(new URL(location, url).href);
         continue;
       }
-      if (!response.ok || !/^text\/html(?:\s*;|$)/iu.test(response.headers.get('content-type') ?? '')) {
+      if (response.headers.get('cf-mitigated') === 'challenge') {
         await response.body?.cancel();
-        break;
+        throw new ApiError(422, 'PAGE_CHALLENGE', '目标站点要求浏览器验证，暂无法自动读取页面');
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new ApiError(422, 'PAGE_HTTP', `目标站点返回 HTTP ${response.status}，无法检查页面`);
+      }
+      if (!/^text\/html(?:\s*;|$)/iu.test(response.headers.get('content-type') ?? '')) {
+        await response.body?.cancel();
+        throw new ApiError(422, 'PAGE_TYPE', '目标网址未返回 HTML 页面');
       }
       return { url: url.href, html: await readText(response, MAX_HTML) };
     }
   } catch (error) {
+    if (signal.aborted) throw new ApiError(504, 'PAGE_TIMEOUT', '目标页面响应超时，请稍后重试');
     if (error instanceof ApiError) throw error;
+    if (error instanceof TypeError && /encod|utf.?8/iu.test(error.message)) {
+      throw new ApiError(422, 'PAGE_ENCODING', '页面编码无法按 UTF-8 读取');
+    }
   }
-  throw new ApiError(422, 'PAGE_FETCH', '无法读取这个网址的公开 HTML 页面');
+  throw new ApiError(502, 'PAGE_FETCH', '预览服务无法连接目标站点，请稍后重试');
 }
 
 const commonEntities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };

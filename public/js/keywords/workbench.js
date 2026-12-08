@@ -22,7 +22,7 @@ const zh = {
   sendStrategy:'将筛选词转入内容策略', coverage:'页面关键词覆盖检查', coverageHelp:'输入完整网址即可检查。可选择已映射的页面；留空则检查勾选的关键词，未勾选时使用当前筛选结果。',
   titleTag:'页面标题（Title）', description:'Meta 描述', headings:'H1–H3（每行一个）', body:'页面正文',
   pageUrl:'公开页面 URL', fetchCoverage:'读取页面并检查', manualCoverage:'手动检查页面稿件',
-  coverageFetching:'正在读取页面…', coverageFetchError:'无法读取公开页面，请确认网址可直接访问，或使用手动检查。',
+  coverageFetching:'正在读取页面…', coverageRequestError:message => message, coverageFetchError:'无法读取公开页面，请确认网址可直接访问，或使用手动检查。',
   coverageUrlMissing:'请输入要检查的网址。', coverageUrlInvalid:'无法识别为公开 HTTPS 网址。请检查拼写，或从浏览器地址栏复制。', coverageNoKeywords:'没有可检查的关键词，请调整筛选条件。', coverageSource:url => '已读取页面：' + url,
   checkCoverage:'检查覆盖', mappedPageOptional:'已映射的目标页面（选填）', choosePage:'使用勾选或筛选的关键词', coverageInput:'请选择目标页面，并至少填写一项页面内容。',
   saveCoverage:'保存本次检查', historyStorage:'最近 50 次记录保存在当前浏览器，仅保存目标页面、摘要及比较所需的指纹。',
@@ -66,7 +66,7 @@ const en = {
   sendStrategy:'Send filtered keywords to Content Strategy', coverage:'Page keyword coverage', coverageHelp:'Enter the full URL. Choose a mapped page or leave it blank to check selected keywords, or the filtered list when none are selected.',
   titleTag:'Page title (Title)', description:'Meta description', headings:'H1–H3 (one per line)', body:'Page copy',
   pageUrl:'Public page URL', fetchCoverage:'Fetch page and check', manualCoverage:'Check a draft manually',
-  coverageFetching:'Reading page…', coverageFetchError:'Could not read the public page. Verify that it is publicly accessible, or use the manual check.',
+  coverageFetching:'Reading page…', coverageRequestError:message => message, coverageFetchError:'Could not read the public page. Verify that it is publicly accessible, or use the manual check.',
   coverageUrlMissing:'Enter the page URL.', coverageUrlInvalid:'Enter a valid public HTTPS URL. Check the spelling or copy it from the browser address bar.', coverageNoKeywords:'No keywords to check. Adjust your filters.', coverageSource:url => 'Page read: ' + url,
   checkCoverage:'Check coverage', mappedPageOptional:'Mapped target page (optional)', choosePage:'Use selected or filtered keywords', coverageInput:'Choose a target page and enter at least one content field.',
   saveCoverage:'Save this check', historyStorage:'This browser keeps the latest 50 checks with the target page, summary and a fingerprint for comparison.',
@@ -422,11 +422,13 @@ function showCoverageView() {
 
 async function fetchCoveragePage(url, signal) {
   const response = await fetch('/api/workspace/page-content', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }), signal
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }),
+    redirect: 'manual', signal
   });
-  if (!response.ok) throw new Error();
-  const result = await response.json();
-  if (!result.fields || !coverageFields.some(key => result.fields[key]?.trim())) throw new Error();
+  if (response.type === 'opaqueredirect') throw new Error('Access 会话已过期，请重新登录后再试。');
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(result?.error ?? `页面检查服务返回 HTTP ${response.status}`);
+  if (!result?.fields || !coverageFields.some(key => result.fields[key]?.trim())) throw new Error();
   return result;
 }
 
@@ -468,9 +470,9 @@ field('coverage-form').addEventListener('submit', async event => {
   try {
     const result = await fetchCoveragePage(url, request.signal);
     if (!request.signal.aborted) showCoverage(destination || url, rows, result.fields, result.url);
-  } catch {
+  } catch (error) {
     if (!request.signal.aborted) {
-      coverageNotice = ['coverageFetchError'];
+      coverageNotice = error instanceof Error && error.message ? ['coverageRequestError', error.message] : ['coverageFetchError'];
       renderCoverageStatus();
     }
   } finally {
