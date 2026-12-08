@@ -1,4 +1,5 @@
 import { apiFetch } from './api.js';
+import { csvCell, dlCsv } from './ui.js';
 
 const field = id => document.getElementById('gsc-' + id);
 const endpoint = '/api/gsc/';
@@ -42,6 +43,7 @@ function resetReport() {
   report = focusedReport = reportParams = null;
   page = 0;
   field('results').hidden = true;
+  field('export').disabled = true;
   field('details').hidden = true;
   field('details').replaceChildren();
 }
@@ -147,40 +149,46 @@ function drawTrend(rows) {
   context.lineWidth = 1;
 }
 
-function showReport() {
-  if (!report) return;
+function reportView() {
   const selected = focusedReport ? 'trend' : field('view').value;
   const current = focusedReport ?? report;
-  const headings = ['日期', ...metrics];
-  let rows = current.trend;
+  const rows = selected === 'trend' ? current.trend : report[selected];
+  const primary = selected === 'trend' ? '日期' : ['pages','declines'].includes(selected) ? '页面' : '搜索词';
+  const headings = selected === 'overlaps' ? ['搜索词', '主要页面', '重叠页面', '合计曝光', '次要页面曝光占比']
+    : [primary, ...metrics, ...(selected === 'declines' ? ['前期点击', '减少点击'] : [])];
+  return { selected, current, rows, headings };
+}
+
+function reportRow(selected, row, percent) {
+  if (selected === 'overlaps') {
+    return [row.query, row.primary_page.page_url, row.competing_page.page_url,
+      row.total_impressions, percent(row.competing_page.impression_share)];
+  }
+  const values = [row.key, row.clicks, row.impressions, percent(row.ctr), row.position];
+  if (selected === 'declines') values.push(row.previousClicks, row.lostClicks);
+  return values;
+}
+
+function showReport() {
+  if (!report) return;
+  const { selected, current, rows, headings } = reportView();
   field('view').disabled = Boolean(focusedReport);
   field('unfocus').hidden = !focusedReport;
-  if (selected !== 'trend') {
-    rows = report[selected];
-    headings[0] = ['pages','declines'].includes(selected) ? '页面' : '搜索词';
-  }
+  field('export').disabled = !rows.length;
   const numberOfPages = Math.max(1, Math.ceil(rows.length / resultSize));
   page = Math.min(page, numberOfPages - 1);
-  let visible = rows.slice(page * resultSize, (page + 1) * resultSize);
-  if (selected === 'overlaps') {
-    headings.splice(0, headings.length, '搜索词', '主要页面', '重叠页面', '合计曝光', '次要页面曝光占比');
-    visible = visible.map(row => [row.query, row.primary_page.page_url, row.competing_page.page_url,
-      row.total_impressions, rate.format(row.competing_page.impression_share)]);
-  } else {
-    if (selected === 'declines') headings.push('前期点击', '减少点击');
-    if (selected !== 'trend') headings.push('每日趋势');
-    visible = visible.map(row => {
-      const values = [row.key, ...metricValues(row)];
-      if (selected === 'declines') values.push(row.previousClicks, row.lostClicks);
-      if (selected !== 'trend') {
-        const button = node('button', '查看趋势');
-        button.className = 'btn btn-ghost btn-sm';
-        button.addEventListener('click', () => focusRow(row.key, headings[0] === '页面' ? 'page' : 'query'));
-        values.push(button);
-      }
-      return values;
-    });
-  }
+  const canFocus = selected !== 'trend' && selected !== 'overlaps';
+  const visible = rows.slice(page * resultSize, (page + 1) * resultSize).map(row => {
+    const values = reportRow(selected, row, value => value == null ? null : rate.format(value));
+    if (canFocus) {
+      const button = node('button', '查看趋势');
+      button.className = 'btn btn-ghost btn-sm';
+      button.addEventListener('click', () => focusRow(row.key, headings[0] === '页面' ? 'page' : 'query'));
+      values.push(button);
+    }
+    return values;
+  });
+  if (canFocus) headings.push('每日趋势');
   field('chart-panel').hidden = selected !== 'trend';
   if (selected === 'trend') drawTrend(current.trend);
   field('table').replaceChildren(table(headings, visible));
@@ -212,7 +220,7 @@ function focusRow(key, kind) {
     const params = new URLSearchParams(reportParams);
     params.set('focus', key);
     params.set('kind', kind);
-    focusedReport = { ...await get('report', params), focus: key };
+    focusedReport = { ...await get('report', params), focus: key, kind };
     page = 0;
     showReport();
     status('已读取每日趋势。');
@@ -247,6 +255,25 @@ field('report-form').addEventListener('submit', event => {
     showReport();
     status('报告已加载。');
   });
+});
+field('export').addEventListener('click', () => {
+  if (!report) return;
+  const { selected, rows, headings, current } = reportView();
+  if (!rows.length) return;
+  const viewName = focusedReport ? '精确筛选 · 每日趋势' : field('view').selectedOptions[0].textContent;
+  const filters = [current.source ?? report.source ?? 'Google Search Console', reportParams.get('property'),
+    reportParams.get('start'), reportParams.get('end'), reportParams.get('country'), reportParams.get('device'),
+    viewName, focusedReport?.kind, focusedReport?.focus];
+  const metadata = ['来源', '站点', '开始日期', '结束日期', '国家', '设备', '报告视图', '精确筛选维度', '精确筛选值'];
+  if (selected === 'declines') {
+    metadata.push('对照期开始日期', '对照期结束日期');
+    filters.push(report.previous.startDate, report.previous.endDate);
+  }
+  const columns = headings.map(name => /CTR|占比/u.test(name) ? name + ' (%)' : name);
+  const values = [[...metadata, ...columns], ...rows.map(row =>
+    [...filters, ...reportRow(selected, row, value => value == null ? null : value * 100)])];
+  dlCsv(values.map(row => row.map(csvCell).join(',')).join('\r\n'),
+    `gsc-${focusedReport?.kind ?? selected}-${reportParams.get('start')}-${reportParams.get('end')}.csv`);
 });
 field('chart-metric').addEventListener('change', showReport);
 field('view').addEventListener('change', () => { page = 0; showReport(); });

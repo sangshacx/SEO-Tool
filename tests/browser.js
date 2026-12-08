@@ -363,9 +363,22 @@ test('desktop Search Console filters property data, opens query trends, sitemaps
     assert.equal(await page.locator('#gsc-chart').isVisible(), true);
     await page.locator('#gsc-view').selectOption('positionOpportunities');
     await page.locator('#gsc-table').getByText('gear pump').waitFor();
+    const exportButton = page.getByRole('button', { name: '导出当前视图 CSV' });
+    async function exportReport() {
+      const download = page.waitForEvent('download');
+      await exportButton.click();
+      const file = await download;
+      return (await import('node:fs/promises')).readFile(await file.path(), 'utf8');
+    }
+    const opportunities = await exportReport();
+    assert.match(opportunities, /Google Search Console.*https:\/\/example.org\/.*2026-01-10.*USA.*mobile/);
+    assert.match(opportunities, /gear pump/);
+    assert.doesNotMatch(opportunities, /查看趋势/);
+
     await page.getByRole('button', { name: '查看趋势' }).click();
     await page.locator('#gsc-coverage').getByText('精确筛选 · gear pump').waitFor();
     assert.equal(last().searchParams.get('kind'), 'query');
+    assert.match(await exportReport(), /"query","gear pump","2026-01-11"/);
     await page.getByRole('button', { name: '返回站点整体趋势' }).click();
     await page.getByRole('button', { name: '查看站点地图' }).click();
     await page.locator('#gsc-details').getByText('https://example.com/sitemap.xml').waitFor();
