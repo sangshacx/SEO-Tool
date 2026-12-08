@@ -1,0 +1,73 @@
+name: Prepare isolated production D1
+on:
+  push:
+    branches: ["ops/production-preflight"]
+    paths: [".github/workflows/production-d1-prepare.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: seo-pro-production-d1-prepare
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Create or resolve independent D1, never bind or deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          base="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          cf() { curl --silent --show-error --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$@"; }
+          project="$(cf "$base/pages/projects/seo-tool")"
+          jq -e '.success and .result.production_branch=="main"' >/dev/null <<<"$project"
+          list="$(cf "$base/d1/database?name=seo-pro-production&per_page=100")"
+          jq -e '.success' >/dev/null <<<"$list"
+          count="$(jq '[.result[]|select(.name=="seo-pro-production")]|length' <<<"$list")"
+          if [[ "$count" == 0 ]]; then
+            db="$(cf -X POST -H 'Content-Type: application/json' --data '{"name":"seo-pro-production"}' "$base/d1/database")"
+            if ! jq -e '.success and .result.name=="seo-pro-production"' >/dev/null <<<"$db"; then
+              jq '{success,errors:[.errors[]?|{code,message}]}' <<<"$db"; exit 1
+            fi
+            id="$(jq -er '.result.uuid' <<<"$db")"
+            echo "Created new isolated D1"
+          elif [[ "$count" == 1 ]]; then
+            id="$(jq -er '.result[]|select(.name=="seo-pro-production")|.uuid' <<<"$list")"
+            echo "Reusing explicitly named production D1"
+          else
+            echo "Ambiguous production database"; exit 1
+          fi
+          [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]]
+          jq -e --arg id "$id" '([.result.deployment_configs.preview.d1_databases[]?.id,.result.deployment_configs.production.d1_databases[]?.id]|index($id))==null' >/dev/null <<<"$project" || { echo "Database already bound; stop for review"; exit 1; }
+          jq -n --arg id "$id" '{name:"seo-pro-production-migrations",compatibility_date:"2026-08-30",d1_databases:[{binding:"DB",database_name:"seo-pro-production",database_id:$id,migrations_dir:"migrations",migrations_table:"d1_migrations"}]}' > wrangler.production-prepare.json
+          echo "Database name: seo-pro-production"
+          echo "Database ID: $id"
+          echo "Prepared config; preview and existing production bindings untouched."
+      - name: Apply tracked migrations to independent production D1
+        run: |
+          npx --yes wrangler@4 d1 migrations apply seo-pro-production --remote --config wrangler.production-prepare.json
+      - name: Verify migration count and core schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 d1 migrations list seo-pro-production --remote --config wrangler.production-prepare.json
+          npx --yes wrangler@4 d1 execute seo-pro-production --remote --config wrangler.production-prepare.json --json --command "SELECT count(*) AS migration_count FROM d1_migrations; SELECT name FROM sqlite_master WHERE type='table' AND name IN ('api_usage','site_profiles','saved_keywords','gsc_connections','seo_action_workflow','ai_prompt_trackers') ORDER BY name;" > /tmp/schema.json
+          jq -e 'all(.[]; .success==true)' /tmp/schema.json
+          jq -e '.[0].results[0].migration_count == 23 and (.[1].results|length)==6' /tmp/schema.json
+          jq 'map(.results)' /tmp/schema.json
+      - name: Inventory Access applications without personal identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          curl --silent --show-error --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$base/access/apps?per_page=100" | jq '{success,errors:[.errors[]?|{code,message}],app_count:(.result//[]|length),apps:[.result[]?|{name,type,domain,self_hosted_domains,policy_count:(.policies//[]|length)}]}'
