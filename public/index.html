@@ -200,6 +200,27 @@
             <textarea id="geo-entities" rows="2" maxlength="1500"></textarea>
           </label>
         </div>
+        <details id="geo-manual">
+          <summary>直接录入一条 AI 回答</summary>
+          <p class="workbench-note">粘贴真实回答和实际看到的引用。检查结果只代表本次录入的样本。</p>
+          <div class="workbench-controls">
+            <label>AI 平台<input id="geo-manual-engine" maxlength="80" placeholder="ChatGPT"></label>
+            <label>目标市场<input id="geo-manual-market" maxlength="2" placeholder="US"></label>
+            <label>回答语言<input id="geo-manual-language" maxlength="20" placeholder="en"></label>
+            <label>采集日期<input id="geo-manual-observed_at" type="date"></label>
+          </div>
+          <label>原始提问<textarea id="geo-manual-prompt" rows="2" maxlength="2000"></textarea></label>
+          <label>AI 回答正文<textarea id="geo-manual-answer" rows="4" maxlength="24000"></textarea></label>
+          <label>实际引用 URL（每行一个）<textarea id="geo-manual-citations" rows="2" maxlength="24000"></textarea></label>
+          <div class="workbench-controls">
+            <label>引用记录情况<select id="geo-manual-citations_status">
+              <option value="unknown">未确认是否完整</option>
+              <option value="partial">只记录了部分引用</option>
+              <option value="captured">已记录全部引用（包括确认无引用）</option>
+            </select></label>
+            <label>样本来源（选填）<input id="geo-manual-source" maxlength="250"></label>
+          </div>
+        </details>
         <div class="workbench-controls">
           <label>AI 回答样本 CSV<input id="geo-samples" type="file" accept=".csv"></label>
           <button id="geo-sample-template" class="btn btn-ghost" type="button">样本模板</button>

@@ -522,6 +522,35 @@ test('desktop GEO separates observed citations, evidence scores and recommendati
   } finally { await page.close(); }
 });
 
+test('GEO analyzes a manually captured answer without a CSV or inferred citations', async () => {
+  const page = await browser.newPage();
+  try {
+    await fixtures(page);
+    await page.goto(base);
+    await page.locator('[data-page="geo"]').click();
+    await page.locator('#geo-brand').fill('Gear Works');
+    await page.locator('#geo-domain').fill('example.com');
+    await page.locator('#geo-manual summary').click();
+    await page.locator('#geo-manual-answer').fill('Gear Works supplies industrial gearboxes.');
+    await page.getByRole('button', { name: '分析导入数据' }).click();
+    await page.locator('#geo-status').getByText(/请填写 AI 平台/).waitFor();
+    await page.locator('#geo-manual-engine').fill('ChatGPT');
+    await page.locator('#geo-manual-market').fill('US');
+    await page.locator('#geo-manual-language').fill('en');
+    await page.locator('#geo-manual-observed_at').fill('2026-01-01');
+    await page.locator('#geo-manual-prompt').fill('Who supplies industrial gearboxes?');
+    await page.getByRole('button', { name: '分析导入数据' }).click();
+    await page.locator('#geo-status').getByText(/1 个样本/).waitFor();
+    await page.locator('#geo-table').getByText('1 / 1', { exact: true }).waitFor();
+    await page.locator('#geo-table').getByText('未采集', { exact: true }).waitFor();
+    await page.locator('#geo-manual-citations').fill('https://example.com/gearboxes');
+    await page.locator('#geo-manual-citations_status').selectOption('captured');
+    await page.getByRole('button', { name: '分析导入数据' }).click();
+    await page.locator('#geo-view').selectOption('sources');
+    await page.locator('#geo-table').getByText('https://example.com/gearboxes', { exact: true }).waitFor();
+  } finally { await page.close(); }
+});
+
 test('mobile GEO runs local evidence-only review without DataForSEO calls', async () => {
   const page = await browser.newPage({ ...devices['Pixel 7'] });
   let paidCalls = 0;
