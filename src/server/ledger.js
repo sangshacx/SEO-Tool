@@ -37,7 +37,7 @@ export async function findRun(db, owner, hash, now) {
     WHERE ${duplicate} ORDER BY requested_at DESC LIMIT 1`).bind(owner, hash, now).first();
 }
 
-export async function reserve(db, { owner, endpoint, hash, now, reservation, budget }) {
+export async function reserve(db, { owner, endpoint, hash, now, reservation, budget, smokeTest = false }) {
   const id = crypto.randomUUID();
   const day = Math.floor(now / DAY);
   // The duplicate and global budget predicates run within the same SQLite write statement.
@@ -46,12 +46,13 @@ export async function reserve(db, { owner, endpoint, hash, now, reservation, bud
       (id, owner, endpoint, request_hash, requested_at, budget_day, reserved_micros, state, expires_at)
     SELECT ?, ?, ?, ?, ?, ?, ?, 'pending', ?
     WHERE NOT EXISTS (SELECT 1 FROM analysis_runs WHERE ${duplicate})
+      AND (? = 0 OR NOT EXISTS (SELECT 1 FROM analysis_runs WHERE endpoint = ? AND request_hash = ?))
       AND NOT EXISTS (SELECT 1 FROM analysis_runs
                       WHERE endpoint = ? AND budget_day = ? AND reported_micros > reserved_micros)
       AND ? + COALESCE((SELECT SUM(MAX(COALESCE(reported_micros, reserved_micros), 0))
                        FROM analysis_runs WHERE budget_day = ?), 0) <= ?
   `).bind(id, owner, endpoint, hash, now, day, reservation, now + DAY,
-    owner, hash, now, endpoint, day, reservation, day, budget).run();
+    owner, hash, now, Number(smokeTest), endpoint, hash, endpoint, day, reservation, day, budget).run();
   return result.meta.changes ? id : null;
 }
 

@@ -158,7 +158,11 @@ test('mobile navigation, theme, status dialog, keyword batch, and no horizontal 
     await page.getByRole('button', { name: '批量指标' }).click();
     await page.getByRole('textbox', { name: '批量关键词' }).fill(keyword);
     await page.getByRole('button', { name: '批量查询' }).click();
-    await page.locator('#kw-res').getByText(keyword, { exact: true }).waitFor();
+    const batch = page.locator('#kw-res');
+    await batch.getByText(keyword, { exact: true }).waitFor();
+    await batch.getByText('DataForSEO / US', { exact: true }).waitFor();
+    await batch.getByText('2026-01-01', { exact: true }).nth(1).waitFor();
+    await batch.getByText('KD 12', { exact: true }).waitFor();
     await page.getByRole('button', { name: '浅色模式' }).click();
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
     await page.getByRole('button', { name: '连接与费用' }).click();

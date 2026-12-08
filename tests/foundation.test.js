@@ -129,7 +129,7 @@ test('provider charges once across concurrent duplicates, canonicalizes fields, 
     calls++;
     assert.equal(url, 'https://api.dataforseo.com/v3/' + endpoint);
     assert.equal(options.headers.authorization, 'Basic ' + btoa('fixture-user:fixture-value'));
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual');
     confirmDispatch();
     return response;
   };
@@ -306,4 +306,23 @@ test('MCP and REST expose scope-specific tools and enforce bounded tool inputs',
   });
   assert.equal(rest.status, 200);
   assert.equal((await rest.json()).result.rows[0].keyword, 'gear pump');
+});
+
+test('preview smoke test limits the keyword, expiry, budget and retries across users', async t => {
+  const path = 'keywords_data/google_ads/search_volume/live';
+  const body = [{ keywords: ['agricultural gearbox'], location_code: 2840, language_code: 'en' }];
+  const { env } = fixture(t, {
+    DATAFORSEO_TEST_UNTIL: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+    DATAFORSEO_ENABLED: 'false',
+    DATAFORSEO_TEST_LOGIN: 'test-login',
+    DATAFORSEO_TEST_PASSWORD: 'test-password'
+  });
+  const send = t.mock.fn(async () => provider(0.09));
+  assert.equal((await callProvider(context(env, { path, body: [{ ...body[0], keywords: ['other'] }] }), send)).status, 403);
+  assert.equal((await callProvider(context({ ...env, DATAFORSEO_TEST_UNTIL: '2000-01-01' }, { path, body }), send)).status, 503);
+  assert.equal((await callProvider(context({ ...env, DATAFORSEO_TEST_LOGIN: '' }, { path, body }), send)).status, 503);
+  assert.equal((await callProvider(context(env, { path, body }), send)).status, 200);
+  assert.equal((await callProvider(context(env, { owner: 'bob', path, body }), send)).status, 429);
+  assert.equal((await (await callProvider(context(env, { path, body }), send)).json()).seo_pro.cached, true);
+  assert.equal(send.mock.callCount(), 1);
 });
