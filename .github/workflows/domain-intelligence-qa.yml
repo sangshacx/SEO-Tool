@@ -25,3 +25,18 @@ jobs:
       - run: node --input-type=module --check < functions/api/domain-intelligence.js
       - run: node --input-type=module --check < public/domain-intelligence.js
       - run: node --input-type=module --check < public/v2-shell.js
+      - name: Live public-source smoke test
+        run: |
+          node --input-type=module <<'JS'
+          import {readFile} from "node:fs/promises";
+          import assert from "node:assert/strict";
+          const code=await readFile("functions/api/domain-intelligence.js","utf8");
+          const {lookupDomain}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+          const data=await lookupDomain("slewingdrives.com");
+          console.log(JSON.stringify(data,null,2));
+          assert.equal(data.rdap.ok,true,"RDAP source did not respond");
+          assert.equal(data.rdap.data.registration?.slice(0,10),"2021-02-01");
+          assert.ok(data.rdap.data.expiration,"Missing expiration");
+          assert.equal(data.dns.ok,true);
+          assert.ok(data.dns.data.items.some(x=>x.type==="A"&&x.status==="ok"&&x.records.length),"Missing DNS A records");
+          JS
