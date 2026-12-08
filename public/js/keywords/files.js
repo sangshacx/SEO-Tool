@@ -36,7 +36,10 @@ function checkWorkbook(buffer) {
 
 export async function importFile(file) {
   if (file.size > MAX_FILE) throw new Error('FILE_LIMIT');
-  if (/\.csv$/i.test(file.name)) return records(parseCsv(decodeCsv(new Uint8Array(await file.arrayBuffer()))));
+  if (/\.csv$/i.test(file.name)) {
+    const text = decodeCsv(new Uint8Array(await file.arrayBuffer()));
+    return records(parseCsv(text, MAX_ROWS));
+  }
   if (!/\.xlsx$/i.test(file.name)) throw new Error('INVALID_FILE');
   const bytes = await file.arrayBuffer();
   checkWorkbook(bytes);

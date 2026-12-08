@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { analyze, frequency, normalizeRows, validPage } from '../public/js/keywords/analysis.js';
+import { analyze, frequency, MAX_ROWS, normalizeRows, validPage } from '../public/js/keywords/analysis.js';
 import { parseCsv, records } from '../public/js/keywords/csv.js';
 import { decodeCsv, makeXlsx } from '../public/js/keywords/files.js';
 import { readSheet } from 'read-excel-file/universal-single-thread';
@@ -11,7 +11,7 @@ test('CSV handles quoted commas, line breaks, CRLF and localized headers', () =>
   assert.equal(data[0].source, 'line 1\r\nline 2');
   assert.throws(() => parseCsv('keyword\n"unterminated'), { message: 'INVALID_CSV' });
   assert.throws(() => records([['category'], ['gear']]), { message: 'MISSING_HEADER' });
-  assert.throws(() => records([['keyword'], ...Array.from({ length: 1501 }, () => ['x'])]), { message: 'ROW_LIMIT' });
+  assert.throws(() => records([['keyword'], ...Array.from({ length: MAX_ROWS + 1 }, () => ['x'])]), { message: 'ROW_LIMIT' });
   assert.equal(decodeCsv(new Uint8Array([0xff, 0xfe, 0x2d, 0x4e])), '中');
 });
 

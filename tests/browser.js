@@ -216,6 +216,40 @@ test('desktop workbench imports CSV, maps and exports XLSX, then reimports it un
   } finally { await page.close(); }
 });
 
+test('workbench imports 5,000 keywords from CSV and XLSX and reports oversized inputs', async () => {
+  const page = await browser.newPage();
+  try {
+    await fixtures(page);
+    await page.goto(base);
+    await page.locator('[data-page="keyword-workbench"]').click();
+    const input = page.locator('#kw-import');
+    const status = page.locator('#kw-analysis-status');
+    const rows = Array.from({ length: 5000 }, (_, i) => 'hydraulic cylinder model ' + (i + 1));
+    const csv = ['keyword', ...rows].join('\n');
+    await input.setInputFiles({ name: 'large.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    await status.getByText(/^large\.csv · 5000 个关键词/).waitFor();
+    await page.locator('#kw-filter').fill('model 5000');
+    await page.locator('#kw-analysis-table').getByText('hydraulic cylinder model 5000', { exact: true }).waitFor();
+    await input.setInputFiles({
+      name: 'oversized.csv', mimeType: 'text/csv', buffer: Buffer.from(csv + '\nextra keyword')
+    });
+    await status.getByText('oversized.csv · 每次最多处理 5,000 行。', { exact: true }).waitFor();
+
+    const bytes = await page.evaluate(async values => {
+      const { makeXlsx } = await import('/js/keywords/files.js');
+      const workbook = await makeXlsx([['keyword'], ...values.map(value => [value])]);
+      return Array.from(new Uint8Array(await workbook.arrayBuffer()));
+    }, rows);
+    await input.setInputFiles({
+      name: 'large.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes)
+    });
+    await status.getByText(/^large\.xlsx · 5000 个关键词/).waitFor();
+    await page.locator('#kw-view').selectOption('2');
+    await page.locator('#kw-analysis-table').getByRole('row').filter({ hasText: 'hydraulic cylinder' })
+      .getByText('5000', { exact: true }).first().waitFor();
+  } finally { await page.close(); }
+});
+
 test('mobile workbench runs local multilingual analysis and filters long-tail rows', async () => {
   const page = await browser.newPage({ ...devices['Pixel 7'] });
   let paidCalls = 0;

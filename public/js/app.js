@@ -2,6 +2,7 @@ import { checkIntegration } from './integration.js';
 import './geo/workspace.js';
 import './content/workspace.js';
 import { openSearchConsole } from './gsc.js';
+import { MAX_ROWS } from './keywords/analysis.js';
 import { loadKeywordRows } from './keywords/workbench.js';
 import { apiFetch, providerAvailable } from './api.js';
 import { cacheAge, cacheClear, cacheDelete, cacheGet, cacheKey, cacheSet, updateCacheStat } from './cache.js';
@@ -1746,7 +1747,7 @@ const actions = {
       })));
       nav('keyword-workbench', null);
     } catch {
-      showErr('kw-res', '当前结果为空或超过工作台 1,500 行上限。');
+      showErr('kw-res', `当前结果为空或超过工作台 ${MAX_ROWS.toLocaleString('en-US')} 行上限。`);
     }
   },
   openApiAction(event) { openApiModal() },

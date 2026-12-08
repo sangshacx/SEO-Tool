@@ -1,9 +1,10 @@
-import { analyze, columns, frequency, normalizeRows, validPage } from './analysis.js';
+import { analyze, columns, frequency, MAX_ROWS, normalizeRows, validPage } from './analysis.js';
 import { importFile, makeXlsx } from './files.js';
 import { csvCell, dlCsv, download } from '../ui.js';
 
+const rowLimit = MAX_ROWS.toLocaleString('en-US');
 const zh = {
-  title:'关键词工作台', interface:'界面语言', intro:'文件留在浏览器。支持 UTF-8 或带 BOM 的 UTF-16 CSV，以及 XLSX 第一张工作表，每次最多 1,500 行。',
+  title:'关键词工作台', interface:'界面语言', intro:`文件留在浏览器。支持 UTF-8 或带 BOM 的 UTF-16 CSV，以及 XLSX 第一张工作表，每次最多 ${rowLimit} 行。`,
   file:'导入 CSV / XLSX', template:'下载 CSV 模板', defaultLanguage:'默认关键词语言', auto:'自动分词', paste:'或粘贴关键词，每行一个',
   analyze:'分析粘贴的关键词', view:'视图', keywords:'关键词', frequency:'词频', search:'搜索词、市场、页面或分组',
   intent:'意图', all:'全部', transactional:'交易', commercial:'商业调研', informational:'信息', navigational:'导航', unknown:'未判定',
@@ -14,7 +15,7 @@ const zh = {
   source:'来源', date:'查询日期', page:'目标页面', high:'高', medium:'中', low:'低', yes:'是', no:'否',
   phrase:'词项', count:'出现次数', keywordCount:'覆盖关键词', select:'选择', selectPage:'全选当前页',
   empty:'没有匹配结果。', EMPTY:'没有可用的关键词。', MISSING_HEADER:'首行需要 keyword 或 关键词 列。',
-  DUPLICATE_HEADER:'同一个字段有重复的列名。', INVALID_CSV:'CSV 格式或引号不正确。', ROW_LIMIT:'每次最多处理 1,500 行。', FILE_LIMIT:'文件过大或压缩后展开量超限。',
+  DUPLICATE_HEADER:'同一个字段有重复的列名。', INVALID_CSV:'CSV 格式或引号不正确。', ROW_LIMIT:`每次最多处理 ${rowLimit} 行。`, FILE_LIMIT:'文件过大或压缩后展开量超限。',
   INVALID_XLSX:'无法读取 XLSX 第一张工作表。', INVALID_FILE:'请选择 CSV 或 XLSX。', error:'文件处理失败。请确认编码和文件格式。',
   importing: '正在读取文件…',
   mappingError:'请选择关键词并输入站内路径或 HTTP(S) URL。', imported:(rows, duplicates, incomplete, skipped) =>
@@ -22,7 +23,7 @@ const zh = {
   mapped: count => '已更新 ' + count + ' 个关键词的目标页面。'
 };
 const en = {
-  title:'Keyword Workbench', interface:'Interface language', intro:'Files stay in your browser. Import UTF-8 or BOM-marked UTF-16 CSV, or the first XLSX sheet, up to 1,500 rows.',
+  title:'Keyword Workbench', interface:'Interface language', intro:`Files stay in your browser. Import UTF-8 or BOM-marked UTF-16 CSV, or the first XLSX sheet, up to ${rowLimit} rows.`,
   file:'Import CSV / XLSX', template:'Download CSV template', defaultLanguage:'Default keyword language', auto:'Automatic segmentation',
   paste:'Or paste one keyword per line', analyze:'Analyze pasted keywords', view:'View', keywords:'Keywords', frequency:'Word frequency',
   search:'Search terms, markets, pages or groups', intent:'Intent', all:'All', transactional:'Transactional', commercial:'Commercial research',
@@ -33,7 +34,7 @@ const en = {
   serpGroup:'SERP group', source:'Source', date:'Query date', page:'Target page', high:'High', medium:'Medium', low:'Low', yes:'Yes', no:'No',
   phrase:'Term', count:'Occurrences', keywordCount:'Keywords covered', select:'Select', selectPage:'Select current page', empty:'No matching results.',
   EMPTY:'No usable keywords.', MISSING_HEADER:'Add a keyword column to the first row.', DUPLICATE_HEADER:'A field has duplicate column headers.', INVALID_CSV:'The CSV format or quoting is invalid.',
-  ROW_LIMIT:'Limit: 1,500 rows.', FILE_LIMIT:'The file exceeds the size or expansion limit.', INVALID_XLSX:'Cannot read the first XLSX worksheet.',
+  ROW_LIMIT:`Limit: ${rowLimit} rows.`, FILE_LIMIT:'The file exceeds the size or expansion limit.', INVALID_XLSX:'Cannot read the first XLSX worksheet.',
   INVALID_FILE:'Select a CSV or XLSX file.', error:'Could not process the file. Check the format and encoding.',
   importing: 'Reading file…',
   mappingError:'Select keywords and enter a site path or HTTP(S) URL.', imported:(rows, duplicates, incomplete, skipped) =>
@@ -177,6 +178,7 @@ function exportCsv(rows, filename) {
   dlCsv(rows.map(row => row.map(csvCell).join(',')).join('\r\n'), filename);
 }
 
+field('paste').maxLength = MAX_ROWS * 256;
 field('analysis-form').addEventListener('submit', event => {
   event.preventDefault();
   try { loadKeywordRows(field('paste').value.split(/\r?\n/u).filter(value => value.trim()).map(keyword => ({ keyword }))); }
