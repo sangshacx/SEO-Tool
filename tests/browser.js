@@ -183,6 +183,7 @@ test('desktop workbench imports CSV, maps and exports XLSX, then reimports it un
         'buy gear pump,en,US,8,1.1,15,Fixture,2026-01-01,https://example.org/\n')
     });
     const workbench = page.locator('#page-keyword-workbench');
+    await workbench.getByRole('status').getByText(/^keywords\.csv · 2 个关键词/).waitFor();
     await workbench.getByText('buy gear pump now', { exact: true }).waitFor();
     await workbench.getByRole('checkbox', { name: '选择 buy gear pump now' }).check();
     await page.locator('#kw-page-target').fill('/pumps');
@@ -197,9 +198,18 @@ test('desktop workbench imports CSV, maps and exports XLSX, then reimports it un
     await workbench.getByRole('button', { name: '分析粘贴的关键词' }).click();
     await workbench.getByText('temporary replacement', { exact: true }).waitFor();
     await page.locator('#kw-import').setInputFiles({ name: 'roundtrip.xlsx', mimeType: 'application/octet-stream', buffer: bytes });
-    await workbench.getByRole('status').getByText(/^2 个关键词/).waitFor();
+    await workbench.getByRole('status').getByText(/^roundtrip\.xlsx · 2 个关键词/).waitFor();
     await workbench.getByText('/pumps', { exact: true }).waitFor();
     await page.locator('#kw-view').selectOption('2');
+    await workbench.getByText('gear pump', { exact: true }).waitFor();
+    const frequencyDownload = page.waitForEvent('download');
+    await workbench.getByRole('button', { name: '导出 XLSX' }).click();
+    const frequencyPath = await (await frequencyDownload).path();
+    await page.locator('#kw-import').setInputFiles({
+      name: 'missing-header.xlsx', mimeType: 'application/octet-stream',
+      buffer: await (await import('node:fs/promises')).readFile(frequencyPath)
+    });
+    await workbench.getByRole('status').getByText(/^missing-header\.xlsx · 首行需要/).waitFor();
     await workbench.getByText('gear pump', { exact: true }).waitFor();
     await page.locator('#kw-ui-language').selectOption('en');
     await workbench.getByRole('heading', { name: 'Keyword Workbench' }).waitFor();

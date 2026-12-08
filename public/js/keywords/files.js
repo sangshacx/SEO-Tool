@@ -42,12 +42,12 @@ export async function importFile(file) {
   checkWorkbook(bytes);
   const worker = new Worker(new URL('./xlsx-worker.js', import.meta.url), { type: 'module' });
   try {
-    return await new Promise((resolve, reject) => {
+    const matrix = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('INVALID_XLSX')), 12000);
       worker.onmessage = ({ data }) => {
         clearTimeout(timer);
         if (data.error) reject(new Error(data.error));
-        else resolve(records(data.matrix));
+        else resolve(data.matrix);
       };
       worker.onerror = () => {
         clearTimeout(timer);
@@ -55,6 +55,7 @@ export async function importFile(file) {
       };
       worker.postMessage({ bytes, maxRows: MAX_ROWS + 1 }, [bytes]);
     });
+    return records(matrix);
   } finally { worker.terminate(); }
 }
 

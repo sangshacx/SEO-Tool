@@ -16,6 +16,7 @@ const zh = {
   empty:'没有匹配结果。', EMPTY:'没有可用的关键词。', MISSING_HEADER:'首行需要 keyword 或 关键词 列。',
   DUPLICATE_HEADER:'同一个字段有重复的列名。', INVALID_CSV:'CSV 格式或引号不正确。', ROW_LIMIT:'每次最多处理 1,500 行。', FILE_LIMIT:'文件过大或压缩后展开量超限。',
   INVALID_XLSX:'无法读取 XLSX 第一张工作表。', INVALID_FILE:'请选择 CSV 或 XLSX。', error:'文件处理失败。请确认编码和文件格式。',
+  importing: '正在读取文件…',
   mappingError:'请选择关键词并输入站内路径或 HTTP(S) URL。', imported:(rows, duplicates, incomplete, skipped) =>
     rows + ' 个关键词 · 去重 ' + duplicates + ' 行 · 未采用 ' + incomplete + ' 个缺少出处或无效的指标 · 跳过 ' + skipped + ' 行',
   mapped: count => '已更新 ' + count + ' 个关键词的目标页面。'
@@ -34,6 +35,7 @@ const en = {
   EMPTY:'No usable keywords.', MISSING_HEADER:'Add a keyword column to the first row.', DUPLICATE_HEADER:'A field has duplicate column headers.', INVALID_CSV:'The CSV format or quoting is invalid.',
   ROW_LIMIT:'Limit: 1,500 rows.', FILE_LIMIT:'The file exceeds the size or expansion limit.', INVALID_XLSX:'Cannot read the first XLSX worksheet.',
   INVALID_FILE:'Select a CSV or XLSX file.', error:'Could not process the file. Check the format and encoding.',
+  importing: 'Reading file…',
   mappingError:'Select keywords and enter a site path or HTTP(S) URL.', imported:(rows, duplicates, incomplete, skipped) =>
     rows + ' keywords · ' + duplicates + ' duplicate rows · ' + incomplete + ' metrics omitted · ' + skipped + ' skipped rows',
   mapped: count => 'Target page updated for ' + count + ' keywords.'
@@ -57,9 +59,14 @@ const element = (tag, text) => {
 };
 
 function status(key, ...args) {
-  notice = [key, args];
+  showStatus(key, args);
+}
+
+function showStatus(key, args, filename = '') {
+  notice = [key, args, filename];
   const message = locale[key] ?? locale.error;
-  field('analysis-status').textContent = typeof message === 'function' ? message(...args) : message;
+  const detail = typeof message === 'function' ? message(...args) : message;
+  field('analysis-status').textContent = filename ? filename + ' · ' + detail : detail;
 }
 
 function applyLanguage() {
@@ -71,7 +78,7 @@ function applyLanguage() {
   const navOption = document.querySelector('#mobile-nav option[value="keyword-workbench"]');
   navButton.textContent = navOption.textContent = locale.title;
   if (root.classList.contains('active')) document.getElementById('topbar-title').textContent = locale.title;
-  if (notice) status(notice[0], ...notice[1]);
+  if (notice) showStatus(...notice);
   render();
 }
 
@@ -146,7 +153,7 @@ function render() {
   container.append(table);
 }
 
-export function loadKeywordRows(input) {
+export function loadKeywordRows(input, filename) {
   const stats = normalizeRows(input, { language: field('token-language').value });
   if (!stats.rows.length) throw new Error('EMPTY');
   dataset = analyze(stats.rows);
@@ -156,7 +163,7 @@ export function loadKeywordRows(input) {
   field('intent').value = '';
   field('tail').checked = false;
   field('view').value = '0';
-  status('imported', dataset.length, stats.duplicates, stats.incomplete, stats.skipped);
+  showStatus('imported', [dataset.length, stats.duplicates, stats.incomplete, stats.skipped], filename);
   render();
 }
 
@@ -181,8 +188,9 @@ field('import').addEventListener('change', async () => {
   if (!file) return;
   input.disabled = true;
   field('analyze').disabled = true;
-  try { loadKeywordRows(await importFile(file)); }
-  catch (error) { status(error.message); }
+  showStatus('importing', [], file.name);
+  try { loadKeywordRows(await importFile(file), file.name); }
+  catch (error) { showStatus(error.message, [], file.name); }
   finally { input.value = ''; input.disabled = false; field('analyze').disabled = false; }
 });
 field('mapping').addEventListener('submit', event => {
