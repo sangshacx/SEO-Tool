@@ -1,9 +1,9 @@
 import { checkIntegration } from './integration.js';
 import './geo/workspace.js';
-import './content/workspace.js';
+import { receiveStrategyKeywords } from './content/workspace.js';
 import { openSearchConsole } from './gsc.js';
 import { MAX_ROWS } from './keywords/analysis.js';
-import { loadKeywordRows } from './keywords/workbench.js';
+import { keywordsForStrategy, loadKeywordRows } from './keywords/workbench.js';
 import { apiFetch, providerAvailable } from './api.js';
 import { cacheAge, cacheClear, cacheDelete, cacheGet, cacheKey, cacheSet, updateCacheStat } from './cache.js';
 import { csvCell, dlCsv, escapeHtml, safeMarkup } from './ui.js';
@@ -1739,6 +1739,12 @@ function copyKw(btn){
 
 
 const actions = {
+  sendKeywordsToStrategy() {
+    const rows = keywordsForStrategy();
+    if (!rows.length) return;
+    receiveStrategyKeywords(rows);
+    nav('content-strategy', null);
+  },
   openKeywordWorkbench() {
     const { main, rel, q } = S.kwResults;
     try {

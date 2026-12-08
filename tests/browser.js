@@ -436,6 +436,23 @@ test('desktop content strategy imports inventories, maps an existing page and ex
     assert.equal((await download).suggestedFilename(), 'seo-content-brief.md');
     await page.locator('#strategy-view').selectOption('sites');
     await table.getByText('rival-one.example', { exact: true }).waitFor();
+    await page.locator('[data-page="keyword-workbench"]').click();
+    await page.locator('#kw-paste').fill('hydraulic cylinder\nindustrial gearbox');
+    await page.getByRole('button', { name: '分析粘贴的关键词' }).click();
+    await page.getByRole('checkbox', { name: '选择 hydraulic cylinder' }).check();
+    await page.locator('#kw-page-target').fill('/products/hydraulic-cylinders');
+    await page.getByRole('button', { name: '映射选中行' }).click();
+    await page.locator('#kw-filter').fill('hydraulic');
+    await page.getByRole('button', { name: '将筛选词转入内容策略' }).click();
+    await page.locator('#strategy-workbench-label').getByText(/转入的 1 个关键词/).waitFor();
+    await page.locator('#strategy-own').setInputFiles([]);
+    await page.locator('#strategy-rivals').setInputFiles([]);
+    await page.getByRole('button', { name: '分析内容清单' }).click();
+    await table.getByText('/products/hydraulic-cylinders', { exact: true }).waitFor();
+    await table.getByText('补充证据', { exact: true }).waitFor();
+    assert.equal(await table.getByText('industrial gearbox', { exact: true }).count(), 0);
+    await table.getByRole('button', { name: '查看简报' }).click();
+    assert.equal(await page.locator('#strategy-target').inputValue(), '/products/hydraulic-cylinders');
   } finally { await page.close(); }
 });
 

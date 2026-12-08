@@ -19,7 +19,7 @@ const zh = {
   DUPLICATE_HEADER:'同一个字段有重复的列名。', INVALID_CSV:'CSV 格式或引号不正确。', ROW_LIMIT:`每次最多处理 ${rowLimit} 行。`, FILE_LIMIT:'文件过大或压缩后展开量超限。',
   INVALID_XLSX:'无法读取 XLSX 第一张工作表。', INVALID_FILE:'请选择 CSV 或 XLSX。', error:'文件处理失败。请确认编码和文件格式。',
   importing: '正在读取文件…',
-  coverage:'页面关键词覆盖检查', coverageHelp:'选择已映射的页面，输入完整网址，即可检查公开 HTML 中的关键词。',
+  sendStrategy:'将筛选词转入内容策略', coverage:'页面关键词覆盖检查', coverageHelp:'选择已映射的页面，输入完整网址，即可检查公开 HTML 中的关键词。',
   titleTag:'页面标题（Title）', description:'Meta 描述', headings:'H1–H3（每行一个）', body:'页面正文',
   pageUrl:'公开页面 URL', fetchCoverage:'读取页面并检查', manualCoverage:'手动检查页面稿件',
   coverageFetching:'正在读取页面…', coverageFetchError:'无法读取公开页面，请确认网址可直接访问，或使用手动检查。',
@@ -49,7 +49,7 @@ const en = {
   ROW_LIMIT:`Limit: ${rowLimit} rows.`, FILE_LIMIT:'The file exceeds the size or expansion limit.', INVALID_XLSX:'Cannot read the first XLSX worksheet.',
   INVALID_FILE:'Select a CSV or XLSX file.', error:'Could not process the file. Check the format and encoding.',
   importing: 'Reading file…',
-  coverage:'Page keyword coverage', coverageHelp:'Choose a mapped page and enter its full URL to check keywords in the public HTML.',
+  sendStrategy:'Send filtered keywords to Content Strategy', coverage:'Page keyword coverage', coverageHelp:'Choose a mapped page and enter its full URL to check keywords in the public HTML.',
   titleTag:'Page title (Title)', description:'Meta description', headings:'H1–H3 (one per line)', body:'Page copy',
   pageUrl:'Public page URL', fetchCoverage:'Fetch page and check', manualCoverage:'Check a draft manually',
   coverageFetching:'Reading page…', coverageFetchError:'Could not read the public page. Verify that it is publicly accessible, or use the manual check.',
@@ -138,6 +138,10 @@ function filteredRows() {
   return rows;
 }
 
+export function keywordsForStrategy() {
+  return filteredRows().map(row => ({ ...row, serp: row.serp.join(' | ') }));
+}
+
 function view() {
   if (field('view').value === 'coverage') {
     return { rows: coverageRows, keys: ['keyword', 'country', 'language', 'page', ...coverageFields], coverageView: true };
@@ -179,6 +183,8 @@ function render() {
   field('page-count').textContent = (page + 1) + ' / ' + pages + ' · ' + rows.length;
   field('prev').disabled = page === 0;
   field('next').disabled = page === pages - 1;
+  field('send-strategy').hidden = !selectable;
+  field('send-strategy').disabled = !rows.length;
   field('export-csv').disabled = !rows.length;
   field('export-xlsx').disabled = !rows.length;
   const container = field('analysis-table');
