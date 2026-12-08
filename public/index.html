@@ -45,6 +45,7 @@
   </div>
   <div class="nav-section"><button class="nav-item" data-page="history" data-click="navigate">分析历史</button></div>
   <div class="nav-section"><button class="nav-item" data-page="search-console" data-click="navigate">Search Console</button></div>
+  <div class="nav-section"><button class="nav-item" data-page="content-strategy" data-click="navigate">内容策略</button></div>
   <div class="sidebar-footer">
     <button class="api-status" data-click="openApiAction"><div class="api-dot" id="api-dot"></div><span id="api-status-text">查看连接状态</span></button>
     <div style="margin-top:6px;padding:6px 10px;font-size:11px;color:var(--text3);display:flex;align-items:center;justify-content:space-between">
@@ -61,7 +62,7 @@
       <option value="dashboard">仪表盘</option><option value="site-explorer">站点分析</option>
       <option value="my-sites">我的站点</option><option value="keyword-explorer">关键词分析</option><option value="keyword-workbench">关键词工作台</option>
       <option value="kw-detail" hidden>关键词详情</option><option value="backlinks">外链分析</option>
-      <option value="batch">批量域名分析</option><option value="history">分析历史</option><option value="search-console">Search Console</option>
+      <option value="batch">批量域名分析</option><option value="history">分析历史</option><option value="search-console">Search Console</option><option value="content-strategy">内容策略</option>
     </select>
   </div>
   <div class="topbar" id="main-topbar">
@@ -168,6 +169,59 @@
     </div>
 
     <!-- KEYWORD EXPLORER -->
+    <section class="page keyword-workbench" id="page-content-strategy" aria-label="内容策略">
+      <p class="workbench-note">导入自有和竞品页面清单，比较覆盖、重复内容及内链机会。分析在浏览器本地完成。</p>
+      <form id="strategy-input">
+        <div class="workbench-controls">
+          <label>自有页面 CSV<input id="strategy-own" type="file" accept=".csv"></label>
+          <label>竞品页面 CSV<input id="strategy-rivals" type="file" accept=".csv"></label>
+          <label>关键词 CSV（可选）<input id="strategy-keywords" type="file" accept=".csv"></label>
+          <button class="btn btn-ghost" type="button" id="strategy-template">下载页面清单模板</button>
+        </div>
+        <div class="workbench-controls">
+          <label>网站类型<select id="strategy-type">
+            <option value="b2b">B2B 外贸</option><option value="editorial" selected>内容网站</option>
+            <option value="affiliate">Affiliate</option><option value="tool">在线工具</option>
+          </select></label>
+          <label>默认语言<select id="strategy-language">
+            <option value="en">English</option><option value="zh">简体中文</option><option value="ja">日本語</option>
+            <option value="de">Deutsch</option><option value="es">Español</option><option value="fr">Français</option><option value="pt">Português</option>
+          </select></label>
+          <label>默认国家（选填）<input id="strategy-country" maxlength="2" pattern="[A-Za-z]{2}" placeholder="US"></label>
+          <button class="btn btn-primary" id="strategy-run">分析内容清单</button>
+        </div>
+      </form>
+      <p id="strategy-status" class="workbench-status" role="status"></p>
+      <section id="strategy-results" hidden aria-label="内容分析结果">
+        <div class="workbench-controls">
+          <label>分析视图<select id="strategy-view">
+            <option value="topics">主题地图与内容差距</option><option value="sites">竞品样本覆盖</option>
+            <option value="duplicates">重复内容候选</option><option value="links">内链建议</option><option value="noInbound">清单内无入链</option><option value="variants">语言版本覆盖</option>
+          </select></label>
+          <label>筛选词、市场或 URL<input id="strategy-search" type="search"></label>
+          <button class="btn btn-ghost" id="strategy-export" type="button">导出策略 JSON</button>
+        </div>
+        <p class="workbench-note" id="strategy-method"></p>
+        <div class="table-wrap" id="strategy-table"></div>
+        <div class="workbench-controls">
+          <button class="btn btn-ghost" type="button" id="strategy-prev">上一页</button>
+          <span id="strategy-page-count" aria-live="polite"></span>
+          <button class="btn btn-ghost" type="button" id="strategy-next">下一页</button>
+        </div>
+      </section>
+      <section id="strategy-detail" class="strategy-detail" hidden aria-labelledby="strategy-detail-heading">
+        <h2 id="strategy-detail-heading" tabindex="-1">内容简报</h2>
+        <p id="strategy-evidence" class="workbench-note"></p>
+        <form class="workbench-controls" id="strategy-brief-form">
+          <label>目标页面<select id="strategy-target"></select></label>
+          <label>选题角度（选填）<input id="strategy-angle" maxlength="240" placeholder="这篇内容能提供什么独有信息？"></label>
+          <button class="btn btn-primary">更新简报与页面映射</button>
+          <button class="btn btn-ghost" id="strategy-download" type="button">下载 Markdown</button>
+        </form>
+        <pre id="strategy-brief" tabindex="0" aria-label="内容简报与标题大纲"></pre>
+      </section>
+    </section>
+
     <section class="page keyword-workbench" id="page-search-console" aria-label="Search Console">
       <p class="workbench-note">Google Search Console 第一方数据 · 网页搜索 · 已定稿数据。明细受 Google 隐私和返回量限制。</p>
       <div class="workbench-controls" id="gsc-connection">

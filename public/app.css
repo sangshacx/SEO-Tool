@@ -299,3 +299,10 @@ button.api-status{width:100%;font-family:inherit}
 .gsc-chart{margin:10px 0 15px}
 .gsc-chart label{max-width:180px}
 .gsc-chart canvas{display:block;width:100%;height:auto;max-height:210px;margin-top:8px;background:var(--bg2)}
+
+/* Content strategy */
+.strategy-detail{padding-block:14px}
+.strategy-detail h2{font-size:19px}
+#strategy-target{max-width:min(100%,32rem)}
+#strategy-brief{padding:14px 16px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:var(--rad-sm);line-height:1.5}
+#strategy-table td{overflow-wrap:anywhere;max-width:24rem}

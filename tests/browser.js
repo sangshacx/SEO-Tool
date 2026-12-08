@@ -305,3 +305,53 @@ test('mobile Search Console renders unconfigured state without provider requests
     assert.equal(outgoing, 0);
   } finally { await page.close(); }
 });
+
+test('desktop content strategy imports inventories, maps an existing page and exports the brief', async () => {
+  const page = await browser.newPage({ acceptDownloads: true });
+  try {
+    await fixtures(page);
+    await page.goto(base);
+    await page.locator('[data-page="content-strategy"]').click();
+    await page.locator('#strategy-own').setInputFiles({
+      name: 'own.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('url,title,keywords,language,country,page_type\nhttps://example.com/gear,Gear pump,buy gear pump,en,US,product\n')
+    });
+    await page.locator('#strategy-rivals').setInputFiles({
+      name: 'rivals.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('url,title,keywords,language,country\nhttps://rival-one.example/pump,Gear pump,buy gear pump now,en,US\nhttps://rival-two.example/pump,Gear pump,buy gear pump now,en,US\n')
+    });
+    await page.locator('#strategy-type').selectOption('b2b');
+    await page.getByRole('button', { name: '分析内容清单' }).click();
+    const table = page.locator('#strategy-table');
+    await table.getByText('更新现有页', { exact: true }).waitFor();
+    await table.getByRole('button', { name: '查看简报' }).click();
+    assert.equal(await page.locator('#strategy-target').inputValue(), 'https://example.com/gear');
+    await page.locator('#strategy-angle').fill('Application-specific sizing data');
+    await page.getByRole('button', { name: '更新简报与页面映射' }).click();
+    await page.locator('#strategy-brief').getByText('Application-specific sizing data', { exact: false }).waitFor();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: '下载 Markdown' }).click();
+    assert.equal((await download).suggestedFilename(), 'seo-content-brief.md');
+    await page.locator('#strategy-view').selectOption('sites');
+    await table.getByText('rival-one.example', { exact: true }).waitFor();
+  } finally { await page.close(); }
+});
+
+test('mobile content strategy remains local and fits the viewport', async () => {
+  const page = await browser.newPage({ ...devices['Pixel 7'] });
+  let apiCalls = 0;
+  try {
+    await fixtures(page);
+    page.on('request', request => { if (request.url().includes('/api/dataforseo/')) apiCalls++; });
+    await page.goto(base);
+    await page.getByLabel('页面', { exact: true }).selectOption('content-strategy');
+    await page.locator('#strategy-keywords').setInputFiles({
+      name: 'keywords.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('keyword,language,country\n如何选择水泵,zh,CN\n')
+    });
+    await page.getByRole('button', { name: '分析内容清单' }).click();
+    await page.locator('#strategy-table').getByText('如何选择水泵', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(apiCalls, 0);
+  } finally { await page.close(); }
+});
