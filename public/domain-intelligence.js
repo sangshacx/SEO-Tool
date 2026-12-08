@@ -8,10 +8,10 @@ function link(parent,title,url){const a=document.createElement("a");a.textConten
 function details(parent,title,value){const d=document.createElement("details"),s=document.createElement("summary"),p=document.createElement("pre");s.textContent=title;p.textContent=value;d.append(s,p);parent.append(d);}
 function render(item){
  const tr=document.createElement("tr");const r=item.rdap?.data??{},dns=item.dns?.data?.items??[],a=item.archive?.data;
- td(tr,item.domain);td(tr,date(r.registration));td(tr,age(r.ageDays));td(tr,date(r.expiration));td(tr,r.expiresInDays,Number.isFinite(r.expiresInDays)&&r.expiresInDays<=90?(r.expiresInDays<0?"bad":"warn"):"");td(tr,r.registrar);
- const d=td(tr,dns.filter(x=>["A","AAAA"].includes(x.type)).flatMap(x=>x.records.map(y=>y.data)).join(", ")||"未知");
- if(dns.length)details(d,"全部 DNS 记录",dns.map(x=>x.type+" ("+x.status+")\n"+(x.records.map(y=>y.data+" · TTL "+y.ttl).join("\n")||x.error||"无记录")).join("\n\n"));
- td(tr,snapshot(a));
+ td(tr,item.domain);const regCell=td(tr,item.rdap?.ok?date(r.registration):"查询失败",item.rdap?.ok?"":"bad");if(!item.rdap?.ok)details(regCell,"失败原因",item.rdap?.error??item.error??"未返回 RDAP 数据");td(tr,age(r.ageDays));td(tr,date(r.expiration));td(tr,r.expiresInDays,Number.isFinite(r.expiresInDays)&&r.expiresInDays<=90?(r.expiresInDays<0?"bad":"warn"):"");td(tr,r.registrar);
+ const d=td(tr,dns.filter(x=>["A","AAAA"].includes(x.type)).flatMap(x=>x.records.map(y=>y.data)).join(", ")||(item.dns?.ok?"无 A/AAAA 记录":"查询失败"),item.dns?.ok?"":"bad");if(!item.dns?.ok)details(d,"失败原因",item.dns?.error??item.error??"未返回 DNS 数据");
+ if(dns.length)details(d,"全部 DNS 记录",dns.map(x=>x.type+" ("+(x.source??"") +" "+x.status+")\n"+(x.records.map(y=>y.data+" · TTL "+y.ttl).join("\n")||x.error||"无记录")).join("\n\n"));
+ const ac=td(tr,item.archive?.ok?(a?.available?snapshot(a):"未找到快照"):"查询失败",item.archive?.ok?"":"bad");if(!item.archive?.ok)details(ac,"失败原因",item.archive?.error??item.error??"未返回历史数据");
  const l=td(tr,"");l.className="links";
  if(item.links){link(l,"ICANN",item.links.icann);link(l,"Wayback 历史",item.links.history);link(l,"证书透明度",item.links.certificates);}
  if(r.source)link(l,"RDAP 原始记录",r.source);
