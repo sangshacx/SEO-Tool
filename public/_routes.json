@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/api/*"],
+  "include": ["/api/*", "/.well-known/oauth-protected-resource/api/mcp"],
   "exclude": []
 }

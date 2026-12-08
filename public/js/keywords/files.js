@@ -36,18 +36,21 @@ function checkWorkbook(buffer) {
 
 export async function importFile(file) {
   if (file.size > MAX_FILE) throw new Error('FILE_LIMIT');
-  if (/\.csv$/i.test(file.name)) return records(parseCsv(decodeCsv(new Uint8Array(await file.arrayBuffer()))));
+  if (/\.csv$/i.test(file.name)) {
+    const text = decodeCsv(new Uint8Array(await file.arrayBuffer()));
+    return records(parseCsv(text, MAX_ROWS));
+  }
   if (!/\.xlsx$/i.test(file.name)) throw new Error('INVALID_FILE');
   const bytes = await file.arrayBuffer();
   checkWorkbook(bytes);
   const worker = new Worker(new URL('./xlsx-worker.js', import.meta.url), { type: 'module' });
   try {
-    return await new Promise((resolve, reject) => {
+    const matrix = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('INVALID_XLSX')), 12000);
       worker.onmessage = ({ data }) => {
         clearTimeout(timer);
         if (data.error) reject(new Error(data.error));
-        else resolve(records(data.matrix));
+        else resolve(data.matrix);
       };
       worker.onerror = () => {
         clearTimeout(timer);
@@ -55,6 +58,7 @@ export async function importFile(file) {
       };
       worker.postMessage({ bytes, maxRows: MAX_ROWS + 1 }, [bytes]);
     });
+    return records(matrix);
   } finally { worker.terminate(); }
 }
 

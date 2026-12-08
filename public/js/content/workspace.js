@@ -10,6 +10,7 @@ let topic = null;
 let brief = '';
 let page = 0;
 const edits = new Map();
+let workbenchKeywords = [];
 const labels = {
   consolidate: '评估合并', update: '更新现有页', maintain: '保留现有页', reviewNew: '评估新页面', research: '补充证据',
   category: '分类页', product: '产品详情', guide: '指南', comparison: '对比页', tool: '工具页', landing: '落地页', support: '支持页',
@@ -37,6 +38,17 @@ function node(tag, text) {
 }
 const status = message => { ui('status').textContent = message; };
 const showScore = value => Math.round(value * 100) + '%';
+
+export function receiveStrategyKeywords(rows) {
+  workbenchKeywords = rows;
+  ui('workbench-label').textContent = '使用工作台转入的 ' + rows.length + ' 个关键词（含已映射目标页）';
+  ui('workbench-option').hidden = false;
+  ui('workbench').checked = true;
+}
+
+ui('keywords').addEventListener('change', () => {
+  if (ui('keywords').files.length) ui('workbench').checked = false;
+});
 
 function rowsFor(view) {
   if (view === 'sites') return plan.sites.map(row => [row.host, row.pages, row.locales.join(' · '), row.keywords]);
@@ -116,7 +128,11 @@ function showBrief(value) {
   for (const row of plan.ownPages.filter(row => row.language === topic.language && row.country === topic.country)) {
     target.append(new Option(row.url, row.url));
   }
-  target.value = edit?.target ?? topic.target;
+  const current = edit?.target ?? topic.target;
+  if (current && !Array.from(target.options).some(option => option.value === current)) {
+    target.append(new Option('已映射 · ' + current, current));
+  }
+  target.value = current;
   ui('angle').value = edit?.angle ?? '';
   ui('evidence').textContent = topic.id + ' · ' + topic.keyword + ' · 竞品样本 ' + topic.competitorPages.length +
     ' 页 · 重合自有页面 ' + topic.ownPages.length + ' 页 · ' + (topic.stale == null ? '暂无更新日期' : '距上次更新 ' + topic.stale + ' 天');
@@ -131,12 +147,13 @@ ui('input').addEventListener('submit', async event => {
   run.disabled = true;
   status('正在读取本地文件…');
   try {
+    const supplied = ui('workbench').checked ? workbenchKeywords : null;
     const [ownRows, competitorRows, keywordRows] = await Promise.all(
-      ['own','rivals','keywords'].map(key => readStrategyCsv(ui(key).files[0]))
+      ['own','rivals','keywords'].map(key => readStrategyCsv(key === 'keywords' && supplied ? null : ui(key).files[0]))
     );
     plan = planContent({
       ownRows: pageRecords(ownRows), competitorRows: pageRecords(competitorRows),
-      keywords: keywordRows.length ? records(keywordRows) : [], type: ui('type').value,
+      keywords: supplied ?? (keywordRows.length ? records(keywordRows) : []), type: ui('type').value,
       language: ui('language').value, country: ui('country').value.toUpperCase()
     });
     page = 0;

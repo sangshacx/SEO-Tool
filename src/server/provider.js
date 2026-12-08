@@ -22,6 +22,34 @@ function authHeader(env) {
   return 'Basic ' + btoa(String.fromCharCode(...bytes));
 }
 
+const smokeCeilings = {
+  'keywords_data/google_ads/search_volume/live': 100_000,
+  'dataforseo_labs/google/bulk_keyword_difficulty/live': 50_000
+};
+
+function validTestWindow(env, now) {
+  const expires = Date.parse(env.DATAFORSEO_TEST_UNTIL);
+  return expires > now && expires - now <= 60 * 60 * 1000;
+}
+
+export function providerTestAvailable(env, now = Date.now()) {
+  return validTestWindow(env, now) && Boolean(env.DATAFORSEO_TEST_LOGIN && env.DATAFORSEO_TEST_PASSWORD);
+}
+
+function testOnly(env, endpoint, tasks, now) {
+  if (env.DATAFORSEO_TEST_UNTIL === undefined) return false;
+  if (!validTestWindow(env, now)) {
+    throw new ApiError(503, 'TEST_WINDOW_CLOSED', 'DataForSEO 预览测试窗口已关闭');
+  }
+  const task = tasks[0];
+  if (!Object.hasOwn(smokeCeilings, endpoint) || tasks.length !== 1 || task.location_code !== 2840 ||
+      task.language_code !== 'en' || task.keywords?.length !== 1 ||
+      task.keywords[0] !== 'agricultural gearbox') {
+    throw new ApiError(403, 'TEST_SCOPE', '预览测试只允许查询美国 Google 的 agricultural gearbox 批量指标');
+  }
+  return true;
+}
+
 export async function handleProvider({ request, params, env }, authenticate = requireUser, send = fetch) {
   const owner = await authenticate(request, env);
   const db = requireDatabase(env);
@@ -29,14 +57,23 @@ export async function handleProvider({ request, params, env }, authenticate = re
   await rateLimit(db, owner, env, now);
   const endpoint = params.path?.join('/') ?? '';
   const tasks = normalizeTasks(endpoint, await readJson(request));
+  const smokeTest = testOnly(env, endpoint, tasks, now);
   const hash = await requestKey(endpoint, tasks);
   const hit = completed(await findRun(db, owner, hash, now));
   if (hit) return hit;
-  const { reservation, budget } = costPolicy(env, endpoint, tasks);
-  const id = await reserve(db, { owner, endpoint, hash, now, reservation, budget });
+  const providerEnv = smokeTest ? {
+    DATAFORSEO_ENABLED: 'true',
+    DATAFORSEO_LOGIN: env.DATAFORSEO_TEST_LOGIN,
+    DATAFORSEO_PASSWORD: env.DATAFORSEO_TEST_PASSWORD,
+    DATAFORSEO_MAX_TASK_MICROS: JSON.stringify(smokeCeilings),
+    DATAFORSEO_DAILY_BUDGET_MICROS: '2000000'
+  } : env;
+  const { reservation, budget } = costPolicy(providerEnv, endpoint, tasks);
+  const id = await reserve(db, { owner, endpoint, hash, now, reservation, budget, smokeTest });
   if (!id) {
     const raced = completed(await findRun(db, owner, hash, now));
     if (raced) return raced;
+    if (smokeTest) throw new ApiError(429, 'TEST_LIMIT', '该预览测试已提交或测试预算不足');
     throw new ApiError(429, 'BUDGET_EXHAUSTED', '今日 DataForSEO 预算不足');
   }
 
@@ -46,11 +83,15 @@ export async function handleProvider({ request, params, env }, authenticate = re
   try {
     upstream = await send('https://api.dataforseo.com/v3/' + endpoint, {
       method: 'POST',
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(25_000),
-      headers: { authorization: authHeader(env), 'content-type': 'application/json' },
+      headers: { authorization: authHeader(providerEnv), 'content-type': 'application/json' },
       body: JSON.stringify(tasks)
     });
+    if (upstream.status >= 300 && upstream.status < 400) {
+      await upstream.body?.cancel();
+      throw new Error('Unexpected provider redirect');
+    }
     raw = await readText(upstream, 4 * 1024 * 1024);
     data = JSON.parse(raw);
   } catch {

@@ -111,8 +111,19 @@ function buildTopics(rows, own, rivals, now, type) {
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id).push(candidate);
   }
-  return [...groups.values()].map((group, index) => {
+  const topics = [...groups.values()].flatMap(group => {
+    const targets = new Set(group.map(row => row.page).filter(Boolean));
+    if (targets.size < 2) return [group];
+    const byTarget = new Map();
+    for (const row of group) {
+      if (!byTarget.has(row.page)) byTarget.set(row.page, []);
+      byTarget.get(row.page).push(row);
+    }
+    return [...byTarget.values()];
+  });
+  return topics.map((group, index) => {
     const first = group[0];
+    const mapped = group.find(row => row.page)?.page;
     const local = own.filter(page => scope(page) === scope(first));
     const competitors = rivals.filter(page => scope(page) === scope(first));
     const owners = local.map(page => ({
@@ -143,7 +154,7 @@ function buildTopics(rows, own, rivals, now, type) {
       pageType, parentCategory,
       id: 'T' + (index + 1), keyword: first.keyword, keywords: group.map(row => row.keyword),
       language: first.language, country: first.country, intent: first.intent, action, priority, stale,
-      target: matched?.url ?? '', covered, keywordGaps, ownPages: owners.map(item => item.page.url),
+      target: mapped || matched?.url || '', covered, keywordGaps, ownPages: owners.map(item => item.page.url),
       competitorPages: evidence.map(page => page.url), domains,
       terms: coverageTerms(evidence, matched?.tokens ?? new Set()),
       sources: group.filter(row => row.source && row.date && row.country)

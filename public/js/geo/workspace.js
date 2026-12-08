@@ -29,6 +29,7 @@ const errors = {
   DUPLICATE_BRAND: '品牌别名重复，或所选品牌域名范围重叠。',
   BRAND_LIMIT: '最多添加 10 个竞品。', ROW_LIMIT: '最多导入 1,500 条回答样本。',
   PAGE_LIMIT: '最多导入 300 个页面快照。', FILE_LIMIT: '单个 CSV 文件不能超过 2 MiB。',
+  INVALID_MANUAL: '请填写 AI 平台、两位市场代码、回答语言、采集日期和原始提问，再提供回答或记录引用。',
   INVALID_FILE: '请选择 CSV 文件。', SAMPLE_HEADER: '样本表需含 engine、prompt、market、language 和 observed_at。',
   PAGE_HEADER: '页面证据表需要 url 列。', DUPLICATE_HEADER: '文件中存在重复字段。',
   INVALID_CSV: 'CSV 引号或字段格式无效。'
@@ -169,6 +170,14 @@ function resets() {
   page = 0;
 }
 
+function manualObservation() {
+  if (!field('manual').open) return null;
+  const row = Object.fromEntries(OBSERVATION_COLUMNS.map(key => [key, field('manual-' + key).value.trim()]));
+  if (!Object.entries(row).some(([key, value]) => key === 'citations_status' ? value !== 'unknown' : value)) return null;
+  if (!normalizeObservations([row]).rows.length) throw new Error('INVALID_MANUAL');
+  return row;
+}
+
 field('form').addEventListener('submit', async event => {
   event.preventDefault();
   const run = field('run');
@@ -182,7 +191,8 @@ field('form').addEventListener('submit', async event => {
     const brands = brandProfiles({ name: field('brand').value, domain: field('domain').value, aliases: field('aliases').value }, competitors);
     const entities = list(field('entities').value);
     const [sampleRows, pageRows] = await Promise.all(['samples','evidence'].map(kind => geoCsv(field(kind).files[0], kind)));
-    const samples = normalizeObservations(sampleRows);
+    const manual = manualObservation();
+    const samples = normalizeObservations(manual ? [...sampleRows, manual] : sampleRows);
     const evidence = evidenceReview(pageRows, brands[0].domain, entities);
     if (!samples.rows.length && !evidence.pages.length) {
       status('没有可用数据。跳过 ' + samples.skipped + ' 条样本、' + evidence.skipped + ' 个页面，请检查日期、国家、语言及品牌域名。');

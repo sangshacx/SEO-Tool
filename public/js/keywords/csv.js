@@ -1,6 +1,6 @@
 import { columns, MAX_ROWS } from './analysis.js';
 
-export function parseCsv(text) {
+export function parseCsv(text, maxRows = 1500) {
   const rows = [];
   let row = [];
   let cell = '';
@@ -12,7 +12,7 @@ export function parseCsv(text) {
     closed = false;
     if (row.some(value => value.trim())) rows.push(row);
     row = [];
-    if (rows.length > MAX_ROWS + 1) throw new Error('ROW_LIMIT');
+    if (rows.length > maxRows + 1) throw new Error('ROW_LIMIT');
   };
   for (let i = 0; i < text.length; i++) {
     const value = text[i];

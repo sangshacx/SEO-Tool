@@ -1,4 +1,4 @@
-export const MAX_ROWS = 1500;
+export const MAX_ROWS = 5000;
 export const columns = ['keyword', 'language', 'country', 'volume', 'cpc', 'kd', 'source', 'date', 'serp', 'page'];
 const segmenters = new Map();
 const normalize = value => String(value ?? '').normalize('NFKC').trim().replace(/\s+/gu, ' ');
@@ -85,20 +85,25 @@ function groups(rows, field, threshold, prefix) {
     const items = new Set(row[field]);
     if (!items.size) return '';
     const scope = JSON.stringify([row.country, row.language]);
-    const candidates = new Set([...items].flatMap(item => index.get(scope + item) ?? []));
+    const overlap = new Map();
+    for (const item of items) {
+      const candidates = index.get(scope + item);
+      if (!candidates) continue;
+      for (const candidate of candidates) {
+        overlap.set(candidate, (overlap.get(candidate) ?? 0) + 1);
+      }
+    }
     let match = null;
     let best = threshold;
-    for (const candidate of candidates) {
-      const anchor = anchors[candidate];
-      const shared = [...items].filter(item => anchor.has(item)).length;
-      const score = shared / (anchor.size + items.size - shared);
+    for (const [candidate, shared] of overlap) {
+      const score = shared / (anchors[candidate] + items.size - shared);
       if (score >= best && (match === null || score > best || candidate < match)) {
         best = score;
         match = candidate;
       }
     }
     if (match !== null) return prefix + (match + 1);
-    const id = anchors.push(items) - 1;
+    const id = anchors.push(items.size) - 1;
     for (const item of items) {
       const key = scope + item;
       if (!index.has(key)) index.set(key, []);

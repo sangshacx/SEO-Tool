@@ -50,9 +50,11 @@ export async function updateStatus() {
   status.textContent = '正在检查会话…';
   try {
     const data = await getStatus();
-    document.getElementById('api-dot').classList.toggle('on', data.provider_enabled);
-    document.getElementById('api-status-text').textContent = data.provider_enabled ? 'API 已启用' : 'API 尚未启用';
-    status.textContent = (data.provider_enabled ? '已登录，DataForSEO 已启用。' : '已登录，DataForSEO 尚未启用。') +
+    document.getElementById('api-dot').classList.toggle('on', data.provider_enabled || data.provider_test_enabled);
+    document.getElementById('api-status-text').textContent = data.provider_test_enabled ? '付费预览测试' : data.provider_enabled ? 'API 已启用' : 'API 尚未启用';
+    const providerStatus = data.provider_test_enabled ? '仅允许美国 Google 的 agricultural gearbox 批量指标测试。'
+      : data.provider_enabled ? 'DataForSEO 已启用。' : 'DataForSEO 尚未启用。';
+    status.textContent = '已登录，' + providerStatus +
       ' 今日（UTC）已报告费用 ' + dollars(data.usage.reported_micros) +
       '，待核对预留 ' + dollars(data.usage.reserved_micros) + '。';
     return true;

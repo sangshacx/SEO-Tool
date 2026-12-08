@@ -1,7 +1,9 @@
+import { checkIntegration } from './integration.js';
 import './geo/workspace.js';
-import './content/workspace.js';
+import { receiveStrategyKeywords } from './content/workspace.js';
 import { openSearchConsole } from './gsc.js';
-import { loadKeywordRows } from './keywords/workbench.js';
+import { MAX_ROWS } from './keywords/analysis.js';
+import { keywordsForStrategy, loadKeywordRows } from './keywords/workbench.js';
 import { apiFetch, providerAvailable } from './api.js';
 import { cacheAge, cacheClear, cacheDelete, cacheGet, cacheKey, cacheSet, updateCacheStat } from './cache.js';
 import { csvCell, dlCsv, escapeHtml, safeMarkup } from './ui.js';
@@ -40,7 +42,7 @@ function invalidateKwCache() {
   runKw();
 }
 
-const pageTitles={geo:'GEO 分析','content-strategy':'内容策略','search-console':'Search Console','keyword-workbench':'关键词工作台',history:'分析历史',dashboard:'仪表盘',batch:'批量域名分析','site-explorer':'站点分析','my-sites':'我的站点','keyword-explorer':'关键词分析','kw-detail':'关键词详情','backlinks':'外链分析'};
+const pageTitles={integrations:'ChatGPT / MCP',geo:'GEO 分析','content-strategy':'内容策略','search-console':'Search Console','keyword-workbench':'关键词工作台',history:'分析历史',dashboard:'仪表盘',batch:'批量域名分析','site-explorer':'站点分析','my-sites':'我的站点','keyword-explorer':'关键词分析','kw-detail':'关键词详情','backlinks':'外链分析'};
 const pageSubs={'keyword-workbench':'',history:'DataForSEO · 最近 50 次请求',dashboard:'概览',batch:'一次分析最多200个域名 · 适合筛选 Guest Post 资源','site-explorer':'分析任意域名的 DR · 流量 · 关键词 · 外链 · DNS','my-sites':'监控你的站点','keyword-explorer':'搜索量 · KD · CPC · 相关词 · 问题词','kw-detail':'关键词深度分析','backlinks':'外链 · 引用域名'};
 
 function nav(id,el){
@@ -56,6 +58,7 @@ function nav(id,el){
   document.getElementById('api-banner').hidden=true;
   if (id === 'history') showHistory();
   if (id === 'search-console') openSearchConsole();
+  if (id === 'integrations') checkIntegration();
 }
 
 function openApiModal() {
@@ -1646,30 +1649,51 @@ async function runBatchKw(){
   document.getElementById('kw-res').innerHTML=safeMarkup('<div class="loading"><span class="spin"></span>\u6279\u91cf\u67e5\u8be2 '+rawKws.length+' \u4e2a\u5173\u952e\u8bcd...</div>');
   setProg('kw',5,'\u67e5\u8be2\u4e2d...');
   try{
-    var ck=cacheKey('bkw',rawKws.join('|'),loc);
+    var ck=cacheKey('bkw-v2',rawKws.join('|'),loc);
     var cached=cacheGet(ck);
     if(cached){renderBKR(cached,loc,cacheAge(ck));hideProg('kw');document.getElementById('kw-batch-btn').disabled=false;return;}
-    var CHUNK=50,allR={};
+    var CHUNK=50,allR=Object.create(null);
+    const failures = new Set();
+    let successfulCalls = 0;
     for(var i=0;i<rawKws.length;i+=CHUNK){
       var ch=rawKws.slice(i,i+CHUNK);
       setProg('kw',10+70*(i/rawKws.length),'\u5904\u7406 '+(i+ch.length)+'/'+rawKws.length+'...');
-      var res=await Promise.all([
-        apiFetch('POST','/api/dataforseo/keywords_data/google_ads/search_volume/live',[{keywords:ch,location_code:loc,language_code:'en'}]).catch(function(){return{tasks:[]};} ),
-        apiFetch('POST','/api/dataforseo/dataforseo_labs/google/bulk_keyword_difficulty/live',[{keywords:ch,location_code:loc,language_code:'en'}]).catch(function(){return{tasks:[]};})
+      const results = await Promise.allSettled([
+        apiFetch('POST','/api/dataforseo/keywords_data/google_ads/search_volume/live',[{keywords:ch,location_code:loc,language_code:'en'}]),
+        apiFetch('POST','/api/dataforseo/dataforseo_labs/google/bulk_keyword_difficulty/live',[{keywords:ch,location_code:loc,language_code:'en'}])
       ]);
-      var svD=res[0],kdD=res[1];
-      (svD.tasks||[]).forEach(function(t){(t.result||[]).forEach(function(r){var k=(r.keyword||'').toLowerCase();if(!allR[k])allR[k]={kw:r.keyword,sv:null,kd:null,cpc:null,trend:[]};allR[k].sv=r.search_volume;allR[k].cpc=r.cpc;allR[k].trend=(r.monthly_searches||[]).slice(-6).map(function(m){return m.search_volume;});});});
-      (kdD.tasks||[]).forEach(function(t){(t.result||[]).forEach(function(r){var k=(r.keyword||'').toLowerCase();if(!allR[k])allR[k]={kw:r.keyword,sv:null,kd:null,cpc:null,trend:[]};allR[k].kd=r.keyword_difficulty;});});
+      results.forEach((entry, index) => {
+        if (entry.status === 'rejected') { failures.add(entry.reason.message); return; }
+        successfulCalls++;
+        const date = entry.value.seo_pro?.queried_at?.slice(0, 10);
+        for (const task of entry.value.tasks ?? []) {
+          const metrics = index === 0 ? task.result ?? [] : (task.result ?? []).flatMap(group => group.items ?? []);
+          for (const metric of metrics) {
+            const key = (metric.keyword ?? '').toLowerCase();
+            const row = allR[key] ??= { kw: metric.keyword, source: entry.value.seo_pro?.source, country: KEYWORD_COUNTRIES[loc] };
+            if (index === 0) {
+              row.sv = metric.search_volume;
+              row.cpc = metric.cpc;
+              row.volumeDate = date;
+              row.trend = (metric.monthly_searches ?? []).slice(-6).map(month => month.search_volume);
+            } else {
+              row.kd = metric.keyword_difficulty;
+              row.difficultyDate = date;
+            }
+          }
+        }
+      });
     }
+    if (!successfulCalls && failures.size) throw new Error([...failures].join('；'));
     var rows=rawKws.map(function(kw){return allR[kw.toLowerCase()]||{kw:kw,sv:null,kd:null,cpc:null,trend:[]};});
-    cacheSet(ck,rows);updateCacheStat();
+    if (!failures.size) { cacheSet(ck,rows); updateCacheStat(); }
     setProg('kw',100,'\u5b8c\u6210');
-    renderBKR(rows,loc,null);
+    renderBKR(rows,loc,null,[...failures].join('；'));
   }catch(e){document.getElementById('kw-res').innerHTML=safeMarkup('<div class="alert alert-err">\u26a0 '+e.message+'</div>');}
   finally{document.getElementById('kw-batch-btn').disabled=false;hideProg('kw');}
 }
 var _bkR=[],_bkL=2840,_bkS={c:'sv',a:false};
-function renderBKR(rows,loc,fc){
+function renderBKR(rows,loc,fc,error){
   _bkR=rows.slice();_bkL=loc;
   var cb=fc?('<span style="font-size:11px;background:var(--gbg);color:var(--green);border:1px solid var(--green2);padding:2px 8px;border-radius:20px;margin-left:6px">\ud83d\udcbe '+fc+'</span>'):'';
   var h='<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px">'
@@ -1682,10 +1706,11 @@ function renderBKR(rows,loc,fc){
     +'<th style="cursor:pointer" data-click="sortBatchDifficultyAction">\u96be\u5ea6 KD \u2195</th>'
     +'<th style="cursor:pointer" data-click="sortBatchCpcAction">CPC \u2195</th>'
     +'<th>\u8d8b\u52bf</th>'
+    +'<th>来源 / 国家</th><th>搜索量与 CPC 查询日期</th><th>KD 查询日期</th>'
     +'<th>\u8be6\u60c5</th>'
     +'</tr></thead><tbody id="bkr-tbody">'
     +mkBKRows(rows,loc)+'</tbody></table></div>';
-  document.getElementById('kw-res').innerHTML=safeMarkup(h);
+  document.getElementById('kw-res').innerHTML=safeMarkup((error ? '<div class="alert alert-err">部分指标未返回：'+escapeHtml(error)+'</div>' : '')+h);
 }
 function mkBKRows(rows,loc){
   return rows.map(function(r){
@@ -1694,8 +1719,10 @@ function mkBKRows(rows,loc){
       +'<td class="td-kw kw-copy-cell"><span class="link" data-kw="'+escapeHtml(kw)+'" data-click="queryBatchRowKeywordAction">'+escapeHtml(kw)+'</span> <button class="copy-kw-btn" data-kw="'+escapeHtml(kw)+'" data-click="copyKeywordAction" title="复制" style="background:none;border:none;cursor:pointer;padding:1px 4px;border-radius:3px;color:var(--text3);font-size:11px;visibility:hidden">⎘</button></td>'
       +'<td>'+(r.sv!=null?fmt(r.sv):'\u2014')+'</td>'
       +'<td>'+kdBdg(r.kd)+'</td>'
-      +'<td>'+(r.cpc?'$'+Number(r.cpc).toFixed(2):'\u2014')+'</td>'
+      +'<td>'+(r.cpc!=null?'$'+Number(r.cpc).toFixed(2):'\u2014')+'</td>'
       +'<td>'+spark(r.trend||[])+'</td>'
+      +'<td>'+escapeHtml([r.source,r.country].filter(Boolean).join(' / ')||'—')+'</td>'
+      +'<td>'+escapeHtml(r.volumeDate||'—')+'</td><td>'+escapeHtml(r.difficultyDate||'—')+'</td>'
       +'<td><span class="link" data-kw="'+escapeHtml(kw)+'" data-click="keywordFromData" data-offset="'+(loc||2840)+'">\u67e5\u770b</span></td>'
       +'</tr>';
   }).join('');
@@ -1712,7 +1739,9 @@ function sortBKR(col){
 }
 function expBKR(){
   if(!_bkR.length){alert('\u65e0\u6570\u636e');return;}
-  dlCsv('\u5173\u952e\u8bcd,\u6708\u5747\u641c\u7d22\u91cf,\u96be\u5ea6KD,CPC\n'+_bkR.map(function(r){return csvCell(r.kw)+','+(r.sv!=null?r.sv:'')+','+(r.kd!=null?r.kd:'')+','+(r.cpc||'');}).join('\n'),'batch_keywords.csv');
+  const fields = ['关键词','月均搜索量','难度KD','CPC','来源','国家','搜索量与 CPC 查询日期','KD 查询日期'];
+  const rows = _bkR.map(r => [r.kw,r.sv,r.kd,r.cpc,r.source,r.country,r.volumeDate,r.difficultyDate]);
+  dlCsv([fields,...rows].map(row => row.map(csvCell).join(',')).join('\r\n'),'batch_keywords.csv');
 }
 
 function copyKw(btn){
@@ -1736,6 +1765,12 @@ function copyKw(btn){
 
 
 const actions = {
+  sendKeywordsToStrategy() {
+    const rows = keywordsForStrategy();
+    if (!rows.length) return;
+    receiveStrategyKeywords(rows);
+    nav('content-strategy', null);
+  },
   openKeywordWorkbench() {
     const { main, rel, q } = S.kwResults;
     try {
@@ -1744,7 +1779,7 @@ const actions = {
       })));
       nav('keyword-workbench', null);
     } catch {
-      showErr('kw-res', '当前结果为空或超过工作台 1,500 行上限。');
+      showErr('kw-res', `当前结果为空或超过工作台 ${MAX_ROWS.toLocaleString('en-US')} 行上限。`);
     }
   },
   openApiAction(event) { openApiModal() },
