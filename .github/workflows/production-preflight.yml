@@ -1,0 +1,43 @@
+name: Production readiness (read only)
+on:
+  push:
+    branches: ["ops/production-preflight"]
+    paths: [".github/workflows/production-preflight.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Read production configuration without exposing secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "GitHub Cloudflare credentials missing"; exit 1
+          fi
+          base="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          get() { curl --silent --show-error --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$base/$1"; }
+          project="$(get pages/projects/seo-tool)"
+          if ! jq -e '.success == true' >/dev/null <<<"$project"; then
+            jq '{success, errors:[.errors[]? | {code,message}]}' <<<"$project"; exit 1
+          fi
+          jq '{project:.result.name,production_branch:.result.production_branch,subdomain:.result.subdomain,domains:.result.domains,production_d1:.result.deployment_configs.production.d1_databases,preview_d1:.result.deployment_configs.preview.d1_databases,production_kv_binding_names:(.result.deployment_configs.production.kv_namespaces//{}|keys),preview_kv_binding_names:(.result.deployment_configs.preview.kv_namespaces//{}|keys),production_variable_names:(.result.deployment_configs.production.env_vars//{}|keys),preview_variable_names:(.result.deployment_configs.preview.env_vars//{}|keys),production_flags:.result.deployment_configs.production.compatibility_flags,preview_flags:.result.deployment_configs.preview.compatibility_flags}' <<<"$project"
+          echo "D1 databases (names only)"
+          get 'd1/database?per_page=100' | jq '{success, errors:[.errors[]? | {code,message}], names:[.result[]? | .name]}'
+          echo "Access app inventory (matching project hosts only, no identities)"
+          apps="$(get 'access/apps?per_page=100')"
+          jq --argjson hosts "$(jq '[.result.subdomain,.result.domains[]?]|map(select(type=="string"))|unique' <<<"$project")" '{success,errors:[.errors[]?|{code,message}],apps:[.result[]? | select(.domain as $d | any($hosts[]; . as $h | ($d|contains($h)) or ($h|contains($d)))) | {name,domain,type,policy_count:(.policies//[]|length),decisions:[.policies[]?|.decision]}]}' <<<"$apps"
+          echo "Anonymous edge checks (no redirects followed)"
+          while IFS= read -r host; do
+            [[ "$host" =~ ^[a-zA-Z0-9.-]+$ ]] || continue
+            for path in / /v2 /api/v2/usage/summary /api/domain-intelligence; do
+              status="$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{http_code}' "https://$host$path" || true)"
+              printf '%s %s %s\n' "$host" "$path" "$status"
+            done
+          done < <(jq -r '[.result.subdomain,.result.domains[]?]|map(select(type=="string"))|unique[]' <<<"$project")
