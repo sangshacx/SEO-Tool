@@ -46,3 +46,7 @@ The Preview entry at `/v2` uses a hash-routed personal dashboard. Stable views a
 Managed site profiles are stored locally under `seo-pro-v2.site-profiles.v1`. Selecting a site only fills compatible domain fields; it never submits a form or authorizes a paid DataForSEO request.
 
 Static assets and API calls use relative or origin-relative URLs. Moving the application to a custom domain requires binding that domain to the same Cloudflare Pages project and configuring the existing environment bindings and secrets; source hostnames do not need rewriting.
+
+## Domain Intelligence
+
+Open `/domain-intelligence.html` or the 域名情报 navigation entry. Submit up to 200 registered domains (one per line), inspect RDAP and public DNS, highlight expiry within 90 days, and export CSV. The independent Wayback availability query requests the closest capture to 1996-01-01, not a proven launch date. No DataForSEO calls are made. RDAP redirects or unsupported suffixes are reported as unknown; use the manual ICANN link. Certificate transparency links are not live TLS checks. Live HTTP/CMS, server geolocation, automated reminders and certificate expiry are not implemented. Results are kept in the current page only. Test locally with Node 20+: `node --test tests/domain-intelligence.test.mjs`. Cloudflare Pages preview deployment and real upstream requests must be verified before merging.

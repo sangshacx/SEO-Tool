@@ -39,6 +39,7 @@ export const V2_VIEWS = Object.freeze([
   { id: "backlinks", label: "外链", group: "research" },
   { id: "opportunities", label: "机会清单", group: "action" },
   { id: "more", label: "更多工具", group: "secondary" },
+  { id: "domain-intelligence", label: "域名情报", group: "secondary" },
   { id: "sites", label: "网站管理", group: "system" },
   { id: "settings", label: "费用与设置", group: "system" },
 ]);
@@ -1229,6 +1230,7 @@ function buildShell() {
   content.append(createAiVisibilityWorkspace());
   content.append(
     createPlaceholder("more", "更多工具", "Content Brief 已按项目决定暂停，现有代码和数据继续保留，但不占用主工作区。"),
+    createPlaceholder("domain-intelligence", "域名情报", '公开 RDAP、DNS、历史快照与到期日期批量查询，不消耗 DataForSEO 额度。<br><a href="/domain-intelligence.html">打开域名情报工作台 →</a>'),
     createGscSettingsWorkspace(),
   );
   const sites = createElement("section", "panel v2-sites-workspace");
