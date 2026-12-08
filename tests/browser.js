@@ -198,7 +198,17 @@ test('desktop workbench imports CSV, maps and exports XLSX, then reimports it un
     await target.fill('/pumps');
     await map.click();
     await mappingStatus.getByText('已更新 1 个关键词的目标页面。').waitFor();
-    await workbench.getByText('/pumps', { exact: true }).waitFor();
+    await workbench.getByRole('cell', { name: '/pumps', exact: true }).waitFor();
+    await page.locator('#kw-coverage-panel > summary').click();
+    await page.locator('#kw-coverage-page').selectOption('/pumps');
+    await page.locator('#kw-coverage-title').fill('Buy Gear Pump Now');
+    await page.locator('#kw-coverage-headings').fill('buy gear pump\nnow');
+    await workbench.getByRole('button', { name: '检查覆盖' }).click();
+    await page.locator('#kw-coverage-status').getByText(/已检查 1 个关键词，1 个/).waitFor();
+    const coverage = workbench.getByRole('table', { name: '页面关键词覆盖检查' });
+    assert.deepEqual(await coverage.locator('tbody td').allTextContents(),
+      ['buy gear pump now', 'US', 'en', '/pumps', '命中', '未提供', '未命中', '未提供']);
+    await page.locator('#kw-view').selectOption('0');
     const download = page.waitForEvent('download');
     await workbench.getByRole('button', { name: '导出 XLSX' }).click();
     const exported = await download;
@@ -209,7 +219,7 @@ test('desktop workbench imports CSV, maps and exports XLSX, then reimports it un
     await workbench.getByText('temporary replacement', { exact: true }).waitFor();
     await page.locator('#kw-import').setInputFiles({ name: 'roundtrip.xlsx', mimeType: 'application/octet-stream', buffer: bytes });
     await workbench.getByRole('status').getByText(/^roundtrip\.xlsx · 2 个关键词/).waitFor();
-    await workbench.getByText('/pumps', { exact: true }).waitFor();
+    await workbench.getByRole('cell', { name: '/pumps', exact: true }).waitFor();
     await page.locator('#kw-view').selectOption('2');
     await workbench.getByText('gear pump', { exact: true }).waitFor();
     const frequencyDownload = page.waitForEvent('download');

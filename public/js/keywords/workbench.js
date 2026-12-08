@@ -1,4 +1,5 @@
 import { analyze, columns, frequency, MAX_ROWS, normalizeRows, validPage } from './analysis.js';
+import { coverageFields, keywordCoverage } from './coverage.js';
 import { importFile, makeXlsx } from './files.js';
 import { csvCell, dlCsv, download } from '../ui.js';
 
@@ -18,6 +19,11 @@ const zh = {
   DUPLICATE_HEADER:'同一个字段有重复的列名。', INVALID_CSV:'CSV 格式或引号不正确。', ROW_LIMIT:`每次最多处理 ${rowLimit} 行。`, FILE_LIMIT:'文件过大或压缩后展开量超限。',
   INVALID_XLSX:'无法读取 XLSX 第一张工作表。', INVALID_FILE:'请选择 CSV 或 XLSX。', error:'文件处理失败。请确认编码和文件格式。',
   importing: '正在读取文件…',
+  coverage:'页面关键词覆盖检查', coverageHelp:'选一个已映射的页面，再粘贴对应内容。检查连续词项，空白字段显示未提供。结果可导出。',
+  titleTag:'页面标题（Title）', description:'Meta 描述', headings:'H1–H3（每行一个）', body:'页面正文',
+  checkCoverage:'检查覆盖', choosePage:'请选择已映射的页面', coverageInput:'请选择目标页面，并至少填写一项页面内容。',
+  hit:'命中', absent:'未命中', unchecked:'未提供',
+  coverageDone:(hits, total) => `已检查 ${total} 个关键词，${hits} 个在至少一项已提供的内容中命中。`,
   mappingSelection:'请先勾选要映射的关键词。', mappingPath:'请输入站内路径（以 / 开头）或完整的 HTTP(S) URL。', imported:(rows, duplicates, incomplete, skipped) =>
     rows + ' 个关键词 · 去重 ' + duplicates + ' 行 · 未采用 ' + incomplete + ' 个缺少出处或无效的指标 · 跳过 ' + skipped + ' 行',
   mapped: count => '已更新 ' + count + ' 个关键词的目标页面。'
@@ -37,6 +43,11 @@ const en = {
   ROW_LIMIT:`Limit: ${rowLimit} rows.`, FILE_LIMIT:'The file exceeds the size or expansion limit.', INVALID_XLSX:'Cannot read the first XLSX worksheet.',
   INVALID_FILE:'Select a CSV or XLSX file.', error:'Could not process the file. Check the format and encoding.',
   importing: 'Reading file…',
+  coverage:'Page keyword coverage', coverageHelp:'Choose a mapped page and paste its content. The check matches consecutive terms. Blank fields are marked as not provided. Results can be exported.',
+  titleTag:'Page title (Title)', description:'Meta description', headings:'H1–H3 (one per line)', body:'Page copy',
+  checkCoverage:'Check coverage', choosePage:'Choose a mapped page', coverageInput:'Choose a target page and enter at least one content field.',
+  hit:'Found', absent:'Not found', unchecked:'Not provided',
+  coverageDone:(hits, total) => `Checked ${total} keywords. Found ${hits} in at least one supplied field.`,
   mappingSelection:'Select the keywords to map.', mappingPath:'Enter a site path starting with / or a full HTTP(S) URL.', imported:(rows, duplicates, incomplete, skipped) =>
     rows + ' keywords · ' + duplicates + ' duplicate rows · ' + incomplete + ' metrics omitted · ' + skipped + ' skipped rows',
   mapped: count => 'Target page updated for ' + count + ' keywords.'
@@ -53,6 +64,8 @@ let selected = new Set();
 let page = 0;
 let notice = null;
 let mappingNotice = null;
+let coverageRows = [];
+let coverageNotice = null;
 
 const element = (tag, text) => {
   const node = document.createElement(tag);
@@ -90,6 +103,8 @@ function applyLanguage() {
   if (root.classList.contains('active')) document.getElementById('topbar-title').textContent = locale.title;
   if (notice) showStatus(...notice);
   if (mappingNotice) showMappingStatus(...mappingNotice);
+  refreshCoveragePages();
+  renderCoverageStatus();
   render();
 }
 
@@ -106,6 +121,9 @@ function filteredRows() {
 }
 
 function view() {
+  if (field('view').value === 'coverage') {
+    return { rows: coverageRows, keys: ['keyword', 'country', 'language', 'page', ...coverageFields], coverageView: true };
+  }
   const rows = filteredRows();
   const size = Number(field('view').value);
   return size ? { rows: frequency(rows, size), keys: ['phrase', 'count', 'keywords'], frequencyView: true }
@@ -113,6 +131,7 @@ function view() {
 }
 
 function value(row, key, display) {
+  if (coverageFields.includes(key)) return label(row[key] === null ? 'unchecked' : row[key] ? 'hit' : 'absent');
   if (key === 'tail') return display ? label(row.longTail ? 'yes' : 'no') : row.longTail ? 'yes' : 'no';
   if (key === 'serp') return row.serp.join(' | ');
   if (display && (key === 'intent' || key === 'value')) return label(row[key]);
@@ -129,9 +148,11 @@ function checkbox(name, checked, onChange) {
 }
 
 function render() {
-  const { rows, keys, frequencyView } = view();
-  field('mapping').hidden = frequencyView;
-  field('mapping-status').hidden = frequencyView || !mappingNotice;
+  const { rows, keys, frequencyView, coverageView } = view();
+  const selectable = !frequencyView && !coverageView;
+  for (const key of ['filter', 'intent', 'sort', 'tail']) field(key).disabled = Boolean(coverageView);
+  field('mapping').hidden = !selectable;
+  field('mapping-status').hidden = !selectable || !mappingNotice;
   field('analysis-results').hidden = dataset.length === 0;
   if (!dataset.length) return;
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
@@ -146,19 +167,19 @@ function render() {
   container.replaceChildren();
   if (!rows.length) { container.append(element('p', label('empty'))); return; }
   const table = element('table');
-  table.setAttribute('aria-label', label(frequencyView ? 'frequency' : 'keywords'));
+  table.setAttribute('aria-label', label(coverageView ? 'coverage' : frequencyView ? 'frequency' : 'keywords'));
   const header = table.createTHead().insertRow();
-  if (!frequencyView) {
+  if (selectable) {
     const head = element('th');
     head.append(checkbox(label('selectPage'), visible.every(row => selected.has(row)),
       checked => { for (const row of visible) checked ? selected.add(row) : selected.delete(row); render(); }));
     header.append(head);
   }
-  for (const key of keys) header.append(element('th', key === 'keywords' ? label('keywordCount') : ['cpc','kd'].includes(key) ? key.toUpperCase() : label(key)));
+  for (const key of keys) header.append(element('th', key === 'title' ? label('titleTag') : key === 'keywords' ? label('keywordCount') : ['cpc','kd'].includes(key) ? key.toUpperCase() : label(key)));
   const body = table.createTBody();
   for (const row of visible) {
     const line = body.insertRow();
-    if (!frequencyView) line.insertCell().append(checkbox(label('select') + ' ' + row.keyword, selected.has(row),
+    if (selectable) line.insertCell().append(checkbox(label('select') + ' ' + row.keyword, selected.has(row),
       checked => { if (checked) selected.add(row); else selected.delete(row); }));
     for (const key of keys) line.insertCell().textContent = value(row, key, true) ?? '—';
   }
@@ -169,6 +190,9 @@ export function loadKeywordRows(input, filename) {
   const stats = normalizeRows(input, { language: field('token-language').value });
   if (!stats.rows.length) throw new Error('EMPTY');
   dataset = analyze(stats.rows);
+  field('coverage-form').reset();
+  clearCoverage();
+  refreshCoveragePages();
   showMappingStatus();
   field('page-target').removeAttribute('aria-invalid');
   selected = new Set();
@@ -182,14 +206,73 @@ export function loadKeywordRows(input, filename) {
 }
 
 function matrix() {
-  const { rows, keys, frequencyView } = view();
-  const fields = frequencyView ? keys : [...columns, ...keys.filter(key => !columns.includes(key))];
+  const { rows, keys, frequencyView, coverageView } = view();
+  const fields = frequencyView || coverageView ? keys : [...columns, ...keys.filter(key => !columns.includes(key))];
   return [fields, ...rows.map(row => fields.map(key => value(row, key, false)))];
 }
 
 function exportCsv(rows, filename) {
   dlCsv(rows.map(row => row.map(csvCell).join(',')).join('\r\n'), filename);
 }
+
+function refreshCoveragePages() {
+  const picker = field('coverage-page');
+  const current = picker.value;
+  const pages = [...new Set(dataset.map(row => row.page).filter(Boolean))];
+  const options = ['', ...pages].map(path => {
+    const option = element('option', path || label('choosePage'));
+    option.value = path;
+    return option;
+  });
+  picker.replaceChildren(...options);
+  if (pages.includes(current)) picker.value = current;
+}
+
+function renderCoverageStatus() {
+  const [key, ...args] = coverageNotice ?? [];
+  const message = key && locale[key];
+  field('coverage-status').textContent = typeof message === 'function' ? message(...args) : message || '';
+}
+
+function clearCoverage() {
+  coverageRows = [];
+  coverageNotice = null;
+  const viewPicker = field('view');
+  if (viewPicker.value === 'coverage') viewPicker.value = '0';
+  viewPicker.querySelector('[value="coverage"]').hidden = true;
+  renderCoverageStatus();
+}
+
+field('coverage-form').addEventListener('input', () => {
+  if (!coverageRows.length && !coverageNotice) return;
+  clearCoverage();
+  render();
+});
+field('coverage-page').addEventListener('change', () => {
+  for (const key of coverageFields) field('coverage-' + key).value = '';
+  clearCoverage();
+  render();
+});
+field('coverage-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const destination = field('coverage-page').value;
+  const fields = Object.fromEntries(coverageFields.map(key => [key, field('coverage-' + key).value]));
+  const rows = dataset.filter(row => row.page === destination);
+  if (!destination || !rows.length || !Object.values(fields).some(text => text.trim())) {
+    coverageNotice = ['coverageInput'];
+    renderCoverageStatus();
+    return;
+  }
+  coverageRows = keywordCoverage(rows, fields);
+  const hits = coverageRows.filter(row => coverageFields.some(key => row[key] === true)).length;
+  coverageNotice = ['coverageDone', hits, rows.length];
+  renderCoverageStatus();
+  page = 0;
+  const viewPicker = field('view');
+  viewPicker.querySelector('[value="coverage"]').hidden = false;
+  viewPicker.value = 'coverage';
+  render();
+});
 
 field('paste').maxLength = MAX_ROWS * 256;
 field('analysis-form').addEventListener('submit', event => {
@@ -221,6 +304,8 @@ field('mapping').addEventListener('submit', event => {
   }
   input.removeAttribute('aria-invalid');
   for (const row of selected) row.page = destination;
+  clearCoverage();
+  refreshCoveragePages();
   showMappingStatus('mapped', selected.size);
   selected.clear();
   render();
