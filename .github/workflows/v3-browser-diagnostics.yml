@@ -1,0 +1,66 @@
+name: V3 browser diagnostics
+on:
+  push:
+    branches: ["ops/production-preflight"]
+    paths: [".github/workflows/v3-browser-diagnostics.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: seo-pro-v3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Reproduce workspace initialization in Chromium, with network calls isolated
+        shell: bash
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 --directory public >/tmp/seo-http.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          import json
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              failed=False
+              for width,height in [(1440,900),(390,844)]:
+                  page=browser.new_page(viewport={"width":width,"height":height})
+                  errors=[]
+                  page.on("pageerror",lambda e: errors.append(str(e)))
+                  page.on("console",lambda m: print("CONSOLE",m.type,m.text) if m.type=="error" else None)
+                  def route(r):
+                      url=r.request.url
+                      if url.startswith("http://127.0.0.1:8765/api/"):
+                          r.fulfill(status=503,content_type="application/json",body='{"ok":false,"error":{"message":"Isolated browser test"}}')
+                      elif url.startswith("http://127.0.0.1:8765/"):
+                          r.continue_()
+                      else:
+                          r.abort()
+                  page.route("**/*",route)
+                  page.goto("http://127.0.0.1:8765/v2.html",wait_until="networkidle")
+                  page.wait_for_timeout(500)
+                  shell=page.locator(".v2-app-shell").count()
+                  nav=page.locator("[data-v2-nav]").count()
+                  print("BROWSER",width,json.dumps({"shell":shell,"nav":nav,"errors":errors},ensure_ascii=False))
+                  page.screenshot(path=f"/tmp/v3-{width}.png",full_page=True)
+                  failed=failed or not shell or not nav or bool(errors)
+                  if shell and nav:
+                      page.locator('[data-v2-nav="domain-intelligence"]').evaluate("(e)=>e.click()")
+                      page.wait_for_timeout(200)
+                      print("DOMAIN_NAV",page.locator('[data-v2-view="domain-intelligence"]').is_visible())
+                  page.close()
+              browser.close()
+              if failed: raise SystemExit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v3-browser-screenshots
+          path: /tmp/v3-*.png
