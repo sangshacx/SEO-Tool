@@ -393,12 +393,13 @@
         </div>
         <div class="workbench-controls">
           <form class="workbench-controls" id="kw-mapping">
-            <label><span data-kw-label="destination">目标页面</span><input id="kw-page-target" maxlength="2048" placeholder="/products/gearboxes"></label>
+            <label><span data-kw-label="destination">目标页面</span><input id="kw-page-target" maxlength="2048" placeholder="例如 /products/hydraulic-cylinders" aria-describedby="kw-mapping-status"></label>
             <button class="btn btn-ghost" data-kw-label="assign">映射选中行</button>
           </form>
           <button class="btn btn-ghost" id="kw-export-csv" data-kw-label="csv">导出 CSV</button>
           <button class="btn btn-ghost" id="kw-export-xlsx" data-kw-label="xlsx">导出 XLSX</button>
         </div>
+        <p class="workbench-status" id="kw-mapping-status" role="status" hidden></p>
         <p class="workbench-note" data-kw-label="method"></p>
         <div class="table-wrap" id="kw-analysis-table"></div>
         <div class="workbench-controls" id="kw-pagination">

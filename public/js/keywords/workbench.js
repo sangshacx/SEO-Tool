@@ -18,7 +18,7 @@ const zh = {
   DUPLICATE_HEADER:'同一个字段有重复的列名。', INVALID_CSV:'CSV 格式或引号不正确。', ROW_LIMIT:`每次最多处理 ${rowLimit} 行。`, FILE_LIMIT:'文件过大或压缩后展开量超限。',
   INVALID_XLSX:'无法读取 XLSX 第一张工作表。', INVALID_FILE:'请选择 CSV 或 XLSX。', error:'文件处理失败。请确认编码和文件格式。',
   importing: '正在读取文件…',
-  mappingError:'请选择关键词并输入站内路径或 HTTP(S) URL。', imported:(rows, duplicates, incomplete, skipped) =>
+  mappingSelection:'请先勾选要映射的关键词。', mappingPath:'请输入站内路径（以 / 开头）或完整的 HTTP(S) URL。', imported:(rows, duplicates, incomplete, skipped) =>
     rows + ' 个关键词 · 去重 ' + duplicates + ' 行 · 未采用 ' + incomplete + ' 个缺少出处或无效的指标 · 跳过 ' + skipped + ' 行',
   mapped: count => '已更新 ' + count + ' 个关键词的目标页面。'
 };
@@ -37,7 +37,7 @@ const en = {
   ROW_LIMIT:`Limit: ${rowLimit} rows.`, FILE_LIMIT:'The file exceeds the size or expansion limit.', INVALID_XLSX:'Cannot read the first XLSX worksheet.',
   INVALID_FILE:'Select a CSV or XLSX file.', error:'Could not process the file. Check the format and encoding.',
   importing: 'Reading file…',
-  mappingError:'Select keywords and enter a site path or HTTP(S) URL.', imported:(rows, duplicates, incomplete, skipped) =>
+  mappingSelection:'Select the keywords to map.', mappingPath:'Enter a site path starting with / or a full HTTP(S) URL.', imported:(rows, duplicates, incomplete, skipped) =>
     rows + ' keywords · ' + duplicates + ' duplicate rows · ' + incomplete + ' metrics omitted · ' + skipped + ' skipped rows',
   mapped: count => 'Target page updated for ' + count + ' keywords.'
 };
@@ -52,6 +52,7 @@ let dataset = [];
 let selected = new Set();
 let page = 0;
 let notice = null;
+let mappingNotice = null;
 
 const element = (tag, text) => {
   const node = document.createElement(tag);
@@ -70,6 +71,14 @@ function showStatus(key, args, filename = '') {
   field('analysis-status').textContent = filename ? filename + ' · ' + detail : detail;
 }
 
+function showMappingStatus(key, ...args) {
+  mappingNotice = key ? [key, ...args] : null;
+  const node = field('mapping-status');
+  const message = key && locale[key];
+  node.hidden = !key || field('mapping').hidden;
+  node.textContent = typeof message === 'function' ? message(...args) : message || '';
+}
+
 function applyLanguage() {
   const english = field('ui-language').value === 'en';
   locale = english ? en : zh;
@@ -80,6 +89,7 @@ function applyLanguage() {
   navButton.textContent = navOption.textContent = locale.title;
   if (root.classList.contains('active')) document.getElementById('topbar-title').textContent = locale.title;
   if (notice) showStatus(...notice);
+  if (mappingNotice) showMappingStatus(...mappingNotice);
   render();
 }
 
@@ -121,6 +131,7 @@ function checkbox(name, checked, onChange) {
 function render() {
   const { rows, keys, frequencyView } = view();
   field('mapping').hidden = frequencyView;
+  field('mapping-status').hidden = frequencyView || !mappingNotice;
   field('analysis-results').hidden = dataset.length === 0;
   if (!dataset.length) return;
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
@@ -158,6 +169,8 @@ export function loadKeywordRows(input, filename) {
   const stats = normalizeRows(input, { language: field('token-language').value });
   if (!stats.rows.length) throw new Error('EMPTY');
   dataset = analyze(stats.rows);
+  showMappingStatus();
+  field('page-target').removeAttribute('aria-invalid');
   selected = new Set();
   page = 0;
   field('filter').value = '';
@@ -197,10 +210,18 @@ field('import').addEventListener('change', async () => {
 });
 field('mapping').addEventListener('submit', event => {
   event.preventDefault();
-  const destination = validPage(field('page-target').value);
-  if (!destination || !selected.size) { status('mappingError'); return; }
+  if (!selected.size) { showMappingStatus('mappingSelection'); return; }
+  const input = field('page-target');
+  const destination = validPage(input.value);
+  if (!destination) {
+    input.setAttribute('aria-invalid', 'true');
+    showMappingStatus('mappingPath');
+    input.focus();
+    return;
+  }
+  input.removeAttribute('aria-invalid');
   for (const row of selected) row.page = destination;
-  status('mapped', selected.size);
+  showMappingStatus('mapped', selected.size);
   selected.clear();
   render();
 });
