@@ -60,3 +60,31 @@ test('XLSX export round-trips CJK, numeric zero and formula-looking strings as t
   const blob = await makeXlsx(matrix);
   assert.deepEqual(await readSheet(await blob.arrayBuffer(), 1), matrix);
 });
+
+test('page coverage fetch validates DNS at each redirect and fetches public HTML without credentials', async () => {
+  const { fetchPageHtml, publicPageUrl } = await import('../src/server/page-content.js');
+  for (const url of ['http://example.com', 'https://127.0.0.1', 'https://[::1]', 'https://user@example.com',
+    'https://example.com:8443', 'https://app.internal']) {
+    assert.throws(() => publicPageUrl(url), { code: 'PAGE_URL' });
+  }
+  const visited = [];
+  const fetcher = async (url, options) => {
+    if (url.hostname === 'cloudflare-dns.com') {
+      const host = url.searchParams.get('name');
+      const type = Number(url.searchParams.get('type'));
+      const data = host === 'private.example.com' ? '169.254.169.254' : '93.184.216.34';
+      return Response.json({ Status: 0, Answer: type === 1 ? [{ type, data }] : [] });
+    }
+    visited.push(url.href);
+    assert.equal(options.redirect, 'manual');
+    assert.deepEqual(options.headers, { accept: 'text/html' });
+    if (url.pathname === '/redirect') return new Response(null, {
+      status: 302, headers: { location: 'https://private.example.com/' }
+    });
+    return new Response('<title>Hello</title>', { headers: { 'content-type': 'text/html' } });
+  };
+  assert.deepEqual(await fetchPageHtml('https://example.com/#section', fetcher),
+    { url: 'https://example.com/', html: '<title>Hello</title>' });
+  await assert.rejects(fetchPageHtml('https://example.com/redirect', fetcher), { code: 'PAGE_URL' });
+  assert.deepEqual(visited, ['https://example.com/', 'https://example.com/redirect']);
+});

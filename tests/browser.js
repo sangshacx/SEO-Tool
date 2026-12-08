@@ -30,6 +30,9 @@ async function fixtures(page) {
     if (url.pathname === '/api/test') return route.fulfill({
       json: { authenticated: true, provider_enabled: true, usage: { reported_micros: 0, reserved_micros: 0 } }
     });
+    if (url.pathname.endsWith('/page-content')) return route.fulfill({
+      json: { url: request.postDataJSON().url, fields: { title: 'Buy Gear Pump Now', body: 'Specifications and pricing' } }
+    });
     if (url.pathname.endsWith('/projects')) {
       if (request.method() === 'POST') for (const domain of request.postDataJSON().domains) domains.add(domain);
       if (request.method() === 'DELETE') domains.delete(request.postDataJSON().domain);
@@ -201,6 +204,10 @@ test('desktop workbench imports CSV, maps and exports XLSX, then reimports it un
     await page.locator('#kw-analysis-table').getByRole('cell', { name: '/pumps', exact: true }).waitFor();
     await page.locator('#kw-coverage-panel > summary').click();
     await page.locator('#kw-coverage-page').selectOption('/pumps');
+    await page.locator('#kw-coverage-url').fill('https://example.com/pumps');
+    await workbench.getByRole('button', { name: '读取页面并检查' }).click();
+    await page.locator('#kw-coverage-status').getByText(/已读取页面：https:\/\/example.com\/pumps.*已检查 1 个关键词，1 个/).waitFor();
+    await page.locator('#kw-coverage-manual > summary').click();
     await page.locator('#kw-coverage-title').fill('Buy Gear Pump Now');
     await page.locator('#kw-coverage-headings').fill('buy gear pump\nnow');
     await workbench.getByRole('button', { name: '检查覆盖' }).click();

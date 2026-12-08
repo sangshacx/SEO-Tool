@@ -405,13 +405,18 @@
           <form id="kw-coverage-form">
             <p class="workbench-note" data-kw-label="coverageHelp"></p>
             <label><span data-kw-label="destination">目标页面</span><select id="kw-coverage-page"></select></label>
-            <div class="workbench-controls">
-              <label><span data-kw-label="titleTag">页面标题（Title）</span><input id="kw-coverage-title" maxlength="1000"></label>
-              <label><span data-kw-label="description">Meta 描述</span><input id="kw-coverage-description" maxlength="2000"></label>
-            </div>
-            <label><span data-kw-label="headings">H1–H3（每行一个）</span><textarea id="kw-coverage-headings" rows="3" maxlength="10000"></textarea></label>
-            <label><span data-kw-label="body">页面正文</span><textarea id="kw-coverage-body" rows="4" maxlength="50000"></textarea></label>
-            <button class="btn btn-primary" data-kw-label="checkCoverage">检查覆盖</button>
+            <label><span data-kw-label="pageUrl">公开页面 URL</span><input id="kw-coverage-url" type="url" maxlength="2048" placeholder="https://example.com/products/hydraulic-cylinders"></label>
+            <button class="btn btn-primary" id="kw-coverage-fetch" type="submit" data-kw-label="fetchCoverage">读取页面并检查</button>
+            <details id="kw-coverage-manual">
+              <summary data-kw-label="manualCoverage">手动检查页面稿件</summary>
+              <div class="workbench-controls">
+                <label><span data-kw-label="titleTag">页面标题（Title）</span><input id="kw-coverage-title" maxlength="1000"></label>
+                <label><span data-kw-label="description">Meta 描述</span><input id="kw-coverage-description" maxlength="2000"></label>
+              </div>
+              <label><span data-kw-label="headings">H1–H3（每行一个）</span><textarea id="kw-coverage-headings" rows="3" maxlength="10000"></textarea></label>
+              <label><span data-kw-label="body">页面正文</span><textarea id="kw-coverage-body" rows="4" maxlength="50000"></textarea></label>
+              <button class="btn btn-ghost" type="button" id="kw-coverage-check-manual" data-kw-label="checkCoverage">检查覆盖</button>
+            </details>
           </form>
           <p class="workbench-status" id="kw-coverage-status" role="status"></p>
           <div class="workbench-controls">

@@ -19,8 +19,11 @@ const zh = {
   DUPLICATE_HEADER:'同一个字段有重复的列名。', INVALID_CSV:'CSV 格式或引号不正确。', ROW_LIMIT:`每次最多处理 ${rowLimit} 行。`, FILE_LIMIT:'文件过大或压缩后展开量超限。',
   INVALID_XLSX:'无法读取 XLSX 第一张工作表。', INVALID_FILE:'请选择 CSV 或 XLSX。', error:'文件处理失败。请确认编码和文件格式。',
   importing: '正在读取文件…',
-  coverage:'页面关键词覆盖检查', coverageHelp:'选一个已映射的页面，再粘贴对应内容。检查连续词项，空白字段显示未提供。结果可导出。',
+  coverage:'页面关键词覆盖检查', coverageHelp:'选择已映射的页面，输入完整网址，即可检查公开 HTML 中的关键词。',
   titleTag:'页面标题（Title）', description:'Meta 描述', headings:'H1–H3（每行一个）', body:'页面正文',
+  pageUrl:'公开页面 URL', fetchCoverage:'读取页面并检查', manualCoverage:'手动检查页面稿件',
+  coverageFetching:'正在读取页面…', coverageFetchError:'无法读取公开页面，请确认网址可直接访问，或使用手动检查。',
+  coverageUrlMissing:'请选择目标页面并输入完整的 HTTPS 网址。', coverageSource:url => '已读取页面：' + url,
   checkCoverage:'检查覆盖', choosePage:'请选择已映射的页面', coverageInput:'请选择目标页面，并至少填写一项页面内容。',
   saveCoverage:'保存本次检查', historyStorage:'最近 50 次记录保存在当前浏览器，仅保存目标页面、摘要及比较所需的指纹。',
   coverageHistory:'覆盖检查历史', checkedAt:'检查时间', checkedTotal:'已查关键词', checkedHits:'命中关键词', coverageChange:'较上次可比记录',
@@ -46,8 +49,11 @@ const en = {
   ROW_LIMIT:`Limit: ${rowLimit} rows.`, FILE_LIMIT:'The file exceeds the size or expansion limit.', INVALID_XLSX:'Cannot read the first XLSX worksheet.',
   INVALID_FILE:'Select a CSV or XLSX file.', error:'Could not process the file. Check the format and encoding.',
   importing: 'Reading file…',
-  coverage:'Page keyword coverage', coverageHelp:'Choose a mapped page and paste its content. The check matches consecutive terms. Blank fields are marked as not provided. Results can be exported.',
+  coverage:'Page keyword coverage', coverageHelp:'Choose a mapped page and enter its full URL to check keywords in the public HTML.',
   titleTag:'Page title (Title)', description:'Meta description', headings:'H1–H3 (one per line)', body:'Page copy',
+  pageUrl:'Public page URL', fetchCoverage:'Fetch page and check', manualCoverage:'Check a draft manually',
+  coverageFetching:'Reading page…', coverageFetchError:'Could not read the public page. Verify that it is publicly accessible, or use the manual check.',
+  coverageUrlMissing:'Choose a target page and enter its full HTTPS URL.', coverageSource:url => 'Page read: ' + url,
   checkCoverage:'Check coverage', choosePage:'Choose a mapped page', coverageInput:'Choose a target page and enter at least one content field.',
   saveCoverage:'Save this check', historyStorage:'This browser keeps the latest 50 checks with the target page, summary and a fingerprint for comparison.',
   coverageHistory:'Coverage history', checkedAt:'Checked at', checkedTotal:'Keywords checked', checkedHits:'Keywords found', coverageChange:'Change from comparable check',
@@ -73,6 +79,7 @@ let mappingNotice = null;
 let coverageRows = [];
 let coverageNotice = null;
 let currentCheck = null;
+let coverageRequest = null;
 let historyStatus = '';
 const coverageHistoryKey = 'seo-pro.keyword-coverage-history';
 const historyLimit = 50;
@@ -242,7 +249,8 @@ function refreshCoveragePages() {
 function renderCoverageStatus() {
   const [key, ...args] = coverageNotice ?? [];
   const message = key && locale[key];
-  field('coverage-status').textContent = typeof message === 'function' ? message(...args) : message || '';
+  const summary = typeof message === 'function' ? message(...args) : message || '';
+  field('coverage-status').textContent = currentCheck?.source ? locale.coverageSource(currentCheck.source) + ' · ' + summary : summary;
 }
 
 function readCoverageHistory() {
@@ -306,6 +314,9 @@ field('coverage-save').addEventListener('click', async () => {
 });
 
 function clearCoverage() {
+  coverageRequest?.abort();
+  coverageRequest = null;
+  field('coverage-fetch').disabled = false;
   currentCheck = null;
   historyStatus = '';
   field('coverage-save').disabled = true;
@@ -324,14 +335,13 @@ field('coverage-form').addEventListener('input', () => {
   render();
 });
 field('coverage-page').addEventListener('change', () => {
+  const page = field('coverage-page').value;
+  field('coverage-url').value = /^https:\/\//iu.test(page) ? page : '';
   for (const key of coverageFields) field('coverage-' + key).value = '';
   clearCoverage();
   render();
 });
-field('coverage-form').addEventListener('submit', event => {
-  event.preventDefault();
-  const destination = field('coverage-page').value;
-  const fields = Object.fromEntries(coverageFields.map(key => [key, field('coverage-' + key).value]));
+function showCoverage(destination, fields, source) {
   const rows = dataset.filter(row => row.page === destination);
   if (!destination || !rows.length || !Object.values(fields).some(text => text.trim())) {
     coverageNotice = ['coverageInput'];
@@ -340,9 +350,9 @@ field('coverage-form').addEventListener('submit', event => {
   }
   coverageRows = keywordCoverage(rows, fields);
   const hits = coverageRows.filter(row => coverageFields.some(key => row[key] === true)).length;
-  const checked = coverageFields.filter(key => fields[key].trim());
+  const checked = coverageFields.filter(key => fields[key]?.trim());
   const keywords = rows.map(row => JSON.stringify([row.tokens, row.language, row.country])).sort();
-  currentCheck = { page: destination, time: Date.now(), total: rows.length, hits,
+  currentCheck = { page: source || destination, source, time: Date.now(), total: rows.length, hits,
     comparison: JSON.stringify([checked, keywords]) };
   historyStatus = '';
   field('coverage-save').disabled = false;
@@ -354,6 +364,48 @@ field('coverage-form').addEventListener('submit', event => {
   viewPicker.querySelector('[value="coverage"]').hidden = false;
   viewPicker.value = 'coverage';
   render();
+}
+
+field('coverage-check-manual').addEventListener('click', () => {
+  clearCoverage();
+  const fields = Object.fromEntries(coverageFields.map(key => [key, field('coverage-' + key).value]));
+  showCoverage(field('coverage-page').value, fields);
+});
+
+field('coverage-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  clearCoverage();
+  render();
+  const destination = field('coverage-page').value;
+  const url = field('coverage-url').value.trim();
+  if (!destination || !/^https:\/\//iu.test(url)) {
+    coverageNotice = ['coverageUrlMissing'];
+    renderCoverageStatus();
+    return;
+  }
+  const request = new AbortController();
+  coverageRequest = request;
+  field('coverage-fetch').disabled = true;
+  coverageNotice = ['coverageFetching'];
+  renderCoverageStatus();
+  try {
+    const response = await fetch('/api/workspace/page-content', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }), signal: request.signal
+    });
+    if (!response.ok) throw new Error();
+    const result = await response.json();
+    if (!request.signal.aborted) showCoverage(destination, result.fields, result.url);
+  } catch {
+    if (!request.signal.aborted) {
+      coverageNotice = ['coverageFetchError'];
+      renderCoverageStatus();
+    }
+  } finally {
+    if (coverageRequest === request) {
+      coverageRequest = null;
+      field('coverage-fetch').disabled = false;
+    }
+  }
 });
 
 field('paste').maxLength = MAX_ROWS * 256;
