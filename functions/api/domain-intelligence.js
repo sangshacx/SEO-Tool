@@ -20,9 +20,10 @@ export function summarizeRdap(doc,now=Date.now()){
   const event=(type)=>doc.events?.find(e=>e.eventAction===type)?.eventDate??null;
   const registration=event("registration"),expiration=event("expiration");
   const days=(v)=>v&&Number.isFinite(Date.parse(v))?Math.floor((Date.parse(v)-now)/DAY):null;
+  const regTime=Date.parse(registration??"");
   const registrar=doc.entities?.find(e=>e.roles?.includes("registrar"));
   const registrarName=registrar?.vcardArray?.[1]?.find(e=>e[0]==="fn")?.[3]??registrar?.handle??null;
-  return {domain:doc.ldhName??null,registration,expiration,changed:event("last changed"),ageDays:registration&&days(registration)<=0?-days(registration):null,expiresInDays:days(expiration),registrar:registrarName,status:doc.status??[],nameservers:(doc.nameservers??[]).map(x=>x.ldhName).filter(Boolean)};
+  return {domain:doc.ldhName??null,registration,expiration,changed:event("last changed"),ageDays:Number.isFinite(regTime)&&regTime<=now?Math.floor((now-regTime)/DAY):null,expiresInDays:days(expiration),registrar:registrarName,status:doc.status??[],nameservers:(doc.nameservers??[]).map(x=>x.ldhName).filter(Boolean)};
 }
 export async function lookupDomain(input,{fetcher=fetch,now=Date.now()}={}){
   const domain=normalizeDomain(input);
@@ -41,13 +42,13 @@ export async function lookupDomain(input,{fetcher=fetch,now=Date.now()}={}){
     if(doc.ldhName.toLowerCase().replace(/\.$/,"")!==domain)throw Error("注册对象与输入域名不同，请输入注册域名");
     return {...summarizeRdap(doc,now),source:target};
   };
-  const types=["A","AAAA","NS","MX","TXT","CAA"];
+  const types=["A","AAAA","CNAME","NS","MX","TXT","CAA"];
   const dnsTask=async()=>{
     const items=await Promise.all(types.map(async type=>{
       try{
         const url="https://dns.google/resolve?name="+encodeURIComponent(domain)+"&type="+type;
         const d=await json(url,fetcher);
-        const code={A:1,AAAA:28,NS:2,MX:15,TXT:16,CAA:257}[type];
+        const code={A:1,AAAA:28,CNAME:5,NS:2,MX:15,TXT:16,CAA:257}[type];
         return {type,status:d.Status===0?"ok":("DNS "+d.Status),records:(d.Answer??[]).filter(x=>x.type===code).map(x=>({name:x.name,data:x.data,ttl:x.TTL}))};
       }catch(e){return {type,status:"error",error:String(e.message??e),records:[]}}
     }));
