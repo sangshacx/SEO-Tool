@@ -1,0 +1,52 @@
+name: Verify production and preview Access
+on:
+  push:
+    branches: ["ops/production-preflight"]
+    paths: [".github/workflows/production-access-verify.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+    steps:
+      - name: Verify anonymous edge protection and inspect Access applications
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          curl -sS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$base/access/apps?per_page=100" | jq '{success,errors:[.errors[]?|{code,message}],apps:[.result[]?|{name,domain,self_hosted_domains,aud,type}]}'
+          failed=0
+          for host in seo-tool-dme.pages.dev seo-pro-v3.seo-tool-dme.pages.dev feature-domain-intelligence.seo-tool-dme.pages.dev; do
+            for path in / /v2 /v2-shell.js /api/v2/sites /api/v2/usage/summary /api/domain-intelligence?domain=slewingdrives.com; do
+              headers="$(mktemp)"
+              code="$(curl -sS --max-time 20 -D "$headers" -o /dev/null -w '%{http_code}' "https://$host$path" || true)"
+              if [[ "$code" =~ ^(301|302|303|307|308)$ ]]; then
+                if grep -Eiq '^location: https://[^/]+\.cloudflareaccess\.com/' "$headers"; then
+                  echo "$host $path $code ACCESS_REDIRECT"
+                else
+                  echo "$host $path $code OTHER_REDIRECT"; failed=1
+                fi
+              elif [[ "$code" =~ ^(401|403)$ ]]; then
+                echo "$host $path $code DENIED"
+              else
+                echo "$host $path $code UNVERIFIED"; failed=1
+              fi
+              rm -f "$headers"
+            done
+          done
+          exit "$failed"
+      - name: Check authorized preview assets if service credentials are configured
+        if: ${{ always() && env.CF_ACCESS_CLIENT_ID != '' && env.CF_ACCESS_CLIENT_SECRET != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in /v2 /v2-shell.js /v2-shell.css /api/v2/usage/summary /api/v2/sites; do
+            curl -sS --max-time 20 -o /dev/null -w "$path %{http_code} %{content_type}\n" -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" "https://seo-pro-v3.seo-tool-dme.pages.dev$path"
+          done
