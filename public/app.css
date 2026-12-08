@@ -312,3 +312,8 @@ button.api-status{width:100%;font-family:inherit}
 #geo-table td{max-width:27rem;overflow-wrap:anywhere}
 #geo-detail h2{font-size:18px;margin:12px 0}
 #geo-detail-body{padding:12px 14px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg2);border:1px solid var(--border);border-radius:var(--rad-sm)}
+
+/* Integrations */
+.integration-endpoints{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px;margin:16px 0;color:var(--text2)}
+.integration-endpoints dd{overflow-wrap:anywhere;color:var(--text)}
+@media(max-width:700px){.integration-endpoints{grid-template-columns:minmax(0,1fr);gap:5px}}

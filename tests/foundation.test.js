@@ -1,3 +1,4 @@
+import { mcpRoute, restRoute } from '../src/server/integration/routes.js';
 import { gscRoute } from '../src/server/gsc/routes.js';
 import { GSC_SCOPE } from '../src/server/gsc/google.js';
 import { getConnection } from '../src/server/gsc/oauth.js';
@@ -265,4 +266,44 @@ test('GSC OAuth binds PKCE state to an owner, encrypts tokens, and rejects repla
   assert.equal((await routes('disconnect', { method: 'POST' })).status, 200);
   assert.equal(revoked, 1);
   assert.equal(await getConnection(db, 'alice'), null);
+});
+
+test('MCP and REST expose scope-specific tools and enforce bounded tool inputs', async t => {
+  const { env } = fixture(t);
+  const identity = { sub: 'fixture', issuer: 'https://oauth.example', scopes: new Set(['seo:local']) };
+  const dispatch = (payload, headers = {}) => safeHandler(context => mcpRoute(context, {
+    authenticate: async () => identity
+  }))({ env, request: new Request('https://mcp.example/api/mcp', {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers },
+    body: typeof payload === 'string' ? payload : JSON.stringify(payload)
+  }) });
+  const request = (method, params) => ({ jsonrpc: '2.0', id: 7, method, ...(params && { params }) });
+  const init = await (await dispatch(request('initialize', { protocolVersion: '2025-06-18' }))).json();
+  assert.equal(init.result.protocolVersion, '2025-06-18');
+  const list = await (await dispatch(request('tools/list'))).json();
+  assert.equal(list.result.tools.length, 6);
+  assert.ok(list.result.tools.every(tool => tool.annotations.readOnlyHint));
+  const notification = await dispatch({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  assert.equal(notification.status, 202);
+  const ngrams = await (await dispatch(request('tools/call', {
+    name: 'analyze_ngrams', arguments: { keywords: ['gear pump supplier','gear pump'], size: 2 }
+  }))).json();
+  assert.equal(ngrams.result.structuredContent.results[0].phrase, 'gear pump');
+  const forbidden = await (await dispatch(request('tools/call', { name: 'analyze_domain', arguments: {} }))).json();
+  assert.equal(JSON.parse(forbidden.result.content[0].text).code, 'INSUFFICIENT_SCOPE');
+  assert.equal((await dispatch(request('tools/list'), { origin: 'https://different.example' })).status, 403);
+  assert.equal((await dispatch(request('tools/list'), { 'mcp-protocol-version': 'obsolete' })).status, 400);
+  const injection = await (await dispatch(request('tools/call', { name: 'analyze_word_frequency',
+    arguments: { keywords: ['test'], owner: 'someone-else' } }))).json();
+  assert.equal(JSON.parse(injection.result.content[0].text).code, 'INVALID_TOOL_ARGUMENTS');
+  assert.equal((await (await dispatch('{')).json()).error.code, -32700);
+  assert.equal((await (await dispatch(request('anything/other'))).json()).error.code, -32601);
+
+  const rest = await safeHandler(context => restRoute(context, { authenticate: async () => identity }))({
+    env, params: { name: 'cluster_keywords' }, request: new Request('https://mcp.example/api/v1/tools/cluster_keywords', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"keywords":["gear pump"]}'
+    })
+  });
+  assert.equal(rest.status, 200);
+  assert.equal((await rest.json()).result.rows[0].keyword, 'gear pump');
 });

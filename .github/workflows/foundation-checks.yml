@@ -2,7 +2,7 @@ name: SEO Pro foundation checks
 
 on:
   pull_request:
-    branches: [main, feature/seo-pro-v2, feature/seo-pro-v2-keywords, feature/seo-pro-v2-gsc, feature/seo-pro-v2-content]
+    branches: [main, feature/seo-pro-v2, feature/seo-pro-v2-keywords, feature/seo-pro-v2-gsc, feature/seo-pro-v2-content, feature/seo-pro-v2-geo]
   workflow_dispatch:
 
 permissions:

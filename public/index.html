@@ -47,6 +47,7 @@
   <div class="nav-section"><button class="nav-item" data-page="search-console" data-click="navigate">Search Console</button></div>
   <div class="nav-section"><button class="nav-item" data-page="content-strategy" data-click="navigate">内容策略</button></div>
   <div class="nav-section"><button class="nav-item" data-page="geo" data-click="navigate">GEO 分析</button></div>
+  <div class="nav-section"><button class="nav-item" data-page="integrations" data-click="navigate">ChatGPT / MCP</button></div>
   <div class="sidebar-footer">
     <button class="api-status" data-click="openApiAction"><div class="api-dot" id="api-dot"></div><span id="api-status-text">查看连接状态</span></button>
     <div style="margin-top:6px;padding:6px 10px;font-size:11px;color:var(--text3);display:flex;align-items:center;justify-content:space-between">
@@ -63,7 +64,7 @@
       <option value="dashboard">仪表盘</option><option value="site-explorer">站点分析</option>
       <option value="my-sites">我的站点</option><option value="keyword-explorer">关键词分析</option><option value="keyword-workbench">关键词工作台</option>
       <option value="kw-detail" hidden>关键词详情</option><option value="backlinks">外链分析</option>
-      <option value="batch">批量域名分析</option><option value="history">分析历史</option><option value="search-console">Search Console</option><option value="content-strategy">内容策略</option><option value="geo">GEO 分析</option>
+      <option value="batch">批量域名分析</option><option value="history">分析历史</option><option value="search-console">Search Console</option><option value="content-strategy">内容策略</option><option value="geo">GEO 分析</option><option value="integrations">ChatGPT / MCP</option>
     </select>
   </div>
   <div class="topbar" id="main-topbar">
@@ -170,6 +171,19 @@
     </div>
 
     <!-- KEYWORD EXPLORER -->
+    <section class="page keyword-workbench" id="page-integrations" aria-label="ChatGPT 与 MCP 集成">
+      <p class="workbench-note">通过 OAuth 连接 ChatGPT 或支持 Streamable HTTP 的 MCP 客户端。</p>
+      <p class="workbench-status" id="integration-status" role="status"></p>
+      <dl class="integration-endpoints">
+        <dt>MCP 服务地址</dt><dd><code id="integration-endpoint"></code></dd>
+        <dt>REST 工具目录</dt><dd><code>/api/v1/tools</code></dd>
+      </dl>
+      <div class="workbench-controls">
+        <button class="btn btn-ghost" id="integration-refresh" type="button">检查连接配置</button>
+        <a class="link" href="https://github.com/sangshacx/SEO-Tool/blob/feature/seo-pro-v2-mcp/docs/phase-6.md" target="_blank" rel="noopener noreferrer">查看接入和权限说明</a>
+      </div>
+    </section>
+
     <section class="page keyword-workbench" id="page-geo" aria-label="GEO 分析中心">
       <p class="workbench-note">导入已采集的 AI 回答和页面证据。分析在浏览器完成，结果只代表导入样本。</p>
       <form id="geo-form">

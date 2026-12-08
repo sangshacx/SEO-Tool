@@ -418,3 +418,28 @@ test('mobile GEO runs local evidence-only review without DataForSEO calls', asyn
     assert.equal(paidCalls, 0);
   } finally { await page.close(); }
 });
+
+test('desktop integration view exposes the MCP address and the unconfigured preview fails closed', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(base);
+    await page.locator('[data-page="integrations"]').click();
+    await page.locator('#integration-status').getByText('管理员尚未启用 ChatGPT / MCP 集成。').waitFor();
+    assert.equal(await page.locator('#integration-endpoint').textContent(), new URL('/api/mcp', base).href);
+    const response = await page.request.post(base + '/api/mcp', {
+      data: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } }
+    });
+    assert.equal(response.status(), 503);
+    assert.equal((await response.json()).code, 'INTEGRATION_DISABLED');
+  } finally { await page.close(); }
+});
+
+test('mobile integration view keeps endpoint and help link usable', async () => {
+  const page = await browser.newPage({ ...devices['Pixel 7'] });
+  try {
+    await page.goto(base);
+    await page.getByLabel('页面', { exact: true }).selectOption('integrations');
+    await page.getByRole('link', { name: '查看接入和权限说明' }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  } finally { await page.close(); }
+});
