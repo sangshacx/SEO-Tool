@@ -46,7 +46,7 @@ async function checkDns(host, signal, fetcher) {
 
 export async function fetchPageHtml(input, fetcher = fetch) {
   let url = publicPageUrl(input);
-  const signal = AbortSignal.timeout(8000);
+  const signal = AbortSignal.timeout(22_000);
   try {
     for (let hop = 0; hop <= 3; hop++) {
       await checkDns(url.hostname, signal, fetcher);
