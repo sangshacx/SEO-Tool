@@ -22,16 +22,20 @@ export function keywordCoverage(rows, fields) {
   });
 }
 
-const reviewOrder = { coverageGap: 0, reviewTitle: 1, checkEvidence: 2, keepCoverage: 3 };
+const reviewOrder = { fetchFailed: 0, coverageGap: 1, reviewTitle: 2, checkEvidence: 3, keepCoverage: 4 };
 
-export function coverageChecklist(rows, fields, { url = '', checkedAt = new Date().toISOString() } = {}) {
-  return keywordCoverage(rows, fields).map((row, index) => {
+export function sortChecklists(rows) {
+  return rows.sort((a, b) => reviewOrder[a.action] - reviewOrder[b.action]);
+}
+
+export function coverageChecklist(rows, fields, { url = '', checkedAt = new Date().toISOString(), failed = false } = {}) {
+  return sortChecklists(keywordCoverage(rows, fields).map((row, index) => {
     let action = 'checkEvidence';
     if (row.title || row.headings) action = 'keepCoverage';
     else if (rows[index].tokens.length && row.title === false && row.headings === false) {
       if (row.body || row.description) action = 'reviewTitle';
       else if (row.body === false) action = 'coverageGap';
     }
-    return { ...row, action, url, checkedAt };
-  }).sort((a, b) => reviewOrder[a.action] - reviewOrder[b.action]);
+    return { ...row, action: failed ? 'fetchFailed' : action, url, checkedAt };
+  }));
 }

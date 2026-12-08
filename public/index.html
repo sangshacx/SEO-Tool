@@ -443,6 +443,14 @@
               <button class="btn btn-ghost" type="button" id="kw-coverage-check-manual" data-kw-label="checkCoverage">检查覆盖</button>
             </details>
           </form>
+          <details id="kw-coverage-batch">
+            <summary data-kw-label="batchCoverage">批量检查已映射页面</summary>
+            <form id="kw-coverage-batch-form">
+              <p class="workbench-note" data-kw-label="batchCoverageHelp"></p>
+              <label><span data-kw-label="batchSite">站点网址（相对路径需要）</span><input id="kw-coverage-site" type="url" maxlength="2048" placeholder="https://example.com"></label>
+              <button class="btn btn-primary" id="kw-coverage-batch-run" type="submit" data-kw-label="batchCoverageRun">开始批量检查</button>
+            </form>
+          </details>
           <p class="workbench-status" id="kw-coverage-status" role="status"></p>
           <div class="workbench-controls">
             <button type="button" class="btn btn-ghost" id="kw-coverage-save" data-kw-label="saveCoverage" disabled>保存本次检查</button>

@@ -275,6 +275,49 @@ test('desktop workbench imports CSV, maps and exports XLSX, then reimports it un
   } finally { await page.close(); }
 });
 
+test('workbench batch checks unique mapped URLs and keeps unreadable pages in the checklist', async () => {
+  const page = await browser.newPage({ acceptDownloads: true });
+  const requested = [];
+  try {
+    await fixtures(page);
+    await page.route('**/api/workspace/page-content', route => {
+      const { url } = route.request().postDataJSON();
+      requested.push(url);
+      if (url.endsWith('/missing')) return route.fulfill({ status: 422, json: { code: 'PAGE_FETCH' } });
+      return route.fulfill({ json: { url, fields: { title: 'Hydraulic Cylinder', body: 'Hydraulic cylinder specifications' } } });
+    });
+    await page.goto(base);
+    await page.locator('[data-page="keyword-workbench"]').click();
+    await page.locator('#kw-import').setInputFiles({
+      name: 'mapped.csv', mimeType: 'text/csv', buffer: Buffer.from([
+        'keyword,page', 'hydraulic cylinder,/products/cylinders',
+        'industrial cylinder,https://example.com/products/cylinders',
+        'gearbox,/missing'
+      ].join('\n'))
+    });
+    await page.locator('#kw-analysis-status').getByText(/3 个关键词/).waitFor();
+    await page.locator('#kw-coverage-panel > summary').click();
+    await page.locator('#kw-coverage-batch > summary').click();
+    const run = page.getByRole('button', { name: '开始批量检查' });
+    await run.click();
+    await page.locator('#kw-coverage-status').getByText(/请填写站点/).waitFor();
+    assert.deepEqual(requested, []);
+    await page.locator('#kw-coverage-site').fill('https://example.com');
+    await run.click();
+    await page.locator('#kw-coverage-status').getByText(/1 页已读取 · 1 页未读取/).waitFor();
+    assert.deepEqual(requested, ['https://example.com/products/cylinders', 'https://example.com/missing']);
+    const table = page.locator('#kw-analysis-table');
+    await table.getByText('读取失败', { exact: true }).waitFor();
+    await table.getByText('已覆盖', { exact: true }).waitFor();
+    const pending = page.waitForEvent('download');
+    await page.getByRole('button', { name: '导出 CSV', exact: true }).click();
+    const downloaded = await pending;
+    const csv = await (await import('node:fs/promises')).readFile(await downloaded.path(), 'utf8');
+    assert.match(csv, /"gearbox","读取失败"/);
+    assert.match(csv, /"hydraulic cylinder","已覆盖"/);
+  } finally { await page.close(); }
+});
+
 test('workbench imports 5,000 keywords from CSV and XLSX and reports oversized inputs', async () => {
   const page = await browser.newPage();
   try {

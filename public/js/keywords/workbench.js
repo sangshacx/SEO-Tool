@@ -1,5 +1,5 @@
 import { analyze, columns, frequency, MAX_ROWS, normalizeRows, validPage } from './analysis.js';
-import { coverageChecklist, coverageFields } from './coverage.js';
+import { coverageChecklist, coverageFields, sortChecklists } from './coverage.js';
 import { importFile, makeXlsx } from './files.js';
 import { csvCell, dlCsv, download } from '../ui.js';
 
@@ -28,6 +28,13 @@ const zh = {
   saveCoverage:'保存本次检查', historyStorage:'最近 50 次记录保存在当前浏览器，仅保存目标页面、摘要及比较所需的指纹。',
   coverageHistory:'覆盖检查历史', checkedAt:'检查时间', checkedTotal:'已查关键词', checkedHits:'命中关键词', coverageChange:'较上次可比记录',
   noComparable:'暂无可比记录', coverageSaved:'已保存本次检查。', coverageSaveFailed:'无法保存本次检查，请确认浏览器允许本地存储。',
+  batchCoverage:'批量检查已映射页面', batchSite:'站点网址（相对路径需要）', batchCoverageRun:'开始批量检查',
+  batchCoverageHelp:'检查当前筛选结果中已映射的页面，每批最多 10 页。完整网址直接使用；相对路径会拼接站点网址。',
+  batchMissing:'当前筛选结果中没有已映射的页面。', batchLimit:'本批超过 10 页。请在关键词视图按目标页面或关键词缩小范围。',
+  batchNeedsSite:'有相对路径，请填写站点的完整 HTTPS 网址。所有目标均须使用 HTTPS。',
+  batchProgress:(done, total) => `正在检查页面 · ${done} / ${total}`,
+  batchDone:(ok, failed) => `批量检查完成 · ${ok} 页已读取 · ${failed} 页未读取。可导出当前清单。`,
+  priorityFailed:'读取失败', fetchFailed:'未取得可检查的公开页面内容。请核对网址或改用手动检查。',
   actionOnly:'只看待复核项', priority:'检查顺序', action:'建议操作', url:'实际读取 URL', checkedAt:'检查时间（UTC）',
   priorityGap:'1 · 优先核对', priorityTitle:'2 · 核对标题', priorityEvidence:'3 · 补充证据', priorityKeep:'已覆盖',
   coverageGap:'标题和正文未见该词组。先确认产品与搜索意图是否匹配，再补充具体规格或用途。',
@@ -65,6 +72,13 @@ const en = {
   saveCoverage:'Save this check', historyStorage:'This browser keeps the latest 50 checks with the target page, summary and a fingerprint for comparison.',
   coverageHistory:'Coverage history', checkedAt:'Checked at', checkedTotal:'Keywords checked', checkedHits:'Keywords found', coverageChange:'Change from comparable check',
   noComparable:'No comparable check', coverageSaved:'Check saved.', coverageSaveFailed:'Could not save the check. Verify that browser storage is available.',
+  batchCoverage:'Check mapped pages in bulk', batchSite:'Site URL (for relative paths)', batchCoverageRun:'Start batch check',
+  batchCoverageHelp:'Check up to 10 mapped pages in the current filtered keyword list. Relative paths use the site URL.',
+  batchMissing:'No mapped pages in the filtered list.', batchLimit:'More than 10 pages. Narrow the keyword or target page filter.',
+  batchNeedsSite:'Provide the HTTPS site URL for relative paths. All targets must use HTTPS.',
+  batchProgress:(done, total) => `Checking pages · ${done} / ${total}`,
+  batchDone:(ok, failed) => `Batch complete · ${ok} pages read · ${failed} pages unavailable. Export the current checklist.`,
+  priorityFailed:'Page unavailable', fetchFailed:'Could not read usable public page content. Check the URL or use manual review.',
   actionOnly:'Show review items only', priority:'Review order', action:'Suggested action', url:'Fetched URL', checkedAt:'Checked at (UTC)',
   priorityGap:'1 · Check coverage', priorityTitle:'2 · Review headings', priorityEvidence:'3 · Check evidence', priorityKeep:'Covered',
   coverageGap:'The phrase is missing from the title, headings and copy. Confirm search intent before adding relevant specifications or uses.',
@@ -168,7 +182,7 @@ function view() {
     : { rows, keys: rowColumns, frequencyView: false };
 }
 
-const priorityLabels = { coverageGap: 'priorityGap', reviewTitle: 'priorityTitle',
+const priorityLabels = { fetchFailed: 'priorityFailed', coverageGap: 'priorityGap', reviewTitle: 'priorityTitle',
   checkEvidence: 'priorityEvidence', keepCoverage: 'priorityKeep' };
 
 function heading(key) {
@@ -351,7 +365,7 @@ field('coverage-save').addEventListener('click', async () => {
 function clearCoverage() {
   coverageRequest?.abort();
   coverageRequest = null;
-  field('coverage-fetch').disabled = false;
+  field('coverage-fetch').disabled = field('coverage-batch-run').disabled = false;
   currentCheck = null;
   historyStatus = '';
   field('coverage-save').disabled = true;
@@ -396,11 +410,25 @@ function showCoverage(destination, fields, source) {
   renderCoverageHistory();
   coverageNotice = ['coverageDone', hits, rows.length];
   renderCoverageStatus();
+  showCoverageView();
+}
+
+function showCoverageView() {
   page = 0;
   const viewPicker = field('view');
   viewPicker.querySelector('[value="coverage"]').hidden = false;
   viewPicker.value = 'coverage';
   render();
+}
+
+async function fetchCoveragePage(url, signal) {
+  const response = await fetch('/api/workspace/page-content', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }), signal
+  });
+  if (!response.ok) throw new Error();
+  const result = await response.json();
+  if (!result.fields || !coverageFields.some(key => result.fields[key]?.trim())) throw new Error();
+  return result;
 }
 
 field('coverage-check-manual').addEventListener('click', () => {
@@ -422,15 +450,11 @@ field('coverage-form').addEventListener('submit', async event => {
   }
   const request = new AbortController();
   coverageRequest = request;
-  field('coverage-fetch').disabled = true;
+  field('coverage-fetch').disabled = field('coverage-batch-run').disabled = true;
   coverageNotice = ['coverageFetching'];
   renderCoverageStatus();
   try {
-    const response = await fetch('/api/workspace/page-content', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }), signal: request.signal
-    });
-    if (!response.ok) throw new Error();
-    const result = await response.json();
+    const result = await fetchCoveragePage(url, request.signal);
     if (!request.signal.aborted) showCoverage(destination, result.fields, result.url);
   } catch {
     if (!request.signal.aborted) {
@@ -440,7 +464,72 @@ field('coverage-form').addEventListener('submit', async event => {
   } finally {
     if (coverageRequest === request) {
       coverageRequest = null;
-      field('coverage-fetch').disabled = false;
+      field('coverage-fetch').disabled = field('coverage-batch-run').disabled = false;
+    }
+  }
+});
+
+function coverageTargets() {
+  const mapped = filteredRows().filter(row => row.page);
+  if (!mapped.length) throw new Error('batchMissing');
+  const base = field('coverage-site').value.trim();
+  const targets = new Map();
+  for (const row of mapped) {
+    let url;
+    try {
+      url = new URL(row.page, base || undefined);
+      if (url.protocol !== 'https:' || url.username || url.password || url.port) throw new Error();
+      url.hash = '';
+    } catch { throw new Error('batchNeedsSite'); }
+    if (!targets.has(url.href)) targets.set(url.href, []);
+    targets.get(url.href).push(row);
+    if (targets.size > 10) throw new Error('batchLimit');
+  }
+  return targets;
+}
+
+field('coverage-batch-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  let targets;
+  try { targets = coverageTargets(); }
+  catch (error) {
+    coverageNotice = [error.message];
+    renderCoverageStatus();
+    return;
+  }
+  clearCoverage();
+  render();
+  const request = new AbortController();
+  coverageRequest = request;
+  field('coverage-fetch').disabled = field('coverage-batch-run').disabled = true;
+  const output = [];
+  let checked = 0;
+  let failed = 0;
+  try {
+    for (const [url, rows] of targets) {
+      coverageNotice = ['batchProgress', checked + failed + 1, targets.size];
+      renderCoverageStatus();
+      let result;
+      try { result = await fetchCoveragePage(url, request.signal); }
+      catch {
+        if (request.signal.aborted) return;
+        failed++;
+      }
+      if (request.signal.aborted) return;
+      if (result) checked++;
+      output.push(...coverageChecklist(rows, result?.fields ?? {}, {
+        url: result?.url, failed: !result
+      }));
+    }
+    coverageRows = sortChecklists(output);
+    field('action-only').checked = false;
+    coverageNotice = ['batchDone', checked, failed];
+    renderCoverageStatus();
+    showCoverageView();
+  } finally {
+    if (coverageRequest === request) {
+      coverageRequest = null;
+      field('coverage-fetch').disabled = field('coverage-batch-run').disabled = false;
     }
   }
 });
