@@ -217,8 +217,18 @@ test('desktop workbench imports CSV, maps and exports XLSX, then reimports it un
     await workbench.getByRole('button', { name: '检查覆盖' }).click();
     await page.locator('#kw-coverage-status').getByText(/已检查 1 个关键词，1 个/).waitFor();
     const coverage = workbench.getByRole('table', { name: '页面关键词覆盖检查' });
-    assert.deepEqual(await coverage.locator('tbody td').allTextContents(),
-      ['buy gear pump now', 'US', 'en', '/pumps', '命中', '未提供', '未命中', '未提供']);
+    assert.deepEqual((await coverage.locator('tbody td').allTextContents()).slice(0, 7),
+      ['buy gear pump now', '已覆盖', 'Title 或 H1–H3 已命中。保持表述自然，无需刻意重复。', '命中', '未提供', '未命中', '未提供']);
+    const checklistDownload = page.waitForEvent('download');
+    await workbench.getByRole('button', { name: '导出 CSV' }).click();
+    const checklistFile = await checklistDownload;
+    assert.equal(checklistFile.suggestedFilename(), 'seo-page-optimization.csv');
+    const checklistCsv = await (await import('node:fs/promises')).readFile(await checklistFile.path(), 'utf8');
+    assert.match(checklistCsv, /"检查顺序","建议操作"/);
+    assert.match(checklistCsv, /"buy gear pump now","已覆盖"/);
+    await page.locator('#kw-action-only').check();
+    await page.locator('#kw-analysis-table').getByText('没有匹配结果。').waitFor();
+    await page.locator('#kw-action-only').uncheck();
     const history = workbench.getByRole('table', { name: '覆盖检查历史' });
     await workbench.getByRole('button', { name: '保存本次检查' }).click();
     await history.getByRole('cell', { name: '暂无可比记录' }).waitFor();

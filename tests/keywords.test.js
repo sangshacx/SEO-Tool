@@ -88,3 +88,16 @@ test('page coverage fetch validates DNS at each redirect and fetches public HTML
   await assert.rejects(fetchPageHtml('https://example.com/redirect', fetcher), { code: 'PAGE_URL' });
   assert.deepEqual(visited, ['https://example.com/', 'https://example.com/redirect']);
 });
+
+test('page optimization checklist prioritizes evidenced gaps and distinguishes missing evidence', async () => {
+  const { coverageChecklist } = await import('../public/js/keywords/coverage.js');
+  const rows = analyze(normalizeRows(['gear pump', 'replacement kit', 'double acting cylinder']
+    .map(keyword => ({ keyword }))).rows);
+  const checklist = coverageChecklist(rows, {
+    title: 'Gear Pump Specifications', headings: 'Pump selection', body: 'Replacement kit available'
+  });
+  assert.deepEqual(checklist.map(row => [row.keyword, row.action]), [
+    ['double acting cylinder', 'coverageGap'], ['replacement kit', 'reviewTitle'], ['gear pump', 'keepCoverage']
+  ]);
+  assert.ok(coverageChecklist(rows, { description: 'Products' }).every(row => row.action === 'checkEvidence'));
+});

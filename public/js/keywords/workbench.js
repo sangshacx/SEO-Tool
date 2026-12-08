@@ -1,5 +1,5 @@
 import { analyze, columns, frequency, MAX_ROWS, normalizeRows, validPage } from './analysis.js';
-import { coverageFields, keywordCoverage } from './coverage.js';
+import { coverageChecklist, coverageFields } from './coverage.js';
 import { importFile, makeXlsx } from './files.js';
 import { csvCell, dlCsv, download } from '../ui.js';
 
@@ -28,6 +28,13 @@ const zh = {
   saveCoverage:'保存本次检查', historyStorage:'最近 50 次记录保存在当前浏览器，仅保存目标页面、摘要及比较所需的指纹。',
   coverageHistory:'覆盖检查历史', checkedAt:'检查时间', checkedTotal:'已查关键词', checkedHits:'命中关键词', coverageChange:'较上次可比记录',
   noComparable:'暂无可比记录', coverageSaved:'已保存本次检查。', coverageSaveFailed:'无法保存本次检查，请确认浏览器允许本地存储。',
+  actionOnly:'只看待复核项', priority:'检查顺序', action:'建议操作', url:'实际读取 URL', checkedAt:'检查时间（UTC）',
+  priorityGap:'1 · 优先核对', priorityTitle:'2 · 核对标题', priorityEvidence:'3 · 补充证据', priorityKeep:'已覆盖',
+  coverageGap:'标题和正文未见该词组。先确认产品与搜索意图是否匹配，再补充具体规格或用途。',
+  reviewTitle:'描述或正文已命中。核对 Title 或 H1–H3 是否清楚说明这类产品或用途。',
+  checkEvidence:'页面字段或词项不足。先核对页面内容，再决定是否修改。',
+  keepCoverage:'Title 或 H1–H3 已命中。保持表述自然，无需刻意重复。',
+  checklistMethod:'检查顺序依据词组在已提供字段中的命中位置。建议供人工复核，导出包含当前清单。',
   hit:'命中', absent:'未命中', unchecked:'未提供',
   coverageDone:(hits, total) => `已检查 ${total} 个关键词，${hits} 个在至少一项已提供的内容中命中。`,
   mappingSelection:'请先勾选要映射的关键词。', mappingPath:'请输入站内路径（以 / 开头）或完整的 HTTP(S) URL。', imported:(rows, duplicates, incomplete, skipped) =>
@@ -58,6 +65,13 @@ const en = {
   saveCoverage:'Save this check', historyStorage:'This browser keeps the latest 50 checks with the target page, summary and a fingerprint for comparison.',
   coverageHistory:'Coverage history', checkedAt:'Checked at', checkedTotal:'Keywords checked', checkedHits:'Keywords found', coverageChange:'Change from comparable check',
   noComparable:'No comparable check', coverageSaved:'Check saved.', coverageSaveFailed:'Could not save the check. Verify that browser storage is available.',
+  actionOnly:'Show review items only', priority:'Review order', action:'Suggested action', url:'Fetched URL', checkedAt:'Checked at (UTC)',
+  priorityGap:'1 · Check coverage', priorityTitle:'2 · Review headings', priorityEvidence:'3 · Check evidence', priorityKeep:'Covered',
+  coverageGap:'The phrase is missing from the title, headings and copy. Confirm search intent before adding relevant specifications or uses.',
+  reviewTitle:'The description or copy contains the phrase. Review whether the title or headings clearly describe this product or use.',
+  checkEvidence:'More page content or keyword evidence is needed. Review the page before making changes.',
+  keepCoverage:'Found in the title or headings. Keep the wording natural and avoid unnecessary repetition.',
+  checklistMethod:'Review order is based on where phrases appear in the supplied fields. Review suggestions manually. Exports include the current checklist.',
   hit:'Found', absent:'Not found', unchecked:'Not provided',
   coverageDone:(hits, total) => `Checked ${total} keywords. Found ${hits} in at least one supplied field.`,
   mappingSelection:'Select the keywords to map.', mappingPath:'Enter a site path starting with / or a full HTTP(S) URL.', imported:(rows, duplicates, incomplete, skipped) =>
@@ -144,7 +158,9 @@ export function keywordsForStrategy() {
 
 function view() {
   if (field('view').value === 'coverage') {
-    return { rows: coverageRows, keys: ['keyword', 'country', 'language', 'page', ...coverageFields], coverageView: true };
+    const rows = field('action-only').checked ? coverageRows.filter(row => row.action !== 'keepCoverage') : coverageRows;
+    return { rows, keys: ['keyword', 'priority', 'action', ...coverageFields, 'country', 'language', 'page', 'url', 'checkedAt'],
+      coverageView: true };
   }
   const rows = filteredRows();
   const size = Number(field('view').value);
@@ -152,7 +168,18 @@ function view() {
     : { rows, keys: rowColumns, frequencyView: false };
 }
 
+const priorityLabels = { coverageGap: 'priorityGap', reviewTitle: 'priorityTitle',
+  checkEvidence: 'priorityEvidence', keepCoverage: 'priorityKeep' };
+
+function heading(key) {
+  if (key === 'title') return label('titleTag');
+  if (key === 'keywords') return label('keywordCount');
+  return ['cpc', 'kd'].includes(key) ? key.toUpperCase() : label(key);
+}
+
 function value(row, key, display) {
+  if (key === 'action') return label(row.action);
+  if (key === 'priority') return label(priorityLabels[row.action]);
   if (coverageFields.includes(key)) return label(row[key] === null ? 'unchecked' : row[key] ? 'hit' : 'absent');
   if (key === 'tail') return display ? label(row.longTail ? 'yes' : 'no') : row.longTail ? 'yes' : 'no';
   if (key === 'serp') return row.serp.join(' | ');
@@ -174,6 +201,8 @@ function render() {
   const selectable = !frequencyView && !coverageView;
   for (const key of ['filter', 'intent', 'sort', 'tail']) field(key).disabled = Boolean(coverageView);
   field('mapping').hidden = !selectable;
+  field('action-filter').hidden = !coverageView;
+  field('method').textContent = label(coverageView ? 'checklistMethod' : 'method');
   field('mapping-status').hidden = !selectable || !mappingNotice;
   field('analysis-results').hidden = dataset.length === 0;
   if (!dataset.length) return;
@@ -199,7 +228,7 @@ function render() {
       checked => { for (const row of visible) checked ? selected.add(row) : selected.delete(row); render(); }));
     header.append(head);
   }
-  for (const key of keys) header.append(element('th', key === 'title' ? label('titleTag') : key === 'keywords' ? label('keywordCount') : ['cpc','kd'].includes(key) ? key.toUpperCase() : label(key)));
+  for (const key of keys) header.append(element('th', heading(key)));
   const body = table.createTBody();
   for (const row of visible) {
     const line = body.insertRow();
@@ -232,7 +261,7 @@ export function loadKeywordRows(input, filename) {
 function matrix() {
   const { rows, keys, frequencyView, coverageView } = view();
   const fields = frequencyView || coverageView ? keys : [...columns, ...keys.filter(key => !columns.includes(key))];
-  return [fields, ...rows.map(row => fields.map(key => value(row, key, false)))];
+  return [coverageView ? fields.map(heading) : fields, ...rows.map(row => fields.map(key => value(row, key, false)))];
 }
 
 function exportCsv(rows, filename) {
@@ -354,11 +383,13 @@ function showCoverage(destination, fields, source) {
     renderCoverageStatus();
     return;
   }
-  coverageRows = keywordCoverage(rows, fields);
+  const time = Date.now();
+  coverageRows = coverageChecklist(rows, fields, { url: source, checkedAt: new Date(time).toISOString() });
+  field('action-only').checked = false;
   const hits = coverageRows.filter(row => coverageFields.some(key => row[key] === true)).length;
   const checked = coverageFields.filter(key => fields[key]?.trim());
   const keywords = rows.map(row => JSON.stringify([row.tokens, row.language, row.country])).sort();
-  currentCheck = { page: source || destination, source, time: Date.now(), total: rows.length, hits,
+  currentCheck = { page: source || destination, source, time, total: rows.length, hits,
     comparison: JSON.stringify([checked, keywords]) };
   historyStatus = '';
   field('coverage-save').disabled = false;
@@ -451,11 +482,17 @@ field('mapping').addEventListener('submit', event => {
   render();
 });
 field('template').addEventListener('click', () => exportCsv([columns], 'seo-keyword-template.csv'));
-field('export-csv').addEventListener('click', () => exportCsv(matrix(), 'seo-keywords.csv'));
+function exportName(extension) {
+  return (field('view').value === 'coverage' ? 'seo-page-optimization.' : 'seo-keywords.') + extension;
+}
+
+field('action-only').addEventListener('change', () => { page = 0; render(); });
+field('export-csv').addEventListener('click', () => exportCsv(matrix(), exportName('csv')));
 field('export-xlsx').addEventListener('click', async () => {
   const button = field('export-xlsx');
   button.disabled = true;
-  try { download(await makeXlsx(matrix()), 'seo-keywords.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }
+  const filename = exportName('xlsx');
+  try { download(await makeXlsx(matrix()), filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }
   catch { status('error'); }
   finally { render(); }
 });

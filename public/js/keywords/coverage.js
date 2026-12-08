@@ -21,3 +21,17 @@ export function keywordCoverage(rows, fields) {
       ...Object.fromEntries(coverageFields.map((field, index) => [field, locations[index]])) };
   });
 }
+
+const reviewOrder = { coverageGap: 0, reviewTitle: 1, checkEvidence: 2, keepCoverage: 3 };
+
+export function coverageChecklist(rows, fields, { url = '', checkedAt = new Date().toISOString() } = {}) {
+  return keywordCoverage(rows, fields).map((row, index) => {
+    let action = 'checkEvidence';
+    if (row.title || row.headings) action = 'keepCoverage';
+    else if (rows[index].tokens.length && row.title === false && row.headings === false) {
+      if (row.body || row.description) action = 'reviewTitle';
+      else if (row.body === false) action = 'coverageGap';
+    }
+    return { ...row, action, url, checkedAt };
+  }).sort((a, b) => reviewOrder[a.action] - reviewOrder[b.action]);
+}

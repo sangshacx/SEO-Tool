@@ -412,6 +412,7 @@
               <option value="cpc">CPC</option><option value="kd">KD</option>
             </select>
           </label>
+          <label class="workbench-check" id="kw-action-filter" hidden><input id="kw-action-only" type="checkbox"> <span data-kw-label="actionOnly">只看待复核项</span></label>
           <label class="workbench-check"><input id="kw-tail" type="checkbox"> <span data-kw-label="tailOnly">只看长尾候选</span></label>
         </div>
         <div class="workbench-controls">
@@ -450,7 +451,7 @@
           <p class="workbench-note" data-kw-label="historyStorage"></p>
           <div class="table-wrap" id="kw-coverage-history"></div>
         </details>
-        <p class="workbench-note" data-kw-label="method"></p>
+        <p class="workbench-note" id="kw-method" data-kw-label="method"></p>
         <div class="table-wrap" id="kw-analysis-table"></div>
         <div class="workbench-controls" id="kw-pagination">
           <button class="btn btn-ghost" id="kw-prev" data-kw-label="prev">上一页</button>
