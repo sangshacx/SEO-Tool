@@ -2,6 +2,22 @@ import { words } from './analysis.js';
 
 export const coverageFields = ['title', 'description', 'headings', 'body'];
 
+export function normalizeCoverageUrl(input) {
+  let text = input.replace(/[\u200B\u2060\uFEFF]/gu, '').trim();
+  if (!text) return '';
+  text = text.replace(/^https[:：]?[／/]{2}/iu, 'https://');
+  if (!/^[a-z][a-z0-9+.-]*:/iu.test(text) && /^[^/?#:\s]+\.[^/?#:\s]+(?:[/?#]|$)/u.test(text)) {
+    text = 'https://' + text;
+  }
+  if (!/^https:\/\//iu.test(text) || /[\s\\]/u.test(text)) return '';
+  try {
+    const url = new URL(text);
+    if (!url.hostname.includes('.') || url.username || url.password || url.port) return '';
+    url.hash = '';
+    return url.href;
+  } catch { return ''; }
+}
+
 export function keywordCoverage(rows, fields) {
   const byLanguage = new Map();
   return rows.map(row => {

@@ -1,5 +1,5 @@
 import { analyze, columns, frequency, MAX_ROWS, normalizeRows, validPage } from './analysis.js';
-import { coverageChecklist, coverageFields, sortChecklists } from './coverage.js';
+import { coverageChecklist, coverageFields, normalizeCoverageUrl, sortChecklists } from './coverage.js';
 import { importFile, makeXlsx } from './files.js';
 import { csvCell, dlCsv, download } from '../ui.js';
 
@@ -23,7 +23,7 @@ const zh = {
   titleTag:'页面标题（Title）', description:'Meta 描述', headings:'H1–H3（每行一个）', body:'页面正文',
   pageUrl:'公开页面 URL', fetchCoverage:'读取页面并检查', manualCoverage:'手动检查页面稿件',
   coverageFetching:'正在读取页面…', coverageFetchError:'无法读取公开页面，请确认网址可直接访问，或使用手动检查。',
-  coverageUrlMissing:'请输入完整的 HTTPS 网址。', coverageNoKeywords:'没有可检查的关键词，请调整筛选条件。', coverageSource:url => '已读取页面：' + url,
+  coverageUrlMissing:'请输入要检查的网址。', coverageUrlInvalid:'无法识别为公开 HTTPS 网址。请检查拼写，或从浏览器地址栏复制。', coverageNoKeywords:'没有可检查的关键词，请调整筛选条件。', coverageSource:url => '已读取页面：' + url,
   checkCoverage:'检查覆盖', mappedPageOptional:'已映射的目标页面（选填）', choosePage:'使用勾选或筛选的关键词', coverageInput:'请选择目标页面，并至少填写一项页面内容。',
   saveCoverage:'保存本次检查', historyStorage:'最近 50 次记录保存在当前浏览器，仅保存目标页面、摘要及比较所需的指纹。',
   coverageHistory:'覆盖检查历史', checkedAt:'检查时间', checkedTotal:'已查关键词', checkedHits:'命中关键词', coverageChange:'较上次可比记录',
@@ -67,7 +67,7 @@ const en = {
   titleTag:'Page title (Title)', description:'Meta description', headings:'H1–H3 (one per line)', body:'Page copy',
   pageUrl:'Public page URL', fetchCoverage:'Fetch page and check', manualCoverage:'Check a draft manually',
   coverageFetching:'Reading page…', coverageFetchError:'Could not read the public page. Verify that it is publicly accessible, or use the manual check.',
-  coverageUrlMissing:'Enter the full HTTPS URL.', coverageNoKeywords:'No keywords to check. Adjust your filters.', coverageSource:url => 'Page read: ' + url,
+  coverageUrlMissing:'Enter the page URL.', coverageUrlInvalid:'Enter a valid public HTTPS URL. Check the spelling or copy it from the browser address bar.', coverageNoKeywords:'No keywords to check. Adjust your filters.', coverageSource:url => 'Page read: ' + url,
   checkCoverage:'Check coverage', mappedPageOptional:'Mapped target page (optional)', choosePage:'Use selected or filtered keywords', coverageInput:'Choose a target page and enter at least one content field.',
   saveCoverage:'Save this check', historyStorage:'This browser keeps the latest 50 checks with the target page, summary and a fingerprint for comparison.',
   coverageHistory:'Coverage history', checkedAt:'Checked at', checkedTotal:'Keywords checked', checkedHits:'Keywords found', coverageChange:'Change from comparable check',
@@ -442,12 +442,17 @@ field('coverage-form').addEventListener('submit', async event => {
   clearCoverage();
   render();
   const destination = field('coverage-page').value;
-  const url = field('coverage-url').value.trim();
-  if (!/^https:\/\//iu.test(url)) {
-    coverageNotice = ['coverageUrlMissing'];
+  const urlInput = field('coverage-url');
+  const url = normalizeCoverageUrl(urlInput.value);
+  if (!url) {
+    coverageNotice = [urlInput.value.trim() ? 'coverageUrlInvalid' : 'coverageUrlMissing'];
     renderCoverageStatus();
+    urlInput.setAttribute('aria-invalid', 'true');
+    urlInput.focus();
     return;
   }
+  urlInput.value = url;
+  urlInput.removeAttribute('aria-invalid');
   const rows = destination ? dataset.filter(row => row.page === destination)
     : (selected.size ? [...selected] : filteredRows()).map(row => ({ ...row, page: url }));
   if (!rows.length) {
@@ -573,6 +578,11 @@ field('mapping').addEventListener('submit', event => {
   for (const row of selected) row.page = destination;
   clearCoverage();
   refreshCoveragePages();
+  if (/^https:\/\//iu.test(destination)) {
+    field('coverage-page').value = destination;
+    field('coverage-url').value = destination;
+    field('coverage-url').removeAttribute('aria-invalid');
+  }
   showMappingStatus('mapped', selected.size);
   selected.clear();
   render();

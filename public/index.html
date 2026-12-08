@@ -430,7 +430,7 @@
           <form id="kw-coverage-form">
             <p class="workbench-note" data-kw-label="coverageHelp"></p>
             <label><span data-kw-label="mappedPageOptional">已映射的目标页面（选填）</span><select id="kw-coverage-page"></select></label>
-            <label><span data-kw-label="pageUrl">公开页面 URL</span><input id="kw-coverage-url" type="url" maxlength="2048" placeholder="https://example.com/products/hydraulic-cylinders"></label>
+            <label><span data-kw-label="pageUrl">公开页面 URL</span><input id="kw-coverage-url" type="text" inputmode="url" autocomplete="url" spellcheck="false" aria-describedby="kw-coverage-status" maxlength="2048" placeholder="https://example.com/products/hydraulic-cylinders"></label>
             <button class="btn btn-primary" id="kw-coverage-fetch" type="submit" data-kw-label="fetchCoverage">读取页面并检查</button>
             <p class="workbench-status" id="kw-coverage-status" role="status"></p>
             <details id="kw-coverage-manual">

@@ -286,9 +286,13 @@ test('workbench reads a URL without first mapping the selected keywords', async 
     await page.getByRole('checkbox', { name: '选择 buy gear pump now' }).check();
     await page.locator('#kw-coverage-panel > summary').click();
     assert.equal(await page.locator('#kw-coverage-page').inputValue(), '');
-    await page.locator('#kw-coverage-url').fill('https://example.com/pumps');
+    await page.locator('#kw-coverage-url').fill('https://example.com /pumps');
+    await page.getByRole('button', { name: '读取页面并检查' }).click();
+    await page.locator('#kw-coverage-status').getByText(/无法识别为公开 HTTPS 网址/).waitFor();
+    await page.locator('#kw-coverage-url').fill('\u200Bhttps//example.com/pumps');
     await page.getByRole('button', { name: '读取页面并检查' }).click();
     await page.locator('#kw-coverage-status').getByText(/已检查 1 个关键词，1 个/).waitFor();
+    assert.equal(await page.locator('#kw-coverage-url').inputValue(), 'https://example.com/pumps');
     const table = page.locator('#kw-analysis-table');
     assert.equal(await table.getByText('unrelated keyword', { exact: true }).count(), 0);
     await page.locator('#kw-view').selectOption('0');
@@ -297,6 +301,12 @@ test('workbench reads a URL without first mapping the selected keywords', async 
     await page.getByRole('button', { name: '读取页面并检查' }).click();
     await page.locator('#kw-coverage-status').getByText(/已检查 1 个关键词，1 个/).waitFor();
     assert.equal(await table.getByText('unrelated keyword', { exact: true }).count(), 0);
+    await page.locator('#kw-view').selectOption('0');
+    await page.getByRole('checkbox', { name: '选择 buy gear pump now' }).check();
+    await page.locator('#kw-page-target').fill('https://example.com/other');
+    await page.getByRole('button', { name: '映射选中行' }).click();
+    assert.equal(await page.locator('#kw-coverage-page').inputValue(), 'https://example.com/other');
+    assert.equal(await page.locator('#kw-coverage-url').inputValue(), 'https://example.com/other');
   } finally { await page.close(); }
 });
 
