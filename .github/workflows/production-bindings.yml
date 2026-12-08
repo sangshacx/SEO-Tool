@@ -17,7 +17,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
-      - name: Verify access and bind production D1 only
+      - name: Bind user-created production KV after verifying D1 and preview isolation
         shell: bash
         run: |
           set -euo pipefail
@@ -37,10 +37,13 @@ jobs:
           jq -e --arg id "$id" '([.result.deployment_configs.preview.d1_databases[]?.id]|index($id))==null and ((.result.deployment_configs.production.d1_databases.DB.id//"")=="" or .result.deployment_configs.production.d1_databases.DB.id==$id)' >/dev/null <<<"$project"
           schema="$(cf -X POST -H 'Content-Type: application/json' --data '{"sql":"SELECT count(*) AS n FROM d1_migrations"}' "$base/d1/database/$id/query")"
           jq -e '.success and .result[0].results[0].n==23' >/dev/null <<<"$schema"
-          patch="$(jq -c --arg id "$id" '.result.deployment_configs.production as $p | {deployment_configs:{production:{d1_databases:(($p.d1_databases//{})+{DB:{id:$id}}),compatibility_flags:((($p.compatibility_flags//[])+["global_fetch_strictly_public"])|unique)}}}' <<<"$project")"
+          kv="9433f92d36674dd7a9ba5fb22d31bb22"
+          preview_kv="ad7fe619c7a14006a6bebeb8a4c7b60c"
+          jq -e --arg kv "$kv" --arg preview "$preview_kv" '.result.deployment_configs.preview.kv_namespaces.CACHE.namespace_id==$preview and ([.result.deployment_configs.preview.kv_namespaces[]?.namespace_id]|index($kv))==null and ((.result.deployment_configs.production.kv_namespaces.CACHE.namespace_id//"")=="" or .result.deployment_configs.production.kv_namespaces.CACHE.namespace_id==$kv)' >/dev/null <<<"$project"
+          patch="$(jq -c --arg kv "$kv" '.result.deployment_configs.production as $p | {deployment_configs:{production:{kv_namespaces:(($p.kv_namespaces//{})+{CACHE:{namespace_id:$kv}})}}}' <<<"$project")"
           result="$(cf -X PATCH -H 'Content-Type: application/json' --data "$patch" "$base/pages/projects/seo-tool")"
           if ! jq -e '.success' >/dev/null <<<"$result"; then jq '{success,errors:[.errors[]?|{code,message}]}' <<<"$result"; exit 1; fi
           check="$(cf "$base/pages/projects/seo-tool")"
-          jq -e --arg id "$id" '.success and .result.production_branch=="main" and .result.deployment_configs.production.d1_databases.DB.id==$id and (.result.deployment_configs.production.compatibility_flags|index("global_fetch_strictly_public")!=null) and ([.result.deployment_configs.preview.d1_databases[]?.id]|index($id))==null' >/dev/null <<<"$check"
+          jq -e --arg id "$id" --arg kv "$kv" --arg preview "$preview_kv" '.success and .result.production_branch=="main" and .result.deployment_configs.production.d1_databases.DB.id==$id and .result.deployment_configs.production.kv_namespaces.CACHE.namespace_id==$kv and .result.deployment_configs.preview.kv_namespaces.CACHE.namespace_id==$preview and (.result.deployment_configs.production.compatibility_flags|index("global_fetch_strictly_public")!=null) and ([.result.deployment_configs.preview.d1_databases[]?.id]|index($id))==null and ([.result.deployment_configs.preview.kv_namespaces[]?.namespace_id]|index($kv))==null' >/dev/null <<<"$check"
           jq '{production_branch:.result.production_branch,production_d1:.result.deployment_configs.production.d1_databases,production_kv:.result.deployment_configs.production.kv_namespaces,production_flags:.result.deployment_configs.production.compatibility_flags,preview_d1:.result.deployment_configs.preview.d1_databases,preview_kv:.result.deployment_configs.preview.kv_namespaces}' <<<"$check"
-          echo "D1 isolated. KV configuration requires separate authorization. No deployment or branch change."
+          echo "D1 and KV isolated and verified. No deployment or branch change."
