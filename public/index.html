@@ -46,6 +46,7 @@
   <div class="nav-section"><button class="nav-item" data-page="history" data-click="navigate">分析历史</button></div>
   <div class="nav-section"><button class="nav-item" data-page="search-console" data-click="navigate">Search Console</button></div>
   <div class="nav-section"><button class="nav-item" data-page="content-strategy" data-click="navigate">内容策略</button></div>
+  <div class="nav-section"><button class="nav-item" data-page="geo" data-click="navigate">GEO 分析</button></div>
   <div class="sidebar-footer">
     <button class="api-status" data-click="openApiAction"><div class="api-dot" id="api-dot"></div><span id="api-status-text">查看连接状态</span></button>
     <div style="margin-top:6px;padding:6px 10px;font-size:11px;color:var(--text3);display:flex;align-items:center;justify-content:space-between">
@@ -62,7 +63,7 @@
       <option value="dashboard">仪表盘</option><option value="site-explorer">站点分析</option>
       <option value="my-sites">我的站点</option><option value="keyword-explorer">关键词分析</option><option value="keyword-workbench">关键词工作台</option>
       <option value="kw-detail" hidden>关键词详情</option><option value="backlinks">外链分析</option>
-      <option value="batch">批量域名分析</option><option value="history">分析历史</option><option value="search-console">Search Console</option><option value="content-strategy">内容策略</option>
+      <option value="batch">批量域名分析</option><option value="history">分析历史</option><option value="search-console">Search Console</option><option value="content-strategy">内容策略</option><option value="geo">GEO 分析</option>
     </select>
   </div>
   <div class="topbar" id="main-topbar">
@@ -169,6 +170,60 @@
     </div>
 
     <!-- KEYWORD EXPLORER -->
+    <section class="page keyword-workbench" id="page-geo" aria-label="GEO 分析中心">
+      <p class="workbench-note">导入已采集的 AI 回答和页面证据。分析在浏览器完成，结果只代表导入样本。</p>
+      <form id="geo-form">
+        <div class="workbench-controls">
+          <label>品牌名<input id="geo-brand" required maxlength="100"></label>
+          <label>品牌域名<input id="geo-domain" required maxlength="255" placeholder="example.com"></label>
+          <label>品牌别名（竖线分隔）<input id="geo-aliases" maxlength="600"></label>
+        </div>
+        <div class="workbench-controls">
+          <label>竞品（每行：品牌 | 域名 | 别名）
+            <textarea id="geo-competitors" rows="2" maxlength="3000"></textarea>
+          </label>
+          <label>要检查的实体或术语（竖线分隔）
+            <textarea id="geo-entities" rows="2" maxlength="1500"></textarea>
+          </label>
+        </div>
+        <div class="workbench-controls">
+          <label>AI 回答样本 CSV<input id="geo-samples" type="file" accept=".csv"></label>
+          <button id="geo-sample-template" class="btn btn-ghost" type="button">样本模板</button>
+          <label>页面证据 CSV<input id="geo-evidence" type="file" accept=".csv"></label>
+          <button id="geo-evidence-template" class="btn btn-ghost" type="button">页面证据模板</button>
+          <button class="btn btn-primary" id="geo-run">分析导入数据</button>
+        </div>
+      </form>
+      <p id="geo-status" class="workbench-status" role="status"></p>
+      <section id="geo-results" aria-label="GEO 分析结果" hidden>
+        <div class="workbench-controls">
+          <label>结果类型<select id="geo-view">
+            <option value="comparison">观测 · 品牌与竞品</option><option value="samples">观测 · 回答样本</option>
+            <option value="sources">观测 · 引用来源</option><option value="trend">观测 · 按采集日</option>
+            <option value="evidence">规则评分 · 页面证据</option><option value="recommendations">建议 · 优化排查</option>
+          </select></label>
+          <label>平台<select id="geo-engine"><option value="">全部</option></select></label>
+          <label>市场<select id="geo-market"><option value="">全部</option></select></label>
+          <label>语言<select id="geo-language"><option value="">全部</option></select></label>
+          <label>起始日期<input type="date" id="geo-start"></label>
+          <label>搜索样本或问题<input type="search" id="geo-search" maxlength="200"></label>
+          <label>结束日期<input type="date" id="geo-end"></label>
+          <button id="geo-export" type="button" class="btn btn-ghost">导出当前报告 JSON</button>
+        </div>
+        <p id="geo-method" class="workbench-note"></p>
+        <div class="table-wrap" id="geo-table"></div>
+        <div class="workbench-controls">
+          <button class="btn btn-ghost" type="button" id="geo-prev">上一页</button>
+          <span id="geo-count" aria-live="polite"></span>
+          <button class="btn btn-ghost" type="button" id="geo-next">下一页</button>
+        </div>
+      </section>
+      <section id="geo-detail" hidden aria-labelledby="geo-detail-heading">
+        <h2 id="geo-detail-heading" tabindex="-1">样本详情</h2>
+        <pre id="geo-detail-body" tabindex="0"></pre>
+      </section>
+    </section>
+
     <section class="page keyword-workbench" id="page-content-strategy" aria-label="内容策略">
       <p class="workbench-note">导入自有和竞品页面清单，比较覆盖、重复内容及内链机会。分析在浏览器本地完成。</p>
       <form id="strategy-input">

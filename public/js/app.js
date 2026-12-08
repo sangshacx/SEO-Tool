@@ -1,3 +1,4 @@
+import './geo/workspace.js';
 import './content/workspace.js';
 import { openSearchConsole } from './gsc.js';
 import { loadKeywordRows } from './keywords/workbench.js';
@@ -39,7 +40,7 @@ function invalidateKwCache() {
   runKw();
 }
 
-const pageTitles={'content-strategy':'内容策略','search-console':'Search Console','keyword-workbench':'关键词工作台',history:'分析历史',dashboard:'仪表盘',batch:'批量域名分析','site-explorer':'站点分析','my-sites':'我的站点','keyword-explorer':'关键词分析','kw-detail':'关键词详情','backlinks':'外链分析'};
+const pageTitles={geo:'GEO 分析','content-strategy':'内容策略','search-console':'Search Console','keyword-workbench':'关键词工作台',history:'分析历史',dashboard:'仪表盘',batch:'批量域名分析','site-explorer':'站点分析','my-sites':'我的站点','keyword-explorer':'关键词分析','kw-detail':'关键词详情','backlinks':'外链分析'};
 const pageSubs={'keyword-workbench':'',history:'DataForSEO · 最近 50 次请求',dashboard:'概览',batch:'一次分析最多200个域名 · 适合筛选 Guest Post 资源','site-explorer':'分析任意域名的 DR · 流量 · 关键词 · 外链 · DNS','my-sites':'监控你的站点','keyword-explorer':'搜索量 · KD · CPC · 相关词 · 问题词','kw-detail':'关键词深度分析','backlinks':'外链 · 引用域名'};
 
 function nav(id,el){

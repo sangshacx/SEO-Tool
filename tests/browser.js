@@ -355,3 +355,66 @@ test('mobile content strategy remains local and fits the viewport', async () => 
     assert.equal(apiCalls, 0);
   } finally { await page.close(); }
 });
+
+test('desktop GEO separates observed citations, evidence scores and recommendations', async () => {
+  const page = await browser.newPage({ acceptDownloads: true });
+  try {
+    await fixtures(page);
+    await page.goto(base);
+    await page.locator('[data-page="geo"]').click();
+    await page.locator('#geo-brand').fill('Acme');
+    await page.locator('#geo-domain').fill('acme.example');
+    await page.locator('#geo-competitors').fill('Rival | rival.example');
+    await page.locator('#geo-entities').fill('torque|IP rating');
+    await page.locator('#geo-samples').setInputFiles({
+      name: 'samples.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('engine,prompt,market,language,observed_at,answer,citations,citations_status,source\n' +
+        'Fixture A,Select a pump,US,en,2026-01-15,Acme publishes torque limits,https://acme.example/pump,captured,Test fixture\n' +
+        'Fixture B,How to pick a pump,GB,en,2026-01-16,Rival publishes IP ratings,,,Test fixture\n')
+    });
+    await page.locator('#geo-evidence').setInputFiles({
+      name: 'pages.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('url,title,author\nhttps://acme.example/pump,Torque guide,Engineering\n')
+    });
+    await page.getByRole('button', { name: '分析导入数据' }).click();
+    await page.locator('#geo-status').getByText(/2 个样本/).waitFor();
+    const table = page.locator('#geo-table');
+    await table.getByText('50%', { exact: true }).first().waitFor();
+    await page.locator('#geo-engine').selectOption('Fixture A');
+    await table.getByRole('row').filter({ hasText: 'Acme' }).getByText('100%', { exact: true }).first().waitFor();
+    await page.locator('#geo-view').selectOption('samples');
+    await table.getByRole('button', { name: '查看详情' }).click();
+    await page.locator('#geo-detail-body').getByText(/Test fixture/).waitFor();
+    await page.locator('#geo-view').selectOption('evidence');
+    await table.getByText('未提供 JSON-LD', { exact: true }).waitFor();
+    await page.locator('#geo-view').selectOption('recommendations');
+    await table.getByText(/缺少的证据项/).waitFor();
+    const received = page.waitForEvent('download');
+    await page.getByRole('button', { name: '导出当前报告 JSON' }).click();
+    const file = await received;
+    const payload = JSON.parse(await (await import('node:fs/promises')).readFile(await file.path(), 'utf8'));
+    assert.equal(payload.observed.samples, 1);
+    assert.equal(payload.ruleAssessment.version, 'geo-evidence-v1');
+    assert.ok(payload.recommendations.every(item => item.kind === 'recommendation'));
+  } finally { await page.close(); }
+});
+
+test('mobile GEO runs local evidence-only review without DataForSEO calls', async () => {
+  const page = await browser.newPage({ ...devices['Pixel 7'] });
+  let paidCalls = 0;
+  try {
+    await fixtures(page);
+    page.on('request', request => { if (request.url().includes('/api/dataforseo/')) paidCalls++; });
+    await page.goto(base);
+    await page.getByLabel('页面', { exact: true }).selectOption('geo');
+    await page.locator('#geo-brand').fill('格力样本');
+    await page.locator('#geo-domain').fill('acme.example');
+    await page.locator('#geo-evidence').setInputFiles({
+      name: 'pages.csv', mimeType: 'text/csv', buffer: Buffer.from('url,title\nhttps://acme.example/gear,产品样本\n')
+    });
+    await page.getByRole('button', { name: '分析导入数据' }).click();
+    await page.locator('#geo-table').getByText('产品样本', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(paidCalls, 0);
+  } finally { await page.close(); }
+});

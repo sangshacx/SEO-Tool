@@ -306,3 +306,9 @@ button.api-status{width:100%;font-family:inherit}
 #strategy-target{max-width:min(100%,32rem)}
 #strategy-brief{padding:14px 16px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:var(--rad-sm);line-height:1.5}
 #strategy-table td{overflow-wrap:anywhere;max-width:24rem}
+
+/* GEO analysis */
+#page-geo textarea{margin:0;width:min(100%,330px)}
+#geo-table td{max-width:27rem;overflow-wrap:anywhere}
+#geo-detail h2{font-size:18px;margin:12px 0}
+#geo-detail-body{padding:12px 14px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg2);border:1px solid var(--border);border-radius:var(--rad-sm)}
