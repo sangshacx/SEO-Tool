@@ -275,6 +275,31 @@ test('desktop workbench imports CSV, maps and exports XLSX, then reimports it un
   } finally { await page.close(); }
 });
 
+test('workbench reads a URL without first mapping the selected keywords', async () => {
+  const page = await browser.newPage();
+  try {
+    await fixtures(page);
+    await page.goto(base);
+    await page.locator('[data-page="keyword-workbench"]').click();
+    await page.locator('#kw-paste').fill('buy gear pump now\nunrelated keyword');
+    await page.getByRole('button', { name: '分析粘贴的关键词' }).click();
+    await page.getByRole('checkbox', { name: '选择 buy gear pump now' }).check();
+    await page.locator('#kw-coverage-panel > summary').click();
+    assert.equal(await page.locator('#kw-coverage-page').inputValue(), '');
+    await page.locator('#kw-coverage-url').fill('https://example.com/pumps');
+    await page.getByRole('button', { name: '读取页面并检查' }).click();
+    await page.locator('#kw-coverage-status').getByText(/已检查 1 个关键词，1 个/).waitFor();
+    const table = page.locator('#kw-analysis-table');
+    assert.equal(await table.getByText('unrelated keyword', { exact: true }).count(), 0);
+    await page.locator('#kw-view').selectOption('0');
+    await page.getByRole('checkbox', { name: '选择 buy gear pump now' }).uncheck();
+    await page.locator('#kw-filter').fill('gear pump');
+    await page.getByRole('button', { name: '读取页面并检查' }).click();
+    await page.locator('#kw-coverage-status').getByText(/已检查 1 个关键词，1 个/).waitFor();
+    assert.equal(await table.getByText('unrelated keyword', { exact: true }).count(), 0);
+  } finally { await page.close(); }
+});
+
 test('workbench batch checks unique mapped URLs and keeps unreadable pages in the checklist', async () => {
   const page = await browser.newPage({ acceptDownloads: true });
   const requested = [];

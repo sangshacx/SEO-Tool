@@ -19,12 +19,12 @@ const zh = {
   DUPLICATE_HEADER:'同一个字段有重复的列名。', INVALID_CSV:'CSV 格式或引号不正确。', ROW_LIMIT:`每次最多处理 ${rowLimit} 行。`, FILE_LIMIT:'文件过大或压缩后展开量超限。',
   INVALID_XLSX:'无法读取 XLSX 第一张工作表。', INVALID_FILE:'请选择 CSV 或 XLSX。', error:'文件处理失败。请确认编码和文件格式。',
   importing: '正在读取文件…',
-  sendStrategy:'将筛选词转入内容策略', coverage:'页面关键词覆盖检查', coverageHelp:'选择已映射的页面，输入完整网址，即可检查公开 HTML 中的关键词。',
+  sendStrategy:'将筛选词转入内容策略', coverage:'页面关键词覆盖检查', coverageHelp:'输入完整网址即可检查。可选择已映射的页面；留空则检查勾选的关键词，未勾选时使用当前筛选结果。',
   titleTag:'页面标题（Title）', description:'Meta 描述', headings:'H1–H3（每行一个）', body:'页面正文',
   pageUrl:'公开页面 URL', fetchCoverage:'读取页面并检查', manualCoverage:'手动检查页面稿件',
   coverageFetching:'正在读取页面…', coverageFetchError:'无法读取公开页面，请确认网址可直接访问，或使用手动检查。',
-  coverageUrlMissing:'请选择目标页面并输入完整的 HTTPS 网址。', coverageSource:url => '已读取页面：' + url,
-  checkCoverage:'检查覆盖', choosePage:'请选择已映射的页面', coverageInput:'请选择目标页面，并至少填写一项页面内容。',
+  coverageUrlMissing:'请输入完整的 HTTPS 网址。', coverageNoKeywords:'没有可检查的关键词，请调整筛选条件。', coverageSource:url => '已读取页面：' + url,
+  checkCoverage:'检查覆盖', mappedPageOptional:'已映射的目标页面（选填）', choosePage:'使用勾选或筛选的关键词', coverageInput:'请选择目标页面，并至少填写一项页面内容。',
   saveCoverage:'保存本次检查', historyStorage:'最近 50 次记录保存在当前浏览器，仅保存目标页面、摘要及比较所需的指纹。',
   coverageHistory:'覆盖检查历史', checkedAt:'检查时间', checkedTotal:'已查关键词', checkedHits:'命中关键词', coverageChange:'较上次可比记录',
   noComparable:'暂无可比记录', coverageSaved:'已保存本次检查。', coverageSaveFailed:'无法保存本次检查，请确认浏览器允许本地存储。',
@@ -63,12 +63,12 @@ const en = {
   ROW_LIMIT:`Limit: ${rowLimit} rows.`, FILE_LIMIT:'The file exceeds the size or expansion limit.', INVALID_XLSX:'Cannot read the first XLSX worksheet.',
   INVALID_FILE:'Select a CSV or XLSX file.', error:'Could not process the file. Check the format and encoding.',
   importing: 'Reading file…',
-  sendStrategy:'Send filtered keywords to Content Strategy', coverage:'Page keyword coverage', coverageHelp:'Choose a mapped page and enter its full URL to check keywords in the public HTML.',
+  sendStrategy:'Send filtered keywords to Content Strategy', coverage:'Page keyword coverage', coverageHelp:'Enter the full URL. Choose a mapped page or leave it blank to check selected keywords, or the filtered list when none are selected.',
   titleTag:'Page title (Title)', description:'Meta description', headings:'H1–H3 (one per line)', body:'Page copy',
   pageUrl:'Public page URL', fetchCoverage:'Fetch page and check', manualCoverage:'Check a draft manually',
   coverageFetching:'Reading page…', coverageFetchError:'Could not read the public page. Verify that it is publicly accessible, or use the manual check.',
-  coverageUrlMissing:'Choose a target page and enter its full HTTPS URL.', coverageSource:url => 'Page read: ' + url,
-  checkCoverage:'Check coverage', choosePage:'Choose a mapped page', coverageInput:'Choose a target page and enter at least one content field.',
+  coverageUrlMissing:'Enter the full HTTPS URL.', coverageNoKeywords:'No keywords to check. Adjust your filters.', coverageSource:url => 'Page read: ' + url,
+  checkCoverage:'Check coverage', mappedPageOptional:'Mapped target page (optional)', choosePage:'Use selected or filtered keywords', coverageInput:'Choose a target page and enter at least one content field.',
   saveCoverage:'Save this check', historyStorage:'This browser keeps the latest 50 checks with the target page, summary and a fingerprint for comparison.',
   coverageHistory:'Coverage history', checkedAt:'Checked at', checkedTotal:'Keywords checked', checkedHits:'Keywords found', coverageChange:'Change from comparable check',
   noComparable:'No comparable check', coverageSaved:'Check saved.', coverageSaveFailed:'Could not save the check. Verify that browser storage is available.',
@@ -390,8 +390,7 @@ field('coverage-page').addEventListener('change', () => {
   clearCoverage();
   render();
 });
-function showCoverage(destination, fields, source) {
-  const rows = dataset.filter(row => row.page === destination);
+function showCoverage(destination, rows, fields, source) {
   if (!destination || !rows.length || !Object.values(fields).some(text => text.trim())) {
     coverageNotice = ['coverageInput'];
     renderCoverageStatus();
@@ -434,7 +433,8 @@ async function fetchCoveragePage(url, signal) {
 field('coverage-check-manual').addEventListener('click', () => {
   clearCoverage();
   const fields = Object.fromEntries(coverageFields.map(key => [key, field('coverage-' + key).value]));
-  showCoverage(field('coverage-page').value, fields);
+  const destination = field('coverage-page').value;
+  showCoverage(destination, dataset.filter(row => row.page === destination), fields);
 });
 
 field('coverage-form').addEventListener('submit', async event => {
@@ -443,8 +443,15 @@ field('coverage-form').addEventListener('submit', async event => {
   render();
   const destination = field('coverage-page').value;
   const url = field('coverage-url').value.trim();
-  if (!destination || !/^https:\/\//iu.test(url)) {
+  if (!/^https:\/\//iu.test(url)) {
     coverageNotice = ['coverageUrlMissing'];
+    renderCoverageStatus();
+    return;
+  }
+  const rows = destination ? dataset.filter(row => row.page === destination)
+    : (selected.size ? [...selected] : filteredRows()).map(row => ({ ...row, page: url }));
+  if (!rows.length) {
+    coverageNotice = ['coverageNoKeywords'];
     renderCoverageStatus();
     return;
   }
@@ -455,7 +462,7 @@ field('coverage-form').addEventListener('submit', async event => {
   renderCoverageStatus();
   try {
     const result = await fetchCoveragePage(url, request.signal);
-    if (!request.signal.aborted) showCoverage(destination, result.fields, result.url);
+    if (!request.signal.aborted) showCoverage(destination || url, rows, result.fields, result.url);
   } catch {
     if (!request.signal.aborted) {
       coverageNotice = ['coverageFetchError'];
