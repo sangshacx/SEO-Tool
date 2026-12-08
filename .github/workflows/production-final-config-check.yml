@@ -1,0 +1,49 @@
+name: Verify production configuration and V3 shell
+on:
+  push:
+    branches: ["ops/production-preflight"]
+    paths: [".github/workflows/production-final-config-check.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  configuration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check production settings without printing credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          p="$(curl -sS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool")"
+          jq -e '.success and .result.production_branch=="main"' >/dev/null <<<"$p"
+          jq '.result.deployment_configs as $c | ($c.production.env_vars//{}) as $v | {variables: (["ACCESS_AUD","ACCESS_ISSUER","DATAFORSEO_ENABLED","DATAFORSEO_LOGIN","DATAFORSEO_PASSWORD"]|map(. as $k|{name:$k,present:($v|has($k)),type:($v[$k].type//null)})),aud_format_ok: (($v.ACCESS_AUD.value//"")|test("^[a-fA-F0-9]{64}$")),issuer_matches_preview: (($v.ACCESS_ISSUER.value//"")!="" and $v.ACCESS_ISSUER.value==$c.preview.env_vars.ACCESS_ISSUER.value),dataforseo_disabled:($v.DATAFORSEO_ENABLED.value=="false"),d1_isolated:($c.production.d1_databases.DB.id=="57a2189e-e7c8-4d7b-b90b-1948eaddcdf3" and $c.production.d1_databases.DB.id!=$c.preview.d1_databases.DB.id),kv_isolated:($c.production.kv_namespaces.CACHE.namespace_id=="9433f92d36674dd7a9ba5fb22d31bb22" and $c.production.kv_namespaces.CACHE.namespace_id!=$c.preview.kv_namespaces.CACHE.namespace_id),public_fetch_guard:($c.production.compatibility_flags|index("global_fetch_strictly_public")!=null)}' <<<"$p" | tee /tmp/safe-check.json
+          jq -e 'all(.variables[];.present) and .aud_format_ok and .issuer_matches_preview and .dataforseo_disabled and .d1_isolated and .kv_isolated and .public_fetch_guard and ([.variables[]|select(.name=="DATAFORSEO_LOGIN" or .name=="DATAFORSEO_PASSWORD")|.type]|all(.=="secret_text"))' /tmp/safe-check.json
+      - name: Confirm anonymous access remains blocked
+        shell: bash
+        run: |
+          set -euo pipefail
+          for host in seo-tool-dme.pages.dev seo-pro-v3.seo-tool-dme.pages.dev; do
+            h="$(mktemp)"
+            status="$(curl -sS --max-time 20 -D "$h" -o /dev/null -w '%{http_code}' "https://$host/v2")"
+            [[ "$status" =~ ^(301|302|303|307|308)$ ]] && grep -Eiq '^location: https://[^/]+\.cloudflareaccess\.com/' "$h"
+            echo "$host: protected"
+            rm -f "$h"
+          done
+  shell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: seo-pro-v3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate native module imports
+        run: node --experimental-default-type=module -e 'import("./public/v2-shell.js").then(()=>console.log("V3 shell module linked successfully"))'
+      - name: Domain intelligence regression
+        run: node --test tests/domain-intelligence.test.mjs
