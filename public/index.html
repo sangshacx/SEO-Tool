@@ -44,6 +44,7 @@
     </button>
   </div>
   <div class="nav-section"><button class="nav-item" data-page="history" data-click="navigate">分析历史</button></div>
+  <div class="nav-section"><button class="nav-item" data-page="search-console" data-click="navigate">Search Console</button></div>
   <div class="sidebar-footer">
     <button class="api-status" data-click="openApiAction"><div class="api-dot" id="api-dot"></div><span id="api-status-text">查看连接状态</span></button>
     <div style="margin-top:6px;padding:6px 10px;font-size:11px;color:var(--text3);display:flex;align-items:center;justify-content:space-between">
@@ -60,7 +61,7 @@
       <option value="dashboard">仪表盘</option><option value="site-explorer">站点分析</option>
       <option value="my-sites">我的站点</option><option value="keyword-explorer">关键词分析</option><option value="keyword-workbench">关键词工作台</option>
       <option value="kw-detail" hidden>关键词详情</option><option value="backlinks">外链分析</option>
-      <option value="batch">批量域名分析</option><option value="history">分析历史</option>
+      <option value="batch">批量域名分析</option><option value="history">分析历史</option><option value="search-console">Search Console</option>
     </select>
   </div>
   <div class="topbar" id="main-topbar">
@@ -167,6 +168,53 @@
     </div>
 
     <!-- KEYWORD EXPLORER -->
+    <section class="page keyword-workbench" id="page-search-console" aria-label="Search Console">
+      <p class="workbench-note">Google Search Console 第一方数据 · 网页搜索 · 已定稿数据。明细受 Google 隐私和返回量限制。</p>
+      <div class="workbench-controls" id="gsc-connection">
+        <button class="btn btn-ghost" type="button" id="gsc-connect" hidden>连接 Google</button>
+        <button class="btn btn-ghost" type="button" id="gsc-disconnect" hidden>断开 Google 连接</button>
+      </div>
+      <p id="gsc-status" class="workbench-status" role="status">正在检查连接…</p>
+      <fieldset id="gsc-controls" class="gsc-fieldset" hidden aria-label="Search Console 查询">
+        <form class="workbench-controls" id="gsc-report-form">
+          <label>站点<select id="gsc-property" required></select></label>
+          <label>开始日期<input type="date" id="gsc-start" required></label>
+          <label>结束日期<input type="date" id="gsc-end" required></label>
+          <label>国家代码<input id="gsc-country" placeholder="USA" maxlength="3" pattern="[A-Za-z]{3}"></label>
+          <label>设备<select id="gsc-device"><option value="">全部设备</option><option value="desktop">桌面</option><option value="mobile">手机</option><option value="tablet">平板</option></select></label>
+          <button class="btn btn-primary">查看搜索表现</button>
+        </form>
+        <form class="workbench-controls" id="gsc-inspect-form">
+          <label>检查 URL<input type="url" id="gsc-inspection-url" maxlength="2048" placeholder="https://example.com/page" required></label>
+          <button class="btn btn-ghost">检查索引状态</button>
+          <button class="btn btn-ghost" id="gsc-sitemaps" type="button">查看站点地图</button>
+        </form>
+      </fieldset>
+      <section id="gsc-results" hidden aria-label="Search Console 搜索表现">
+        <div class="grid-4" id="gsc-metrics"></div>
+        <p class="workbench-note" id="gsc-coverage"></p>
+        <div class="workbench-controls">
+          <label>结果视图<select id="gsc-view">
+            <option value="trend">每日趋势</option><option value="queries">关键词</option><option value="pages">页面</option>
+            <option value="positionOpportunities">排名第 5–20 位</option><option value="lowCtr">高曝光低点击率</option>
+            <option value="declines">点击下降页面</option><option value="overlaps">关键词蚕食候选</option>
+          </select></label>
+          <button class="btn btn-ghost" type="button" id="gsc-unfocus" hidden>返回站点整体趋势</button>
+        </div>
+        <div class="gsc-chart" id="gsc-chart-panel">
+          <label>趋势指标<select id="gsc-chart-metric"><option value="clicks">点击</option><option value="impressions">曝光</option><option value="ctr">CTR</option><option value="position">平均排名</option></select></label>
+          <canvas id="gsc-chart" width="720" height="180" aria-hidden="true"></canvas>
+        </div>
+        <div class="table-wrap" id="gsc-table"></div>
+        <div class="workbench-controls">
+          <button class="btn btn-ghost" type="button" id="gsc-prev">上一页</button>
+          <span id="gsc-page" aria-live="polite"></span>
+          <button class="btn btn-ghost" type="button" id="gsc-next">下一页</button>
+        </div>
+      </section>
+      <section id="gsc-details" hidden aria-label="站点地图或 URL 检查结果"></section>
+    </section>
+
     <section class="page keyword-workbench" id="page-keyword-workbench" aria-labelledby="kw-workbench-heading">
       <header class="workbench-heading">
         <h1 id="kw-workbench-heading" data-kw-label="title">关键词工作台</h1>

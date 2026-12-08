@@ -3,11 +3,11 @@ import { ApiError } from './http.js';
 
 const keySets = new Map();
 
-export async function requireUser(request, env) {
+export async function requireUser(request, env, { allowCrossSiteNavigation = false } = {}) {
   const origin = request.headers.get('origin');
   const site = request.headers.get('sec-fetch-site');
   if ((origin && origin !== new URL(request.url).origin) ||
-      (site && site !== 'same-origin' && site !== 'none')) {
+      (site && site !== 'same-origin' && site !== 'none' && !(allowCrossSiteNavigation && request.method === 'GET' && request.headers.get('sec-fetch-mode') === 'navigate'))) {
     throw new ApiError(403, 'CROSS_ORIGIN', '请从本站发起请求');
   }
   // Browser POST/DELETE requests must carry a same-origin Origin header.

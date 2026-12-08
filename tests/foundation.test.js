@@ -1,3 +1,7 @@
+import { gscRoute } from '../src/server/gsc/routes.js';
+import { GSC_SCOPE } from '../src/server/gsc/google.js';
+import { getConnection } from '../src/server/gsc/oauth.js';
+import { generateBase64EncryptionKey, decryptSecret } from '../src/server/gsc/crypto.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -20,6 +24,7 @@ function fixture(t, overrides = {}) {
   const sqlite = new DatabaseSync(':memory:');
   t.after(() => sqlite.close());
   sqlite.exec(readFileSync(new URL('../migrations/0001_foundation.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0002_search_console.sql', import.meta.url), 'utf8'));
   const db = {
     prepare(sql) {
       const statement = sqlite.prepare(sql);
@@ -197,4 +202,67 @@ test('CSV cell escaping preserves delimiters and neutralizes formulas', () => {
   assert.equal(csvCell('red, "blue"'), '"red, ""blue"""');
   assert.equal(csvCell('  =1+1'), '"\'  =1+1"');
   assert.equal(csvCell(-5), '"-5"');
+});
+
+test('GSC OAuth binds PKCE state to an owner, encrypts tokens, and rejects replay', async t => {
+  const { env, db } = fixture(t, {
+    GSC_ORIGIN: 'https://seo.example', GSC_CLIENT_ID: 'google-fixture', GSC_CLIENT_SECRET: 'fixture-secret',
+    GSC_ENCRYPTION_KEY: generateBase64EncryptionKey()
+  });
+  const routes = (action, { owner = 'alice', method = 'GET', query = '', body } = {}) =>
+    safeHandler(c => gscRoute(c, { authenticate: auth, send }))( {
+      request: new Request('https://seo.example/api/gsc/' + action + query, {
+        method, headers: { 'test-owner': owner, 'content-type': 'application/json' },
+        ...(body ? { body: JSON.stringify(body) } : {})
+      }), params: { action }, env
+    });
+  let exchanged = 0;
+  let revoked = 0;
+  let challenge;
+  const send = async (url, options) => {
+    assert.equal(options.redirect, 'error');
+    if (url.endsWith('/revoke')) {
+      assert.equal(options.body.get('token'), 'fixture-refresh');
+      revoked++;
+      return new Response(null);
+    }
+    if (url.endsWith('/token') && options.body.get('grant_type') === 'authorization_code') {
+      const verifier = options.body.get('code_verifier');
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+      assert.equal(Buffer.from(digest).toString('base64url'), challenge);
+      exchanged++;
+      return Response.json({ refresh_token: 'fixture-refresh', scope: GSC_SCOPE });
+    }
+    if (url.endsWith('/token')) return Response.json({ access_token: 'fixture-access' });
+    assert.equal(options.headers.authorization, 'Bearer fixture-access');
+    if (url.endsWith('/sites')) return Response.json({ siteEntry: [{ siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' }] });
+    if (url.endsWith('/sitemaps')) return Response.json({ sitemap: [{ path: 'https://example.com/sitemap.xml' }] });
+    if (url.endsWith('/index:inspect')) {
+      assert.equal(JSON.parse(options.body).inspectionUrl, 'https://example.com/page');
+      return Response.json({ inspectionResult: { indexStatusResult: { verdict: 'PASS' } } });
+    }
+    assert.fail('Unexpected Google request');
+  };
+  const connect = await routes('connect', { method: 'POST' });
+  const authorization = new URL((await connect.json()).url);
+  challenge = authorization.searchParams.get('code_challenge');
+  assert.equal(authorization.searchParams.get('scope'), GSC_SCOPE);
+  assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(authorization.searchParams.has('client_secret'), false);
+  const query = '?code=fixture&state=' + authorization.searchParams.get('state');
+  assert.match((await routes('callback', { owner: 'bob', query })).headers.get('location'), /gsc=invalid/);
+  assert.match((await routes('callback', { query })).headers.get('location'), /gsc=connected/);
+  assert.match((await routes('callback', { query })).headers.get('location'), /gsc=invalid/);
+  assert.equal(exchanged, 1);
+  const stored = await getConnection(db, 'alice');
+  assert.notEqual(stored.ciphertext, 'fixture-refresh');
+  await assert.rejects(decryptSecret(stored, env.GSC_ENCRYPTION_KEY, 'bob'));
+  assert.equal((await routes('properties', { owner: 'bob' })).status, 409);
+  assert.equal((await routes('sitemaps', { query: '?property=sc-domain:another.example' })).status, 403);
+  assert.equal((await routes('sitemaps', { query: '?property=sc-domain:example.com' })).status, 200);
+  assert.equal((await routes('inspect', { method: 'POST', query: '?property=sc-domain:example.com', body: { url: 'https://example.com/page' } })).status, 200);
+  assert.equal((await routes('inspect', { method: 'POST', query: '?property=sc-domain:example.com', body: { url: 'https://example.com.evil/page' } })).status, 400);
+  assert.equal((await routes('disconnect', { method: 'POST' })).status, 200);
+  assert.equal(revoked, 1);
+  assert.equal(await getConnection(db, 'alice'), null);
 });

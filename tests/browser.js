@@ -223,3 +223,85 @@ test('mobile workbench runs local multilingual analysis and filters long-tail ro
     assert.equal(paidCalls, 0);
   } finally { await page.close(); }
 });
+
+async function gscFixtures(page) {
+  await fixtures(page);
+  let last = null;
+  await page.route('**/api/gsc/**', async route => {
+    const url = new URL(route.request().url());
+    last = url;
+    const action = url.pathname.split('/').at(-1);
+    if (action === 'status') return route.fulfill({ json: { configured: true, connected: true } });
+    if (action === 'properties') return route.fulfill({ json: { properties: [
+      { siteUrl: 'sc-domain:example.com' }, { siteUrl: 'https://example.org/' }
+    ] } });
+    if (action === 'sitemaps') return route.fulfill({ json: { sitemaps: [{ path: 'https://example.com/sitemap.xml' }] } });
+    if (action === 'inspect') return route.fulfill({ json: {
+      inspection: { indexStatusResult: { coverageState: 'Submitted and indexed', verdict: 'PASS' } }
+    } });
+    const metric = { clicks: 1, impressions: 200, ctr: 0.005, position: 10 };
+    const trend = [{ ...metric, key: '2026-01-11' }, { ...metric, key: '2026-01-12' }];
+    return route.fulfill({ json: url.searchParams.has('focus') ? { trend, totals: metric } : {
+      trend, totals: metric, queries: [{ ...metric, key: 'gear pump' }],
+      positionOpportunities: [{ ...metric, key: 'gear pump' }], lowCtr: [], declines: [],
+      overlaps: [], pages: [{ ...metric, key: 'https://example.com/pumps' }],
+      previous: { startDate: '2026-01-07', endDate: '2026-01-09' },
+      coverage: { queryRows: 1, pageRows: 1, pairRows: 1 }
+    } });
+  });
+  return () => last;
+}
+
+test('desktop Search Console filters property data, opens query trends, sitemaps and URL inspection', async () => {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    const last = await gscFixtures(page);
+    await page.goto(base);
+    await page.locator('[data-page="search-console"]').click();
+    await page.locator('#gsc-status').getByText(/2 个获授权站点/).waitFor();
+    await page.locator('#gsc-property').selectOption('https://example.org/');
+    await page.locator('#gsc-start').fill('2026-01-10');
+    await page.locator('#gsc-end').fill('2026-01-12');
+    await page.locator('#gsc-country').fill('USA');
+    await page.locator('#gsc-device').selectOption('mobile');
+    await page.getByRole('button', { name: '查看搜索表现' }).click();
+    await page.locator('#gsc-table').getByText('2026-01-11').waitFor();
+    assert.equal(last().searchParams.get('country'), 'USA');
+    assert.equal(last().searchParams.get('device'), 'mobile');
+    assert.equal(last().searchParams.get('property'), 'https://example.org/');
+    assert.equal(await page.locator('#gsc-chart').isVisible(), true);
+    await page.locator('#gsc-view').selectOption('positionOpportunities');
+    await page.locator('#gsc-table').getByText('gear pump').waitFor();
+    await page.getByRole('button', { name: '查看趋势' }).click();
+    await page.locator('#gsc-coverage').getByText('精确筛选 · gear pump').waitFor();
+    assert.equal(last().searchParams.get('kind'), 'query');
+    await page.getByRole('button', { name: '返回站点整体趋势' }).click();
+    await page.getByRole('button', { name: '查看站点地图' }).click();
+    await page.locator('#gsc-details').getByText('https://example.com/sitemap.xml').waitFor();
+    await page.locator('#gsc-property').selectOption('sc-domain:example.com');
+    await page.locator('#gsc-inspection-url').fill('https://example.com/pumps');
+    await page.getByRole('button', { name: '检查索引状态' }).click();
+    await page.locator('#gsc-details').getByText('Submitted and indexed').waitFor();
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('mobile Search Console renders unconfigured state without provider requests', async () => {
+  const page = await browser.newPage({ ...devices['Pixel 7'] });
+  let outgoing = 0;
+  try {
+    await fixtures(page);
+    await page.route('**/api/gsc/status', route => route.fulfill({ json: { configured: false, connected: false } }));
+    page.on('request', request => {
+      if (/dataforseo\/|googleapis\.com/.test(request.url())) outgoing++;
+    });
+    await page.goto(base);
+    await page.getByLabel('页面', { exact: true }).selectOption('search-console');
+    await page.locator('#gsc-status').getByText(/尚未配置/).waitFor();
+    assert.equal(await page.locator('#gsc-controls').isVisible(), false);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    assert.equal(outgoing, 0);
+  } finally { await page.close(); }
+});

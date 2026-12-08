@@ -288,3 +288,14 @@ button.api-status{width:100%;font-family:inherit}
 .keyword-workbench td:nth-child(2) { min-width:160px }
 .keyword-workbench .table-wrap table { font-variant-numeric:tabular-nums }
 .keyword-workbench [hidden] { display:none }
+
+/* Search Console */
+.gsc-fieldset{border:0;min-inline-size:0}
+#gsc-property{max-width:min(100%,32rem)}
+#gsc-table td,#gsc-details td{max-width:30rem;overflow-wrap:anywhere}
+#gsc-details h2{font-size:18px;margin:12px 0}
+#gsc-details .table-wrap{margin-top:8px}
+#gsc-metrics .metric-val{font-variant-numeric:tabular-nums}
+.gsc-chart{margin:10px 0 15px}
+.gsc-chart label{max-width:180px}
+.gsc-chart canvas{display:block;width:100%;height:auto;max-height:210px;margin-top:8px;background:var(--bg2)}
