@@ -1,0 +1,57 @@
+name: Configure isolated production storage
+on:
+  push:
+    branches: ["ops/production-preflight"]
+    paths: [".github/workflows/production-bindings.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: seo-pro-production-bindings
+  cancel-in-progress: false
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Verify access, create isolated KV, and bind production storage only
+        shell: bash
+        run: |
+          set -euo pipefail
+          for host in seo-tool-dme.pages.dev seo-pro-v3.seo-tool-dme.pages.dev; do
+            h="$(mktemp)"
+            status="$(curl -sS --max-time 15 -D "$h" -o /dev/null -w '%{http_code}' "https://$host/")"
+            [[ "$status" =~ ^(301|302|303|307|308)$ ]] && grep -Eiq '^location: https://[^/]+\.cloudflareaccess\.com/' "$h" || { echo "Access guard failed"; exit 1; }
+            rm -f "$h"
+          done
+          base="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          cf() { curl --silent --show-error --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$@"; }
+          project="$(cf "$base/pages/projects/seo-tool")"
+          jq -e '.success and .result.production_branch=="main"' >/dev/null <<<"$project"
+          dbs="$(cf "$base/d1/database?name=seo-pro-production&per_page=100")"
+          id="$(jq -er 'select(.success==true)|[.result[]|select(.name=="seo-pro-production")]|select(length==1)|.[0].uuid' <<<"$dbs")"
+          [[ "$id" == "57a2189e-e7c8-4d7b-b90b-1948eaddcdf3" ]]
+          jq -e --arg id "$id" '([.result.deployment_configs.preview.d1_databases[]?.id]|index($id))==null and ((.result.deployment_configs.production.d1_databases.DB.id//"")=="" or .result.deployment_configs.production.d1_databases.DB.id==$id)' >/dev/null <<<"$project"
+          schema="$(cf -X POST -H 'Content-Type: application/json' --data '{"sql":"SELECT count(*) AS n FROM d1_migrations"}' "$base/d1/database/$id/query")"
+          jq -e '.success and .result[0].results[0].n==23' >/dev/null <<<"$schema"
+          namespaces="$(cf "$base/storage/kv/namespaces?per_page=100")"
+          if ! jq -e '.success' >/dev/null <<<"$namespaces"; then jq '{success,errors:[.errors[]?|{code,message}]}' <<<"$namespaces"; exit 1; fi
+          count="$(jq '[.result[]|select(.title=="seo-pro-production-cache")]|length' <<<"$namespaces")"
+          if [[ "$count" == 0 ]]; then
+            created="$(cf -X POST -H 'Content-Type: application/json' --data '{"title":"seo-pro-production-cache"}' "$base/storage/kv/namespaces")"
+            if ! jq -e '.success and .result.title=="seo-pro-production-cache"' >/dev/null <<<"$created"; then jq '{success,errors:[.errors[]?|{code,message}]}' <<<"$created"; exit 1; fi
+            kv="$(jq -er '.result.id' <<<"$created")"
+          elif [[ "$count" == 1 ]]; then
+            kv="$(jq -er '.result[]|select(.title=="seo-pro-production-cache")|.id' <<<"$namespaces")"
+          else exit 1; fi
+          jq -e --arg kv "$kv" '([.result.deployment_configs.preview.kv_namespaces[]?.namespace_id]|index($kv))==null and ((.result.deployment_configs.production.kv_namespaces.CACHE.namespace_id//"")=="" or .result.deployment_configs.production.kv_namespaces.CACHE.namespace_id==$kv)' >/dev/null <<<"$project"
+          patch="$(jq -c --arg id "$id" --arg kv "$kv" '.result.deployment_configs.production as $p | {deployment_configs:{production:{d1_databases:(($p.d1_databases//{})+{DB:{id:$id}}),kv_namespaces:(($p.kv_namespaces//{})+{CACHE:{namespace_id:$kv}}),compatibility_flags:((($p.compatibility_flags//[])+["global_fetch_strictly_public"])|unique)}}}' <<<"$project")"
+          result="$(cf -X PATCH -H 'Content-Type: application/json' --data "$patch" "$base/pages/projects/seo-tool")"
+          if ! jq -e '.success' >/dev/null <<<"$result"; then jq '{success,errors:[.errors[]?|{code,message}]}' <<<"$result"; exit 1; fi
+          check="$(cf "$base/pages/projects/seo-tool")"
+          jq -e --arg id "$id" --arg kv "$kv" '.success and .result.production_branch=="main" and .result.deployment_configs.production.d1_databases.DB.id==$id and .result.deployment_configs.production.kv_namespaces.CACHE.namespace_id==$kv and (.result.deployment_configs.production.compatibility_flags|index("global_fetch_strictly_public")!=null) and ([.result.deployment_configs.preview.d1_databases[]?.id]|index($id))==null and ([.result.deployment_configs.preview.kv_namespaces[]?.namespace_id]|index($kv))==null' >/dev/null <<<"$check"
+          jq '{production_branch:.result.production_branch,production_d1:.result.deployment_configs.production.d1_databases,production_kv:.result.deployment_configs.production.kv_namespaces,production_flags:.result.deployment_configs.production.compatibility_flags,preview_d1:.result.deployment_configs.preview.d1_databases,preview_kv:.result.deployment_configs.preview.kv_namespaces}' <<<"$check"
+          echo "Storage isolated. No deployment, branch change, or secret copying requested."
