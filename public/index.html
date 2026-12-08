@@ -414,6 +414,12 @@
             <button class="btn btn-primary" data-kw-label="checkCoverage">检查覆盖</button>
           </form>
           <p class="workbench-status" id="kw-coverage-status" role="status"></p>
+          <div class="workbench-controls">
+            <button type="button" class="btn btn-ghost" id="kw-coverage-save" data-kw-label="saveCoverage" disabled>保存本次检查</button>
+          </div>
+          <p class="workbench-status" id="kw-coverage-history-status" role="status"></p>
+          <p class="workbench-note" data-kw-label="historyStorage"></p>
+          <div class="table-wrap" id="kw-coverage-history"></div>
         </details>
         <p class="workbench-note" data-kw-label="method"></p>
         <div class="table-wrap" id="kw-analysis-table"></div>

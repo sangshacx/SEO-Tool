@@ -22,6 +22,9 @@ const zh = {
   coverage:'页面关键词覆盖检查', coverageHelp:'选一个已映射的页面，再粘贴对应内容。检查连续词项，空白字段显示未提供。结果可导出。',
   titleTag:'页面标题（Title）', description:'Meta 描述', headings:'H1–H3（每行一个）', body:'页面正文',
   checkCoverage:'检查覆盖', choosePage:'请选择已映射的页面', coverageInput:'请选择目标页面，并至少填写一项页面内容。',
+  saveCoverage:'保存本次检查', historyStorage:'最近 50 次记录保存在当前浏览器，仅保存目标页面、摘要及比较所需的指纹。',
+  coverageHistory:'覆盖检查历史', checkedAt:'检查时间', checkedTotal:'已查关键词', checkedHits:'命中关键词', coverageChange:'较上次可比记录',
+  noComparable:'暂无可比记录', coverageSaved:'已保存本次检查。', coverageSaveFailed:'无法保存本次检查，请确认浏览器允许本地存储。',
   hit:'命中', absent:'未命中', unchecked:'未提供',
   coverageDone:(hits, total) => `已检查 ${total} 个关键词，${hits} 个在至少一项已提供的内容中命中。`,
   mappingSelection:'请先勾选要映射的关键词。', mappingPath:'请输入站内路径（以 / 开头）或完整的 HTTP(S) URL。', imported:(rows, duplicates, incomplete, skipped) =>
@@ -46,6 +49,9 @@ const en = {
   coverage:'Page keyword coverage', coverageHelp:'Choose a mapped page and paste its content. The check matches consecutive terms. Blank fields are marked as not provided. Results can be exported.',
   titleTag:'Page title (Title)', description:'Meta description', headings:'H1–H3 (one per line)', body:'Page copy',
   checkCoverage:'Check coverage', choosePage:'Choose a mapped page', coverageInput:'Choose a target page and enter at least one content field.',
+  saveCoverage:'Save this check', historyStorage:'This browser keeps the latest 50 checks with the target page, summary and a fingerprint for comparison.',
+  coverageHistory:'Coverage history', checkedAt:'Checked at', checkedTotal:'Keywords checked', checkedHits:'Keywords found', coverageChange:'Change from comparable check',
+  noComparable:'No comparable check', coverageSaved:'Check saved.', coverageSaveFailed:'Could not save the check. Verify that browser storage is available.',
   hit:'Found', absent:'Not found', unchecked:'Not provided',
   coverageDone:(hits, total) => `Checked ${total} keywords. Found ${hits} in at least one supplied field.`,
   mappingSelection:'Select the keywords to map.', mappingPath:'Enter a site path starting with / or a full HTTP(S) URL.', imported:(rows, duplicates, incomplete, skipped) =>
@@ -66,6 +72,10 @@ let notice = null;
 let mappingNotice = null;
 let coverageRows = [];
 let coverageNotice = null;
+let currentCheck = null;
+let historyStatus = '';
+const coverageHistoryKey = 'seo-pro.keyword-coverage-history';
+const historyLimit = 50;
 
 const element = (tag, text) => {
   const node = document.createElement(tag);
@@ -105,6 +115,7 @@ function applyLanguage() {
   if (mappingNotice) showMappingStatus(...mappingNotice);
   refreshCoveragePages();
   renderCoverageStatus();
+  renderCoverageHistory();
   render();
 }
 
@@ -234,7 +245,71 @@ function renderCoverageStatus() {
   field('coverage-status').textContent = typeof message === 'function' ? message(...args) : message || '';
 }
 
+function readCoverageHistory() {
+  try {
+    const records = JSON.parse(localStorage.getItem(coverageHistoryKey) ?? '[]');
+    return Array.isArray(records) ? records.filter(entry => entry && typeof entry.page === 'string' &&
+      typeof entry.signature === 'string' && Number.isFinite(entry.time) &&
+      Number.isSafeInteger(entry.total) && Number.isSafeInteger(entry.hits) &&
+      (entry.change === null || Number.isSafeInteger(entry.change))).slice(0, historyLimit) : [];
+  } catch { return []; }
+}
+
+function renderCoverageHistory() {
+  const container = field('coverage-history');
+  container.replaceChildren();
+  field('coverage-history-status').textContent = historyStatus ? label(historyStatus) : '';
+  const records = readCoverageHistory();
+  if (!records.length) return;
+  const table = element('table');
+  table.setAttribute('aria-label', label('coverageHistory'));
+  const header = table.createTHead().insertRow();
+  for (const key of ['destination', 'checkedAt', 'checkedTotal', 'checkedHits', 'coverageChange']) {
+    const cell = element('th', label(key));
+    cell.scope = 'col';
+    header.append(cell);
+  }
+  const body = table.createTBody();
+  const language = root.lang;
+  for (const record of records) {
+    const row = body.insertRow();
+    const change = record.change === null ? label('noComparable') : record.change > 0 ? '+' + record.change : record.change;
+    for (const value of [record.page, new Date(record.time).toLocaleString(language), record.total, record.hits, change]) {
+      row.insertCell().textContent = value;
+    }
+  }
+  container.append(table);
+}
+
+field('coverage-save').addEventListener('click', async () => {
+  if (!currentCheck) return;
+  const check = currentCheck;
+  field('coverage-save').disabled = true;
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(check.comparison));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    const records = readCoverageHistory();
+    const previous = records.find(entry => entry.page === check.page && entry.signature === signature);
+    const { page, time, total, hits } = check;
+    const change = previous ? hits - previous.hits : null;
+    localStorage.setItem(coverageHistoryKey, JSON.stringify([
+      { page, time, total, hits, signature, change }, ...records
+    ].slice(0, historyLimit)));
+    if (currentCheck === check) historyStatus = 'coverageSaved';
+  } catch {
+    if (currentCheck === check) {
+      historyStatus = 'coverageSaveFailed';
+      field('coverage-save').disabled = false;
+    }
+  }
+  renderCoverageHistory();
+});
+
 function clearCoverage() {
+  currentCheck = null;
+  historyStatus = '';
+  field('coverage-save').disabled = true;
+  renderCoverageHistory();
   coverageRows = [];
   coverageNotice = null;
   const viewPicker = field('view');
@@ -265,6 +340,13 @@ field('coverage-form').addEventListener('submit', event => {
   }
   coverageRows = keywordCoverage(rows, fields);
   const hits = coverageRows.filter(row => coverageFields.some(key => row[key] === true)).length;
+  const checked = coverageFields.filter(key => fields[key].trim());
+  const keywords = rows.map(row => JSON.stringify([row.tokens, row.language, row.country])).sort();
+  currentCheck = { page: destination, time: Date.now(), total: rows.length, hits,
+    comparison: JSON.stringify([checked, keywords]) };
+  historyStatus = '';
+  field('coverage-save').disabled = false;
+  renderCoverageHistory();
   coverageNotice = ['coverageDone', hits, rows.length];
   renderCoverageStatus();
   page = 0;
