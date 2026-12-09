@@ -52,6 +52,32 @@ jobs:
                   outreach=page.evaluate("""async()=>{const m=await import('/v2-backlink-research.js');const panel=document.createElement('div');document.body.append(panel);let calls=[];const fetcher=async(u,o)=>{calls.push(u);if(u.includes('prospect-research'))return new Response(JSON.stringify({ok:true,data:{revision:0,research:{channel:'directory',cost:'unknown'},screening:{state:'needs_research',reasons:[]}}}));if(u.includes('outreach-events'))return new Response(JSON.stringify({ok:true,data:{rows:[],totals:{},stop_contact:true}}));return new Response(JSON.stringify({ok:false,error:{message:'Mock only'}}),{status:503})};await m.openResearch({own_domain:'own.com',referring_domain:'directory.com'},panel,fetcher);const groups=panel.querySelectorAll('details').length;const before=panel.querySelectorAll('button');const make=[...before].find(b=>b.textContent.includes('生成英文草稿'));const initiallyDisabled=make.disabled;const refresh=[...before].find(b=>b.textContent==='读取联系记录');refresh.click();await new Promise(r=>setTimeout(r,40));const stopped=make.disabled;const scope=panel.querySelector('h3').textContent;m.closeResearch(panel);return {groups,initiallyDisabled,stopped,scope,closed:panel.hidden,calls}}""")
                   assert outreach["groups"]==3 and outreach["initiallyDisabled"] and outreach["stopped"] and outreach["closed"]
                   assert "own.com" in outreach["scope"] and len(outreach["calls"])==2
+                  gap_calls=[]
+                  def gap_route(r):
+                      import json
+                      b=r.request.post_data_json;gap_calls.append(b);off=b["offset"]
+                      if off==25 and not b["allow_live_request"]:
+                          r.fulfill(status=409,content_type="application/json",body=json.dumps({"ok":False,"error":{"code":"LIVE_REQUEST_CONFIRMATION_REQUIRED"}}));return
+                      data={"own_domain":b["own_domain"],"competitor_domains":b["competitor_domains"],"items":[{"domain":"page-"+str(off)+".com","competitors":[],"metrics":{},"opportunity":{"score":50}}],"summary":{},"pagination":{"offset":off,"limit":25,"page":off//25+1,"total_pages":3,"total_count":60,"items_count":1,"has_previous":off>0,"has_next":off<50}}
+                      r.fulfill(status=200,content_type="application/json",body=json.dumps({"ok":True,"data":data,"meta":{"cached":not b["allow_live_request"],"actual_cost_usd":0}}))
+                  page.route("**/api/v2/backlinks/gap",gap_route)
+                  page.evaluate("document.getElementById('backlinkGapOwn').value='own.com';document.getElementById('backlinkGapCompetitors').value='rival.com';document.getElementById('backlinkGapLimit').value='25';document.getElementById('backlinkGapAllowPaid').checked=false;document.getElementById('backlinkGapBtn').click()")
+                  page.wait_for_function("document.getElementById('backlinkGapPageLabel').textContent.includes('第 1 页')")
+                  page.evaluate("document.getElementById('backlinkGapNext').click()")
+                  page.wait_for_function("document.getElementById('backlinkGapPagerNotice').dataset.state==='cache_miss'")
+                  assert page.locator("#backlinkGapPageLabel").text_content().startswith("第 1 页")
+                  assert "第 2 页没有缓存" in page.locator("#backlinkGapPagerNotice").text_content()
+                  assert len(gap_calls)==2 and gap_calls[1]["offset"]==25 and not gap_calls[1]["allow_live_request"]
+                  page.once("dialog",lambda d:d.accept())
+                  page.evaluate("document.querySelector('#backlinkGapPagerNotice button').click()")
+                  page.wait_for_function("document.getElementById('backlinkGapPageLabel').textContent.includes('第 2 页')")
+                  assert gap_calls[2]["offset"]==25 and gap_calls[2]["allow_live_request"]
+                  page.evaluate("document.getElementById('backlinkGapNext').click()")
+                  page.wait_for_function("document.getElementById('backlinkGapPageLabel').textContent.includes('第 3 页')")
+                  assert gap_calls[3]["offset"]==50 and not gap_calls[3]["allow_live_request"]
+                  page.evaluate("document.getElementById('backlinkGapPrev').click()")
+                  page.wait_for_function("document.getElementById('backlinkGapPagerNotice').dataset.state==='cache_miss'")
+                  assert gap_calls[4]["offset"]==25 and not gap_calls[4]["allow_live_request"]
                   assert not errors,errors
                   page.screenshot(path=f"/tmp/evidence-{width}.png",full_page=True)
                   page.close()
