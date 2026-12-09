@@ -1,4 +1,4 @@
-export const CONTENT_CLUSTER_VERSION = "content-clusters-v0.1";
+export const CONTENT_CLUSTER_VERSION = "content-clusters-v0.2";
 
 const GENERIC_WORDS = new Set([
   "a", "an", "and", "are", "best", "buy", "cost", "for", "from", "guide", "how", "in", "is", "material", "materials", "of", "on", "or", "price", "product", "products", "supplier", "suppliers", "system", "systems", "the", "to", "vs", "what", "with", "waterproof", "waterproofing",
@@ -21,11 +21,11 @@ function slugify(value) {
 function tokens(keyword) {
   return keyword
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .split(/\s+/)
     .map((token) => TOKEN_ALIASES.get(token) ?? (token.length > 4 && token.endsWith("s") ? token.slice(0, -1) : token))
-    .filter((token) => token.length > 2 && !GENERIC_WORDS.has(token));
+    .filter((token) => token.length > 1 && !GENERIC_WORDS.has(token));
 }
 
 function similarity(first, second) {
@@ -111,7 +111,7 @@ export function generateContentClusters(inputRows) {
     .forEach((row) => {
       let best = null;
       groups.forEach((group) => {
-        const score = Math.max(...group.map((member) => similarity(row.tokens, member.tokens)));
+        const score = similarity(row.tokens, group[0].tokens);
         if (!best || score > best.score) best = { group, score };
       });
       if (best && best.score >= 0.5) best.group.push(row);
@@ -125,6 +125,8 @@ export function generateContentClusters(inputRows) {
 
   return {
     version: CONTENT_CLUSTER_VERSION,
+    evidence_status: "lexical_topic_candidates_only",
+    note: "Keyword counts are not verified page counts. Internal link suggestions require actual URL mapping.",
     cluster_count: clusters.length,
     pillar_page_count: clusters.length,
     supporting_page_count: Math.max(0, rows.length - clusters.length),
