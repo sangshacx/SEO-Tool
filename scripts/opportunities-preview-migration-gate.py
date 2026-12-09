@@ -26,14 +26,15 @@ vk=bind("preview","kv_namespaces","CACHE","namespace_id")
 config=json.loads(pathlib.Path("wrangler.migrations.jsonc").read_text())["d1_databases"][0]
 assert pd and vd and pd!=vd and vd==config["database_id"] and config["database_name"]=="seo-pro-v2-preview"
 assert pk and vk and pk!=vk
+assert "global_fetch_strictly_public" in (cfg["preview"].get("compatibility_flags") or [])
 assert cf("/d1/database/"+vd)["name"]==config["database_name"]
 def rows(sql):
     r=cf("/d1/database/"+vd+"/query",sql)
     assert len(r)==1 and r[0]["success"] is True
     return r[0]["results"]
 expected={x.name for x in pathlib.Path("migrations").glob("*.sql")}
-pending_allowed={"0028_backlink_prospect_research.sql"}
-assert len(expected)==28 and pending_allowed<=expected
+pending_allowed={"0029_translation_daily_usage.sql","0030_backlink_link_observations.sql","0031_backlink_outreach_events.sql"}
+assert len(expected)==31 and pending_allowed<=expected
 actual={r["name"] for r in rows("SELECT name FROM d1_migrations ORDER BY name")}
 assert not actual-expected and expected-pending_allowed<=actual
 if phase=="before":
@@ -53,9 +54,13 @@ if phase=="before":
     print("Verified preview-only D1/KV isolation; anonymous preview denied; pending: "+", ".join(sorted(expected-actual)))
 elif phase=="after":
     assert actual==expected,"Migration ledger incomplete"
-    tables={r["name"] for r in rows("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('seo_site_relevance_profiles','gsc_sync_leases','gsc_sync_request_attempts','gsc_query_page_market_daily','seo_opportunity_score_snapshots','backlink_prospect_research')")}
-    assert tables=={"seo_site_relevance_profiles","gsc_sync_leases","gsc_sync_request_attempts","gsc_query_page_market_daily","seo_opportunity_score_snapshots","backlink_prospect_research"}
-    print("PASS: 28/28 tracked migrations applied; all six required tables present. Production database was not queried or migrated.")
+    tables={r["name"] for r in rows("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('seo_site_relevance_profiles','gsc_sync_leases','gsc_sync_request_attempts','gsc_query_page_market_daily','seo_opportunity_score_snapshots','backlink_prospect_research','translation_daily_usage','backlink_link_observations','backlink_outreach_events')")}
+    assert tables=={"seo_site_relevance_profiles","gsc_sync_leases","gsc_sync_request_attempts","gsc_query_page_market_daily","seo_opportunity_score_snapshots","backlink_prospect_research","translation_daily_usage","backlink_link_observations","backlink_outreach_events"}
+    print("PASS: 31/31 tracked migrations applied; all nine required tables present. Production database was not queried or migrated.")
+    report=rows("""SELECT COUNT(*) AS saved_domains, COALESCE(SUM(CASE WHEN r.prospect_id IS NOT NULL THEN 1 ELSE 0 END),0) AS researched_domains FROM backlink_opportunities p LEFT JOIN backlink_prospect_research r ON r.prospect_id=p.id WHERE p.own_domain='great-ocean-waterproof.com'""")[0]
+    report["observations"]=rows("""SELECT COUNT(*) AS n FROM backlink_link_observations o JOIN backlink_opportunities p ON p.id=o.prospect_id WHERE p.own_domain='great-ocean-waterproof.com'""")[0]["n"]
+    report["outreach_events"]=rows("""SELECT COUNT(*) AS n FROM backlink_outreach_events e JOIN backlink_opportunities p ON p.id=e.prospect_id WHERE p.own_domain='great-ocean-waterproof.com'""")[0]["n"]
+    print("BACKLINK_READINESS_JSON "+json.dumps(report))
 
 else:
     # Read-only aggregates for the selected public site; never query tokens or raw keywords.

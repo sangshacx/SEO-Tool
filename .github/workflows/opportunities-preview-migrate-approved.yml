@@ -1,4 +1,4 @@
-name: Backlink research approved preview migration and coverage
+name: Backlinks isolated preview migration and aggregate readiness
 on:
   push:
     branches: [audit/opportunities-v05]
@@ -31,5 +31,4 @@ jobs:
         run: npx --yes wrangler@4 d1 migrations apply seo-pro-v2-preview --remote --config wrangler.migrations.jsonc
       - name: Verify migration ledger and new tables
         run: python3 scripts/opportunities-preview-migration-gate.py after
-      - name: Read Great Ocean historical coverage and budget (no Google calls)
-        run: python3 scripts/opportunities-preview-migration-gate.py coverage
+
