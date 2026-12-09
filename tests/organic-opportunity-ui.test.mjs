@@ -252,3 +252,5 @@ test("Opportunity Center exposes property-global GSC Generative evidence and rou
   assert.match(opportunityUiSource,/GSC Generative · D1/);
   assert.match(opportunityUiSource,/Open AI Visibility/);
 });
+
+test("Market and global GSC are separate explicit recommendation views",()=>{const markup=organicOpportunityPanelMarkup();assert.match(markup,/data-v2-recommendation-scope/);assert.match(markup,/value="market"/);assert.match(markup,/value="global_gsc"/);assert.match(markup,/data-v2-score-scope-formula/);assert.match(markup,/待核查线索/);assert.match(opportunityUiSource,/recommendation_scope:recommendationScope\(\)/);});

@@ -303,7 +303,7 @@ export async function onRequestPost({ request, env }) {
     relevanceProfile,
     ctrBaseline:recommendationScope==="market"?null:ctrBaseline,
   });
-  if(scoped){baseData.formula={...baseData.formula,version:baseData.formula.version+"+"+RECOMMENDATION_POLICY_VERSION+"-"+recommendationScope};baseData.recommendation_scope=recommendationScope;}
+  if(scoped){baseData.formula={...baseData.formula,version:baseData.formula.version+"+"+RECOMMENDATION_POLICY_VERSION+"-"+recommendationScope};baseData.recommendation_scope=recommendationScope;baseData.formula.priority_score=recommendationScope==="market"?"DataForSEO base score only (0–100); no global GSC adjustment":"GSC-only evidence score (0–20); architecture review uses a separate triage scale";}
   const rawData = scoped ? mergeCannibalizationActions(baseData,scoped.overlapRows,{limit:25}) : mergeGscGenerativeAiActions(
     mergeAiPromptRecoveryActions(
       mergeAiVisibilityActions(

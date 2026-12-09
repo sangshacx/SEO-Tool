@@ -35,7 +35,7 @@ export function organicOpportunityPanelMarkup() {
       <div class="v2-organic-opportunity-head">
         <div>
           <b>Opportunity Center</b>
-          <span>把 DataForSEO 缓存与已同步的 GSC D1 证据转换成下一步页面行动。这个决策层固定 $0，不会发起 DataForSEO 或 Google 请求。</span>
+          <span>按推荐范围分别使用 DataForSEO 缓存或全站 GSC 证据。这个决策层固定 $0，不会发起 DataForSEO 或 Google 请求。</span>
         </div>
         <button type="button" data-v2-organic-opportunities-run>Recalculate · $0</button>
       </div>
@@ -62,7 +62,7 @@ export function organicOpportunityPanelMarkup() {
       <details class="v2-organic-opportunity-note"><summary>待核查线索 · 不进入首要推荐</summary><p data-v2-scope-review-summary></p><div data-v2-scope-review-rows></div></details>
       <details class="v2-organic-opportunity-note">
         <summary>Historical CTR · 历史基准及数据范围</summary>
-        <p data-v2-ctr-baseline aria-live="polite">Recalculate 后显示基准；GSC 国家、设备及语言尚未与关键词页面联合存储。</p>
+        <p data-v2-ctr-baseline aria-live="polite">重算后显示全站 GSC 历史基准；国家与设备联合明细需单独同步，Google 不提供搜索语言维度。</p>
       </details>
       <details class="v2-organic-opportunity-note">
         <summary>GSC Country &amp; Device · 独立诊断</summary>
@@ -123,7 +123,7 @@ export function organicOpportunityPanelMarkup() {
       </div>
 
       <div class="v2-organic-opportunity-note">
-        Priority Score = DataForSEO Base Score + GSC Reality Adjustment，最高 100。没有 GSC 时保持原基础分；有 GSC 时才追加最多 +20。
+        <span data-v2-score-scope-formula>当前市场：仅 DataForSEO 基础分。没有 GSC 时保持原基础分；全站 GSC 视图独立显示 GSC Reality，不与市场评分混合。</span>
       </div>
 
       <div class="v2-next-best-action" data-v2-next-best-action hidden>
@@ -783,6 +783,8 @@ export function mountOrganicOpportunityTab({
 
   const render = (data) => {
     renderSources(data);
+    const formulaNode=section.querySelector("[data-v2-score-scope-formula]");
+    if(formulaNode)formulaNode.textContent=data?.recommendation_scope==="global_gsc"?"全站 GSC：GSC Reality 证据分（最多20）；关键词竞争审核采用独立评分，不可与市场分数直接比较。":"当前市场：DataForSEO 基础分（最多100）；不追加全站 GSC 分数。没有 GSC 时保持原基础分。";
     const scopeNote=section.querySelector("[data-v2-recommendation-scope-note]");
     if(scopeNote)scopeNote.textContent=data?.analysis_scope?.note??"当前市场只使用 DataForSEO 缓存。";
     const reviewSummary=section.querySelector("[data-v2-scope-review-summary]"),reviewRows=section.querySelector("[data-v2-scope-review-rows]");
@@ -826,7 +828,7 @@ export function mountOrganicOpportunityTab({
       "Opportunity Engine "+(data?.formula?.version??"v0.1"),
       "Cache only · $0",
       missing.length ? "Missing primary: "+missing.join(", ") : "DataForSEO evidence ready",
-      data?.sources?.gsc_pages ? "GSC reality ready" : "GSC optional · no stored page data",
+      data?.sources?.gsc_pages ? (data?.recommendation_scope==="market"?"GSC 已存储 · 当前市场不计分":"GSC 全站证据 · 检查覆盖天数") : "GSC optional · no stored page data",
       data?.sources?.ai_visibility ? "AI History ready · D1" : "AI History optional · no stored data",
       data?.sources?.ai_prompt_tracker ? "Prompt Tracker ready · D1" : "Prompt Tracker optional · no observations",
       data?.sources?.gsc_generative_ai ? "GSC Generative ready · D1 · property-global" : "GSC Generative optional · no first-party history",
