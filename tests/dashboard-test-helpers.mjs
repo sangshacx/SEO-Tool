@@ -18,6 +18,7 @@ const MIGRATIONS = [
   "0020_ai_prompt_workflow_links.sql",
   "0021_gsc_search_appearance_capabilities.sql",
   "0022_gsc_generative_ai_daily.sql",
+  "0024_gsc_query_page_market_daily.sql",
 ];
 
 export function d1For(database, { before, after } = {}) {

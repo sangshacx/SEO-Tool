@@ -1,6 +1,7 @@
 import { buildGscCannibalizationCandidates } from "../gsc/cannibalization.js";
 
 const INSERT_CHUNK_SIZE = 250;
+const partitionTable = set => set === "query_page_country_device" ? "gsc_query_page_market_daily" : "gsc_search_analytics_daily";
 
 function analyticsRow(row = {}) {
   return {
@@ -17,7 +18,7 @@ function analyticsRow(row = {}) {
 
 function insertStatement(db, { siteProfileId, property, date, dimensionSet, rows, syncedAt }) {
   const sql =
-    "INSERT INTO gsc_search_analytics_daily (" +
+    "INSERT INTO " + partitionTable(dimensionSet) + " (" +
     "site_profile_id, property, date, dimension_set, query_text, page_url, country, device, clicks, impressions, ctr, position, synced_at" +
     ") SELECT ?, ?, ?, ?, " +
     "COALESCE(json_extract(value, '$.query_text'), ''), " +
@@ -47,7 +48,7 @@ export async function replaceGscAnalyticsPartition(
   const clean = Array.isArray(rows) ? rows : [];
   const statements = [
     db.prepare(
-      "DELETE FROM gsc_search_analytics_daily WHERE site_profile_id = ? AND date = ? AND dimension_set = ?",
+      "DELETE FROM " + partitionTable(dimensionSet) + " WHERE site_profile_id = ? AND date = ? AND dimension_set = ?",
     ).bind(siteProfileId, date, dimensionSet),
   ];
 

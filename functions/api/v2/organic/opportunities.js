@@ -2,6 +2,7 @@ import { organicKeywordsCacheCandidates } from "../../../../src/v2/organic/organ
 import { organicPagesCacheCandidates } from "../../../../src/v2/organic/organic-pages-cache.js";
 import { normalizeRelevanceProfile, classifyRelevance } from "../../../../src/v2/intelligence/site-relevance.js";
 import { readHistoricalCtrBaseline, buildCtrBaseline } from "../../../../src/v2/intelligence/historical-ctr.js";
+import { normalizeGscMarketScope, readGscMarketDiagnostics } from "../../../../src/v2/storage/gsc-market-diagnostics.js";
 import { buildOrganicOpportunities } from "../../../../src/v2/intelligence/organic-opportunities.js";
 import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
 import { normalizeRelevantPagesDomain } from "../../../../src/v2/providers/dataforseo-relevant-pages.js";
@@ -62,6 +63,8 @@ export async function onRequestPost({ request, env }) {
   let relevanceProfile;
   try { relevanceProfile = normalizeRelevanceProfile(body?.relevance_profile); }
   catch { return json({ok:false,error:{code:"INVALID_RELEVANCE_PROFILE",message:"Each relevance field accepts up to 80 phrases of 120 characters."}},400); }
+  let gscMarketScope;
+  try {gscMarketScope=normalizeGscMarketScope(body?.gsc_market_scope);} catch {return json({ok:false,error:{code:"INVALID_GSC_MARKET_SCOPE",message:"Use a three-letter country code and/or MOBILE, DESKTOP, TABLET."}},400);}
   let locationCode;
   let languageCode;
   try { ({ locationCode, languageCode } = normalizeMarketRequest(body)); }
@@ -332,6 +335,14 @@ export async function onRequestPost({ request, env }) {
   }
   const data = applyDecisionWorkflow(rawData, workflowRows, new Date());
   data.analysis_scope = {dataforseo:{location_code:locationCode,language_code:languageCode},gsc:{scope:"property_global",country:null,device:null,language:null,joint_dimensions_available:false},note:"Selected market applies to DataForSEO only. Separate GSC country/device totals cannot be joined to query-page rows. Language and hreflang require independent verification."};
+  if(gscMarketScope){
+    try {
+      const mapping=await getGscSiteMapping(env.DB,domain);
+      data.gsc_market_diagnostics=await readGscMarketDiagnostics(env.DB,{siteId:managed.id,property:mapping?.property,scope:gscMarketScope});
+    }catch{
+      data.gsc_market_diagnostics={scope:gscMarketScope,available:false,rows:[],note:"Joint storage not available. Apply migration and sync explicitly. No global fallback."};
+    }
+  }
   data.workflow_summary = {
     ...(data.workflow_summary ?? {}),
     source: workflowSource,

@@ -52,6 +52,7 @@ export function gscPerformancePanelMarkup() {
           <span>真实 Google Search Console Clicks / Impressions / CTR / Average Position。页面打开只读 D1；只有点击 Sync 才访问 Google。</span>
         </div>
         <div class="v2-gsc-performance-actions">
+          <label><input type="checkbox" data-v2-gsc-market-sync> Include country + device joint data (extra GSC quota/storage)</label>
           <button type="button" data-v2-gsc-performance-sync>Sync latest finalized day · $0</button>
           <button type="button" data-v2-gsc-performance-backfill>Backfill 7 missing days · $0</button>
           <button type="button" class="secondary" data-v2-gsc-performance-settings>GSC Settings</button>
@@ -495,7 +496,7 @@ export function mountGscPerformanceTab({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           site_domain: domain,
-          dimension_sets: ["query", "page", "query_page"],
+          dimension_sets: ["query", "page", "query_page", ...(section.querySelector("[data-v2-gsc-market-sync]")?.checked?["query_page_country_device"]:[])],
           row_limit_per_set: multiDay ? 1000 : 2500,
           backfill_days: backfillDays,
         }),

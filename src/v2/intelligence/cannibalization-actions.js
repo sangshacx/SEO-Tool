@@ -27,16 +27,26 @@ export function cannibalizationReviewPriority(candidate = {}) {
   return Math.min(88, severityBase + demandPoints + overlapPoints);
 }
 
+// Path locale is a hint only; never infer page language or hreflang validity from it.
+export function localePathHint(value){
+  try{
+    const first=new URL(value).pathname.split("/").filter(Boolean)[0]?.toLowerCase()??"";
+    return /^(?:en|de|fr|es|it|hr|pt|nl|pl|ru|uk|ar|tr|vi|id|ms|th|ja|ko|zh)(?:-[a-z]{2,4})?$/.test(first)?first:null;
+  }catch{return null;}
+}
 function architectureTask(candidate = {}) {
   const primaryPage = candidate?.primary_page?.page_url;
   const competingPage = candidate?.competing_page?.page_url;
   if (!primaryPage || !competingPage || !candidate?.query) return null;
 
-  const priority = cannibalizationReviewPriority(candidate);
+  const localeA=localePathHint(primaryPage),localeB=localePathHint(competingPage);
+  const possibleLocaleVariant=Boolean(localeA&&localeB&&localeA!==localeB);
+  const priority = possibleLocaleVariant?Math.min(45,cannibalizationReviewPriority(candidate)):cannibalizationReviewPriority(candidate);
   const primaryShare = finite(candidate.primary_page.impression_share);
   const competingShare = finite(candidate.competing_page.impression_share);
   const why = [
     "Potential GSC query overlap needs architecture review; this is not an automatic merge recommendation.",
+    possibleLocaleVariant?"Different locale URL hints; verify page language, target country, reciprocal hreflang and canonicals before treating as cannibalization.":null,
     candidate.total_impressions != null ? "query impressions " + candidate.total_impressions : null,
     competingShare !== null ? "competing page share " + Math.round(competingShare * 10000) / 100 + "%" : null,
     primaryShare !== null ? "primary page share " + Math.round(primaryShare * 10000) / 100 + "%" : null,
@@ -49,12 +59,14 @@ function architectureTask(candidate = {}) {
     action: "review_cannibalization",
     action_label: "Review overlap",
     priority_score: priority,
-    confidence: candidate.severity === "high_overlap" ? "high" : "medium",
+    confidence: possibleLocaleVariant ? "low" : "medium",
     query: candidate.query,
     query_source: "gsc_query_page",
     why_now: why,
     evidence: {
       severity: candidate.severity ?? "review",
+      locale_hints:[localeA,localeB],
+      requires_hreflang_review:possibleLocaleVariant,
       total_impressions: finite(candidate.total_impressions),
       page_count: finite(candidate.page_count),
       primary_page: primaryPage,

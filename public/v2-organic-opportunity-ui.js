@@ -56,6 +56,14 @@ export function organicOpportunityPanelMarkup() {
         <summary>Historical CTR · 历史基准及数据范围</summary>
         <p data-v2-ctr-baseline aria-live="polite">Recalculate 后显示基准；GSC 国家、设备及语言尚未与关键词页面联合存储。</p>
       </details>
+      <details class="v2-organic-opportunity-note">
+        <summary>GSC Country &amp; Device · 独立诊断</summary>
+        <p>国家三字母代码（USA、GBR、VNM、MYS），可只选设备。不是 DataForSEO 市场筛选，不代表语言。先在 GSC Performance 勾选联合数据同步。</p>
+        <label>Country <input data-v2-gsc-market-country maxlength="3" placeholder="USA"></label>
+        <label>Device <select data-v2-gsc-market-device><option value="">All devices</option><option>MOBILE</option><option>DESKTOP</option><option>TABLET</option></select></label>
+        <p data-v2-gsc-market-summary aria-live="polite">设置后点击 Recalculate。</p>
+        <div class="v2-organic-table-shell"><table class="v2-organic-table"><thead><tr><th>Query</th><th>Page</th><th>Clicks</th><th>Impressions</th><th>Position</th><th>CTR</th><th>CTR Review</th></tr></thead><tbody data-v2-gsc-market-rows></tbody></table></div>
+      </details>
       <div class="v2-organic-opportunity-metrics">
         <article><span>Pages Reviewed</span><b data-v2-opportunity-count="total">—</b></article>
         <article><span>Optimize</span><b data-v2-opportunity-count="optimize">—</b></article>
@@ -233,9 +241,12 @@ export function mountOrganicOpportunityTab({
     if(relevanceStatus) relevanceStatus.textContent=domain?"Editing: "+domain:"Select a website";
   };
 
+  const marketCountry=section.querySelector("[data-v2-gsc-market-country]");
+  const marketDevice=section.querySelector("[data-v2-gsc-market-device]");
+  const gscMarketScope=()=>{const country=(marketCountry?.value??"").trim().toUpperCase(),device=marketDevice?.value??"";return country||device?{country,device}:null;};
   const scopeKey = () => {
     const market = context?.get?.();
-    return [hostname(target.value), market?.location_code, market?.language_code].join(":");
+    return [hostname(target.value), market?.location_code, market?.language_code,JSON.stringify(gscMarketScope())].join(":");
   };
 
   const renderSources = (data) => {
@@ -722,6 +733,20 @@ export function mountOrganicOpportunityTab({
         b?.start&&b?.end?b.start+" – "+b.end:null,b?.available?"Historical baseline available for eligible bands":"Provisional fallback",
         "History "+(b?.days??0)+"/28 days",...bands,b?.disclaimer].filter(Boolean).join(" · ");
     }
+    const marketSummary=section.querySelector("[data-v2-gsc-market-summary]");
+    const marketBody=section.querySelector("[data-v2-gsc-market-rows]");
+    const diagnostic=data?.gsc_market_diagnostics;
+    if(marketSummary) marketSummary.textContent=diagnostic?[diagnostic.scope?.country||"All countries",diagnostic.scope?.device||"All devices","Language unknown",diagnostic.coverage?"Coverage "+diagnostic.coverage.current_days+"/28 days":null,diagnostic.note].filter(Boolean).join(" · "):"设置国家或设备后重算。";
+    if(marketBody){
+      marketBody.replaceChildren();
+      for(const r of diagnostic?.rows??[]){
+        const tr=document.createElement("tr");
+        for(const value of [r.query,r.page,num(r.clicks),num(r.impressions),num(r.position),(r.ctr*100).toFixed(2)+"%",r.ctr_screen?.flag?"Review · "+r.ctr_screen.method:r.ctr_screen?.method?"No flag":"Insufficient evidence"]){
+          const td=document.createElement("td");td.textContent=value;tr.append(td);
+        }
+        marketBody.append(tr);
+      }
+    }
     const missing=data?.missing_sources??[];
     meta.textContent=[
       "Opportunity Engine "+(data?.formula?.version??"v0.1"),
@@ -751,7 +776,7 @@ export function mountOrganicOpportunityTab({
       const response=await fetchImpl(OPPORTUNITY_ENDPOINT,{
         method:"POST",
         headers:{"content-type":"application/json",accept:"application/json"},
-        body:JSON.stringify({target:domain,location_code:market.location_code,language_code:market.language_code,...(relevanceFields.some(key=>relevanceProfile[key].length)?{relevance_profile:relevanceProfile}:{})}),
+        body:JSON.stringify({target:domain,location_code:market.location_code,language_code:market.language_code,...(gscMarketScope()?{gsc_market_scope:gscMarketScope()}:{}),...(relevanceFields.some(key=>relevanceProfile[key].length)?{relevance_profile:relevanceProfile}:{})}),
       });
       const payload=await response.json().catch(()=>({}));
       if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Opportunity Center 计算失败");
