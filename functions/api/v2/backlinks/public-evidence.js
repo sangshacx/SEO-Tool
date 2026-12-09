@@ -26,7 +26,7 @@ export async function onRequestPost({request,env,data={}}){
  if(b.allow_public_fetch!==true)return reply({status:"no_cache",rows:[],page_url:pageUrl,target_url:target},false,0);
  // Live fetch restricted to this audited Pages preview; production release requires separate review.
  if(new URL(request.url).hostname!=="audit-opportunities-v05.seo-tool-dme.pages.dev"&&data.testPreview!==true)return fail("PREVIEW_ONLY","Live public checks only on verified preview alias.",403);
- if(mode==="verify"){try{await env.DB.prepare("SELECT id FROM backlink_link_observations LIMIT 1").first();}catch{return fail("HISTORY_UNAVAILABLE","Apply migration 0030 before live link checks.",503);}}
+ if(mode==="verify"){try{await env.DB.prepare("SELECT id FROM backlink_link_observations WHERE prospect_id=? LIMIT 1").bind(p.id).first();}catch{return fail("HISTORY_UNAVAILABLE","Apply migration 0030 before live link checks.",503);}}
  const result=await readPublicHtml(pageUrl,data.fetchImpl??fetch);
  let evidence;
  if(result.status==="html"){
