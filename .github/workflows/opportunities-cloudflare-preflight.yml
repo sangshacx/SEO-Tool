@@ -1,7 +1,7 @@
 name: Opportunities read-only Cloudflare preflight
 on:
   push:
-    branches: [audit/opportunities-v05]
+    branches: [audit/opportunities-v05, codex/v3-audit-handover]
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,7 +44,7 @@ jobs:
           pk=binding(prod,"kv_namespaces","CACHE","namespace_id")
           vk=binding(prev,"kv_namespaces","CACHE","namespace_id")
           expected=json.loads(pathlib.Path("wrangler.migrations.jsonc").read_text())["d1_databases"][0]["database_id"]
-          checks={"production_branch_known":bool(p.get("production_branch")),"production_branch_not_audit":bool(p.get("production_branch")) and p.get("production_branch")!="audit/opportunities-v05","d1_both_bound":bool(pd and vd),"d1_distinct":bool(pd and vd and pd!=vd),"preview_d1_matches_migration_config":bool(vd and vd==expected),"kv_both_bound":bool(pk and vk),"kv_distinct":bool(pk and vk and pk!=vk),"preview_strict_public_fetch":"global_fetch_strictly_public" in (prev.get("compatibility_flags") or [])}
+          checks={"production_branch_is_main":p.get("production_branch")=="main","d1_both_bound":bool(pd and vd),"d1_distinct":bool(pd and vd and pd!=vd),"preview_d1_matches_migration_config":bool(vd and vd==expected),"kv_both_bound":bool(pk and vk),"kv_distinct":bool(pk and vk and pk!=vk),"preview_strict_public_fetch":"global_fetch_strictly_public" in (prev.get("compatibility_flags") or [])}
           print(json.dumps(checks,indent=2))
           print("Production branch: "+str(p.get("production_branch") or "unknown"))
           if not all(checks.values()):

@@ -7,7 +7,7 @@
 - `main` 是生产分支；不得直接提交、强推或覆盖。
 - `seo-pro-v3` 是 V3 基线；功能工作必须使用 `codex/` 前缀的独立分支或经维护者指定的开发分支。
 - 不得擅自合并 PR、部署生产、修改生产 D1/KV 或变更生产凭据。
-- Cloudflare 预览与生产必须使用独立项目、D1、KV、OAuth 回调与密钥。预览迁移只允许指向 `wrangler.migrations.jsonc` 中的 preview 数据库。
+- 核对 Cloudflare Pages 的生产与预览环境配置。两者的 D1、KV 和适用的 OAuth 凭据须隔离。预览迁移只允许指向 `wrangler.migrations.jsonc` 中的 preview 数据库。
 - 阶段完成后提交代码和测试证据；发布生产前必须取得项目所有者明确批准。
 
 ## 数据与费用安全

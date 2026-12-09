@@ -1,11 +1,16 @@
 name: Opportunities preview readiness (read only)
 on:
   push:
-    branches: [audit/opportunities-v05]
+    branches: [audit/opportunities-v05, codex/v3-audit-handover]
     paths:
       - '.github/workflows/opportunities-preview-readiness.yml'
       - 'scripts/opportunities-preview-readiness.py'
   workflow_dispatch:
+    inputs:
+      preview_branch:
+        description: Existing Cloudflare preview branch to verify
+        type: string
+        default: audit/opportunities-v05
 permissions:
   contents: read
 jobs:
@@ -13,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     env:
+      PREVIEW_BRANCH: ${{ inputs.preview_branch || 'audit/opportunities-v05' }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}

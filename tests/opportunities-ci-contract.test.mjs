@@ -30,3 +30,13 @@ test("browser pagination expectations include the total returned by the fixture"
     assert.ok(browser.includes(`第 ${page} / 3 页`), `missing page label for page ${page}`);
   }
 });
+
+test("Cloudflare preflight requires main and readiness requires the requested preview and complete ledger", async () => {
+  const config = await readFile(new URL("../.github/workflows/opportunities-cloudflare-preflight.yml", import.meta.url), "utf8");
+  const readiness = await readFile(new URL("../scripts/opportunities-preview-readiness.py", import.meta.url), "utf8");
+  assert.ok(config.includes('p.get("production_branch")=="main"'));
+  assert.ok(readiness.includes("latest=matching_deployments[0] if matching_deployments else None"));
+  assert.ok(readiness.includes('not report.get("pending_migrations")'));
+  assert.ok(readiness.includes('report["wildcard_policy_check"]=="no_bypass_seen"'));
+  assert.doesNotMatch(readiness, /operator_ui_wildcard_confirmed/);
+});

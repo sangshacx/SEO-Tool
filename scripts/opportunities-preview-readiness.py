@@ -29,6 +29,7 @@ project,_=cf("/pages/projects/seo-tool")
 if not isinstance(project,dict) or project.get("name")!="seo-tool": sys.exit("BLOCKED: project unavailable")
 host=project.get("subdomain","")
 if not re.fullmatch(r"[a-z0-9-]+\.pages\.dev",host): sys.exit("BLOCKED: unverified project hostname")
+target_branch=os.environ.get("PREVIEW_BRANCH") or "audit/opportunities-v05"
 cfg=project.get("deployment_configs",{})
 def binding(env,kind,name,field):
     val=(cfg.get(env,{}).get(kind) or {}).get(name)
@@ -39,7 +40,7 @@ pk=binding("production","kv_namespaces","CACHE","namespace_id")
 vk=binding("preview","kv_namespaces","CACHE","namespace_id")
 expected=json.loads(pathlib.Path("wrangler.migrations.jsonc").read_text())["d1_databases"][0]["database_id"]
 isolated=bool(pd and vd and pd!=vd and vd==expected and pk and vk and pk!=vk and project.get("production_branch")=="main")
-report={"resource_isolation":isolated,"production_branch":project.get("production_branch"),"project_hostname":host}
+report={"resource_isolation":isolated,"production_branch":project.get("production_branch"),"project_hostname":host,"requested_preview_branch":target_branch}
 source=project.get("source") or {}
 source_cfg=source.get("config") or {}
 report["git_source_type"]=source.get("type") or "not_configured"
@@ -59,10 +60,9 @@ def known_url(value):
 latest=None
 if isinstance(deps,list):
     candidates=[d for d in deps if d.get("environment")=="preview" and (d.get("latest_stage") or {}).get("status")=="success"]
-    audit=[d for d in candidates if (d.get("deployment_trigger") or {}).get("metadata",{}).get("branch")== "audit/opportunities-v05"]
-    candidates.sort(key=lambda d:d.get("created_on",""),reverse=True)
-    audit.sort(key=lambda d:d.get("created_on",""),reverse=True)
-    latest=audit[0] if audit else (candidates[0] if candidates else None)
+    matching_deployments=[d for d in candidates if (d.get("deployment_trigger") or {}).get("metadata",{}).get("branch")==target_branch]
+    matching_deployments.sort(key=lambda d:d.get("created_on",""),reverse=True)
+    latest=matching_deployments[0] if matching_deployments else None
     report["preview_deployments_listed"]=len(deps)
     report["preview_branches_sample"]=sorted({str((d.get("deployment_trigger") or {}).get("metadata",{}).get("branch") or "unknown") for d in candidates})[:20]
     report["latest_preview_branch"]=(latest.get("deployment_trigger") or {}).get("metadata",{}).get("branch") if latest else None
@@ -91,9 +91,6 @@ for a in apps:
         matching.append(a)
 report["access_metadata_available"]=apps_read
 report["full_host_wildcard_app_present"]=bool(matching) if apps_read else None
-# Operator supplied Pages UI and policy screenshots confirmed full wildcard and one email Allow rule.
-# This is independent human-reviewed evidence; the API may omit Pages-managed application fields.
-report["operator_ui_wildcard_confirmed"]=host=="seo-tool-dme.pages.dev"
 report["access_service_token_configured"]=bool(os.environ.get("CF_ACCESS_CLIENT_ID") and os.environ.get("CF_ACCESS_CLIENT_SECRET"))
 # Do not log application names, IDs, policy expressions or credentials.
 report["wildcard_policy_check"]="unverified"
@@ -109,9 +106,6 @@ urls=[]
 if latest:
     urls=[known_url(latest.get("url")),*[known_url(v) for v in latest.get("aliases") or []]]
 urls=list(dict.fromkeys(u for u in urls if u))[:4]
-# Known existing branch alias from repository configuration; never send credentials to unverified hosts.
-if host=="seo-tool-dme.pages.dev":
-    urls=list(dict.fromkeys([*urls,"https://seo-pro-v2."+host]))
 def access_reject(status,headers):
     loc=next((v for k,v in headers.items() if k.lower()=="location"),"")
     try: h=urllib.parse.urlsplit(loc).hostname or ""
@@ -147,7 +141,12 @@ else:
     report["migration_ledger_http_status"]=info.get("http_status")
 report["existing_preview_edge_protected"]=bool(probes) and all(p["api_anonymous_rejected"] and p["ui_anonymous_rejected"] for p in probes)
 report["existing_preview_authenticated_verified"]=bool(probes) and all(p["authorized_cache_route_ok"] is True for p in probes)
-report["ready_for_manual_preview_review"]=bool(report["existing_preview_edge_protected"] and report["operator_ui_wildcard_confirmed"] and report["migration_ledger_available"] and not report.get("unexpected_migrations") and report["wildcard_policy_check"]!="requires_review")
+report["ready_for_manual_preview_review"]=bool(
+    latest and report["existing_preview_edge_protected"]
+    and report["migration_ledger_available"]
+    and not report.get("pending_migrations") and not report.get("unexpected_migrations")
+    and report["wildcard_policy_check"]=="no_bypass_seen"
+)
 # Service credentials may not be configured because the policy intentionally only allows a person.
 # Human authenticated smoke tests are still required; never weaken the existing policy.
 print(json.dumps(report,indent=2))
