@@ -53,10 +53,48 @@ test("Opportunity Center reads the deepest compatible keyword and page caches wi
   assert.equal(response.status,200);
   assert.equal(payload.data.ready,true);
   assert.equal(payload.data.sources.organic_keywords.depth,1000);
+  assert.equal(payload.data.sources.organic_keywords.sample_rows,1);
+  assert.equal(payload.data.sources.organic_keywords.input_rows,1);
   assert.equal(payload.data.sources.top_pages.depth,500);
   assert.equal(payload.data.opportunities[0].action.code,"optimize");
   assert.equal(payload.meta.actual_cost_usd,0);
   assert.equal(payload.meta.provider_requests,0);
+});
+
+test("Opportunity Center distinguishes missing caches, empty samples and out-of-scope input", async () => {
+  const { d1 } = await dashboardDatabase();
+  await seedProfile(d1, { domain: "example.com" });
+  const market = { target: "example.com", location_code: 2840, language_code: "en" };
+  const keyFields = { target: market.target, locationCode: market.location_code, languageCode: market.language_code };
+  const keywords = buildOrganicKeywordsCacheKey({ ...keyFields, depth: 1000 });
+  const pages = buildOrganicPagesCacheKey({ ...keyFields, depth: 500 });
+  const rows = memoryCache({
+    [keywords]: { data: { items: [], total_count: 0 }, cached_at: "2026-09-19T01:00:00.000Z" },
+  });
+  const load = async (scope) => (await onRequestPost({
+    request: request({ ...market, recommendation_scope: scope }),
+    env: { DB: d1, CACHE: rows },
+  })).json();
+  const empty = await load("market");
+  assert.equal(empty.data.ready, false);
+  assert.deepEqual(empty.data.missing_sources, ["top_pages"]);
+  assert.deepEqual(empty.data.empty_sources, ["organic_keywords"]);
+  assert.equal(empty.data.sources.organic_keywords.available, false);
+  assert.equal(empty.data.sources.organic_keywords.sample_rows, 0);
+  assert.equal(empty.data.sources.organic_keywords.provider_total, 0);
+  assert.equal(empty.data.sources.organic_keywords.input_rows, 0);
+  assert.equal(empty.meta.provider_requests, 0);
+  await rows.put(pages, JSON.stringify({ data: {
+    total_count: 350, items: [{ url: "https://example.com/it/prodotti/", organic_keywords: 8 }],
+  } }));
+  const held = await load("market");
+  assert.equal(held.data.sources.top_pages.sample_rows, 1);
+  assert.equal(held.data.sources.top_pages.input_rows, 0);
+  assert.equal(held.data.ready, false);
+  const global = await load("global_gsc");
+  assert.equal(global.data.sources.top_pages.sample_rows, 1);
+  assert.equal(global.data.sources.top_pages.input_rows, 0);
+  assert.equal(global.data.ready, false);
 });
 
 test("Opportunity Center rejects arbitrary competitor domains so own-site actions are not misapplied", async () => {

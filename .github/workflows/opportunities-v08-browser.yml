@@ -137,6 +137,17 @@ jobs:
                           switchToItaly:()=>context.set(market(2380,'Italy','it','Italian')),
                           switchToUs:()=>context.set(market(2840,'United States','en','English')),
                           calls:()=>pending.map(({url,request})=>({url,request})),
+                          finishOpportunity:(index)=>{
+                              const scope=pending[index].request.recommendation_scope;
+                              pending[index].resolve(new Response(JSON.stringify({ok:true,data:{
+                                  recommendation_scope:scope,ready:false,opportunities:[],
+                                  missing_sources:[],empty_sources:['organic_keywords'],
+                                  sources:{
+                                      organic_keywords:{available:false,sample_rows:0,input_rows:0,depth:1000,provider_total:0,cached_at:'2026-12-09T08:30:00Z'},
+                                      top_pages:{available:true,sample_rows:5,input_rows:0,depth:500,provider_total:87}
+                                  }
+                              }})));
+                          },
                           finish:(index,prefix)=>{
                               const target=pending[index].request.target;
                               pending[index].resolve(new Response(JSON.stringify({
@@ -228,6 +239,20 @@ jobs:
                       if tab=="changes":
                           assert "Provider update:" not in organic.locator("[data-v2-organic-change-window]").text_content()
                           assert organic.locator('[data-v2-change-count="new"]').text_content()=="—"
+                  organic.locator('[data-v2-organic-tab="opportunities"]').click()
+                  page.evaluate("window.organicFixture.finishOpportunity(8)")
+                  keyword_source=organic.locator('[data-v2-opportunity-source="organic_keywords"] b')
+                  pages_source=organic.locator('[data-v2-opportunity-source="top_pages"] b')
+                  page.wait_for_function("document.querySelector('#organic-test [data-v2-opportunity-source=organic_keywords] b').textContent.includes('缓存 0 行')")
+                  assert "提供商总数 0" in keyword_source.text_content()
+                  assert "缓存 5 行" in pages_source.text_content() and "评估输入 0 行" in pages_source.text_content()
+                  organic.locator("[data-v2-recommendation-scope]").select_option("global_gsc")
+                  page.evaluate("window.organicFixture.finishOpportunity(9)")
+                  page.wait_for_function("document.querySelector('#organic-test [data-v2-opportunity-source=top_pages] b').textContent.includes('全站 GSC 模式不使用此来源')")
+                  opportunity_calls=page.evaluate("window.organicFixture.calls().slice(8)")
+                  assert [call["request"]["recommendation_scope"] for call in opportunity_calls]==["market","global_gsc"]
+                  assert all("allow_live_request" not in call["request"] for call in opportunity_calls)
+                  page.screenshot(path=f"/tmp/opportunities-{width}.png",full_page=True)
                   page.locator("#organic-test").evaluate("(root)=>root.remove()")
                   page.locator(".v2-app-shell").evaluate("(shell)=>shell.hidden=false")
                   assert not errors,errors
@@ -242,3 +267,4 @@ jobs:
           path: |
             /tmp/evidence-*.png
             /tmp/organic-*.png
+            /tmp/opportunities-*.png

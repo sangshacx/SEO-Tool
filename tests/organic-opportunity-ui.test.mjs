@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { organicOpportunityPanelMarkup, summarizeOpportunityCounts } from "../public/v2-organic-opportunity-ui.js";
+import { formatOpportunityCacheEvidence, organicOpportunityPanelMarkup, summarizeOpportunityCounts } from "../public/v2-organic-opportunity-ui.js";
 
 const opportunityUiSource = await readFile(new URL("../public/v2-organic-opportunity-ui.js", import.meta.url), "utf8");
 
@@ -19,6 +19,16 @@ test("Opportunity Center UI keeps the decision layer explicitly cache-only", () 
 test("Opportunity Center summary groups recovery and growth actions without hiding raw engine actions", () => {
   const counts=summarizeOpportunityCounts({summary:{total_pages:8,action_counts:{optimize:3,recover:1,reclaim:1,scale:2,protect:1}}});
   assert.deepEqual(counts,{total:8,optimize:3,recover:2,growth:3});
+});
+
+test("Opportunity source labels distinguish missing, cached zero and rows submitted for evaluation", () => {
+  const empty = { sample_rows: 0, input_rows: 0, depth: 1000, provider_total: 0, cached_at: "2026-12-09T08:30:00Z" };
+  assert.equal(formatOpportunityCacheEvidence(null, "market"), "缺少缓存");
+  assert.match(formatOpportunityCacheEvidence(empty, "market"), /缓存 0 行.*提供商总数 0.*深度 1000.*2026-12-09/);
+  const sample = { ...empty, sample_rows: 5, input_rows: 2, provider_total: 87 };
+  assert.match(formatOpportunityCacheEvidence(sample, "market"), /缓存 5 行.*评估输入 2 行.*提供商总数 87/);
+  assert.match(formatOpportunityCacheEvidence(sample, "global_gsc"), /全站 GSC 模式不使用此来源/);
+  assert.doesNotMatch(formatOpportunityCacheEvidence(sample, "global_gsc"), /评估输入 2 行/);
 });
 
 

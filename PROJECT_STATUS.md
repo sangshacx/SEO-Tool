@@ -48,7 +48,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 | Referring Domains | 已实现 | 独立端点和测试存在；需与提供商样本对账 |
 | Competitor Analysis | 已实现 | Organic Competitors 已验证切换市场时清理旧结果；其它竞品模块及多市场真实数据仍需对账 |
 | Keyword Gap | 已实现 | 独立 API/UI，尚待真实数据分页验收 |
-| Opportunities | 已实现、持续优化 | 当前分支主功能；Linux 当前代码 692/692，baseline job 设计问题已修复为 advisory |
+| Opportunities | 已实现、持续优化 | Opportunity Center 已区分缓存覆盖与评分输入，空缓存不会标为就绪；全站 GSC 明确排除 DataForSEO。真实建议仍待逐条对账。 |
 | Google Search Console | 已实现 | OAuth、属性、映射、同步、intelligence 端点存在；不能在无用户授权下做生产连接验证 |
 | Technical SEO Audit | 部分实现 | technical evidence/validation 存在；尚未形成 Screaming Frog 级完整爬虫与覆盖报告 |
 | Content Strategy | 已实现基础能力 | clusters/brief/page mapping 存在，并包含证据检查清单；需真实站点人工复核 |

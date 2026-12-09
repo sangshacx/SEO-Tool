@@ -222,6 +222,18 @@ export function summarizeOpportunityCounts(data = {}) {
   };
 }
 
+export function formatOpportunityCacheEvidence(evidence, scope) {
+  if (!evidence) return scope === "global_gsc" ? "全站 GSC 模式不使用此来源" : "缺少缓存";
+  return [
+    Number.isFinite(evidence.sample_rows) ? `缓存 ${evidence.sample_rows} 行` : "已读取缓存",
+    scope === "global_gsc" ? "全站 GSC 模式不使用此来源"
+      : Number.isFinite(evidence.input_rows) ? `评估输入 ${evidence.input_rows} 行` : null,
+    Number.isFinite(evidence.provider_total) ? `提供商总数 ${evidence.provider_total}` : null,
+    Number.isFinite(evidence.depth) ? `采集深度 ${evidence.depth}` : null,
+    evidence.cached_at ? `缓存时间 ${evidence.cached_at}` : "缓存时间未知",
+  ].filter(Boolean).join(" · ");
+}
+
 export function mountOrganicOpportunityTab({
   section,
   target,
@@ -341,9 +353,7 @@ export function mountOrganicOpportunityTab({
           ? "Ready · D1 · " + (evidence.appearance ?? "selected") + " · property-global"
           : "Optional · no selected/synced first-party data";
       } else {
-        status.textContent = evidence?.available
-          ? "Ready · depth " + (evidence.depth ?? "—")
-          : "Missing cache";
+        status.textContent = formatOpportunityCacheEvidence(evidence, data?.recommendation_scope);
       }
     }
   };
@@ -718,9 +728,13 @@ export function mountOrganicOpportunityTab({
     if (!rows.length) {
       const row=document.createElement("tr"),cell=document.createElement("td");
       cell.colSpan=12;cell.className="v2-organic-empty";
-      cell.textContent=(data?.missing_sources?.length ?? 0)
-        ? "证据不足：先加载上方标记为 Missing cache 的模块；Opportunity Center 本身不会产生 API 费用。"
-        : "当前缓存没有生成可展示的页面机会。";
+      const globalScope = data?.recommendation_scope === "global_gsc";
+      cell.textContent = !data?.ready && globalScope
+        ? "全站 GSC 暂无可用证据。请检查 GSC 数据及日期覆盖。"
+        : !data?.ready && data?.missing_sources?.length
+          ? "证据不足：请检查上方标记为缺少缓存的报表。"
+          : !data?.ready ? "已有缓存未提供可评估的记录，请查看来源行数和待核查线索。"
+            : "当前证据没有生成可展示的页面机会。";
       row.append(cell);body.append(row);return;
     }
     rows.slice(0,100).forEach((item)=>{
@@ -826,10 +840,16 @@ export function mountOrganicOpportunityTab({
       }
     }
     const missing=data?.missing_sources??[];
+    const empty=data?.empty_sources??[];
+    const marketInputs = ["organic_keywords", "top_pages"]
+      .reduce((sum, source) => sum + (data?.sources?.[source]?.input_rows ?? 0), 0);
     meta.textContent=[
       "Opportunity Engine "+(data?.formula?.version??"v0.1"),
       "Cache only · $0",
-      missing.length ? "Missing primary: "+missing.join(", ") : "DataForSEO evidence ready",
+      data?.recommendation_scope === "global_gsc" ? "DataForSEO 不计入全站 GSC 评估"
+        : `DataForSEO 评估输入 ${marketInputs} 行`,
+      data?.recommendation_scope !== "global_gsc" && missing.length ? "缺少缓存: "+missing.join(", ") : null,
+      data?.recommendation_scope !== "global_gsc" && empty.length ? "缓存为空: "+empty.join(", ") : null,
       data?.sources?.gsc_pages ? (data?.recommendation_scope==="market"?(data?.country_evidence?.available?"国家级 GSC 已匹配 · 全站不计分":"GSC 已存储 · 国家级证据不足"):"GSC 全站证据 · 检查覆盖天数") : "GSC optional · no stored page data",
       data?.sources?.ai_visibility ? "AI History ready · D1" : "AI History optional · no stored data",
       data?.sources?.ai_prompt_tracker ? "Prompt Tracker ready · D1" : "Prompt Tracker optional · no observations",
@@ -862,7 +882,7 @@ export function mountOrganicOpportunityTab({
       setStatus?.(
         payload.data?.ready
           ? "Opportunity Center 已重算：只读取缓存，本次费用 $0。"
-          : "Opportunity Center 暂缺证据：先加载 Organic Keywords / Top Pages，本次费用仍为 $0。",
+          : "Opportunity Center 暂缺可评估证据。请查看来源卡片，本次费用 $0。",
         payload.data?.ready?"success":"warning"
       );
     }catch(error){setStatus?.(error?.message||"Opportunity Center 计算失败","error");}
