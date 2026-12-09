@@ -1,4 +1,4 @@
-export const CONTENT_BRIEF_VERSION = "content-brief-v0.1";
+export const CONTENT_BRIEF_VERSION = "content-brief-v0.2";
 
 const INTENT_PROFILES = {
   transactional: {
@@ -87,7 +87,9 @@ function faqFor(keyword) {
 export function generateContentBrief(input) {
   const keyword = input.keyword.trim().replace(/\s+/g, " ");
   const intent = INTENT_PROFILES[input.intent] ? input.intent : "informational";
-  const profile = INTENT_PROFILES[intent];
+  const waterproofing=input.industry_profile==="waterproofing";
+  const original=INTENT_PROFILES[intent];
+  const profile=waterproofing?original:{...original,titleSuffix:intent==="transactional"?"Features, Use Cases & Selection":intent==="commercial"?"Options, Trade-offs & Selection":"Overview, Key Questions & Practical Guidance",cta:intent==="transactional"?"Choose a next step appropriate to the confirmed offering.":"Explore the relevant verified resource or next step.",angle:"Address the specific audience question; confirm intent and facts before writing."};
   const subject = titleCase(keyword);
   const pageType = input.page_type || profile.pageType;
   const funnel = input.funnel || profile.funnel;
@@ -109,11 +111,13 @@ export function generateContentBrief(input) {
       `${subject}: Technical Guide for Specifiers and Buyers`,
     ],
     meta_title: workingTitle.slice(0, 60),
-    meta_description: metaDescription(keyword, intent),
+    meta_description: waterproofing?metaDescription(keyword,intent):("Explore "+keyword+": key questions, relevant evidence, practical considerations and next steps.").slice(0,155),
     primary_cta: profile.cta,
-    outline: outlineFor(keyword, intent).map(([heading, goal], index) => ({ order: index + 1, heading, goal })),
-    faq_questions: faqFor(keyword),
-    internal_link_ideas: ["Waterproofing systems overview", "Application guide", "Technical data sheets", "Project case studies"],
+    outline: (waterproofing?outlineFor(keyword,intent):[[`Understanding ${keyword}`,"Answer the actual question directly; validate search intent."],["Relevant options and evidence","Use only verified sources, specifications or firsthand evidence as applicable."],["Practical considerations","Cover audience-specific constraints and trade-offs; omit irrelevant sections."],["Next steps","Link to verified relevant resources, without invented facts or offers."]]).map(([heading, goal], index) => ({ order: index + 1, heading, goal })),
+    faq_questions: waterproofing?faqFor(keyword):[`What should readers know about ${keyword}?`,`What evidence or criteria are relevant to ${keyword}?`],
+    internal_link_ideas: waterproofing?["Waterproofing systems overview", "Application guide", "Technical data sheets", "Project case studies"]:["Relevant existing topic page","Verified supporting resource"],
+    industry_profile: waterproofing?"waterproofing":"general", target_language:input.target_language??null, draft_language:"en", evidence_status:"unverified",
+    evidence_checklist:["Confirm search intent with target-country and target-language SERP evidence; this is not verified by the template.","Check existing URLs and avoid unnecessary duplicate pages.","Verify facts, product specifications, claims and source dates before publication.","Confirm internal-link destination URLs actually exist and are relevant.","Write or review in the target language; local terminology and audience needs may differ.","Review original value, clear headings, and accurate title/description."],
     source: input.source || "content-plan",
     competitor_reference_url: input.competitor_url || null,
     generated_at: new Date().toISOString(),

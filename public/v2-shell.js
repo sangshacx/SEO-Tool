@@ -1026,6 +1026,7 @@ async function initializeSites(shell) {
   const restoredProfile = resolveActiveProfile(profiles, normalizeDomain(storage.getItem(ACTIVE_SITE_KEY)));
   context = createMarketContext({ domain: restoredProfile?.domain, ...marketForProfile(restoredProfile) });
   window.seoProV2MarketContext = context;
+  context.subscribe(market=>window.dispatchEvent(new CustomEvent("seo-pro-v2:content-market",{detail:market})));
   context.subscribe(setMarketControls);
 
   let currentSyncState = { dirty_domains: [], failed_domains: [] };

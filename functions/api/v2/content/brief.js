@@ -50,6 +50,8 @@ export async function onRequestPost({ request }) {
     angle: clean(body?.angle, 240),
     source: clean(body?.source, 40),
     competitor_url: safeUrl(body?.competitor_url),
+    industry_profile: body?.industry_profile === "waterproofing" ? "waterproofing" : "general",
+    target_language: /^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/.test(body?.target_language??"") ? body.target_language : null,
   });
 
   return json({
