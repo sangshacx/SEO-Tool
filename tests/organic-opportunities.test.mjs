@@ -70,7 +70,7 @@ test("GSC page reality is an additive adjustment and never changes the no-GSC ba
       change:{clicks_percent:-50},
     }],
   });
-  assert.equal(base.formula.version,"organic-opportunity-v0.6");
+  assert.equal(base.formula.version,"organic-opportunity-v0.7");
   assert.equal(base.opportunities[0].components.gsc_reality_points,0);
   assert.equal(base.opportunities[0].priority_score,base.opportunities[0].components.base_score);
   assert.ok(combined.opportunities[0].components.gsc_reality_points>0);
@@ -242,7 +242,7 @@ test("specific GSC low-CTR Top-10 evidence outranks generic Optimize when no rec
   assert.equal(page.next_best_action.action,"ctr_opportunity");
   assert.equal(page.next_best_action.query,"ctr target");
   assert.equal(page.next_best_action.query_source,"gsc_query_page");
-  assert.match(page.next_best_action.why_now,/provisional position-specific/);
+  assert.match(page.next_best_action.why_now,/position-specific screening floor/);
 });
 
 

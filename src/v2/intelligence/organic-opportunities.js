@@ -1,5 +1,6 @@
 import { normalizeRelevanceProfile, relevanceConfigured, classifyRelevance, RELEVANCE_VERSION } from "./site-relevance.js";
-export const ORGANIC_OPPORTUNITY_VERSION = "organic-opportunity-v0.6";
+import { ctrBand, wilsonBounds } from "./historical-ctr.js";
+export const ORGANIC_OPPORTUNITY_VERSION = "organic-opportunity-v0.7";
 
 function finite(value) {
   if (value === null || value === undefined || value === "") return null;
@@ -62,23 +63,24 @@ function percentChange(current, previous) {
 }
 
 // Provisional screening floors, not industry benchmarks. Wilson is a sample-size guard.
-export function ctrScreen(row = {}) {
+export function ctrScreen(row = {}, baseline = null) {
   const position = finite(row.position), impressions = finite(row.impressions), clicks = finite(row.clicks);
   if (position === null || position < 1 || position > 10 || impressions === null ||
       impressions < 100 || clicks === null || clicks < 0 || clicks > impressions) return null;
-  const floor = position <= 2 ? 0.10 : position <= 4 ? 0.05 : position <= 7 ? 0.03 : 0.015;
-  const ctr = clicks / impressions, z = 1.96, z2 = z * z;
-  const upper = (ctr + z2 / (2 * impressions) + z * Math.sqrt(
-    (ctr * (1 - ctr) + z2 / (4 * impressions)) / impressions
-  )) / (1 + z2 / impressions);
-  return { method: "provisional-position-floor-wilson-v1", floor, ctr, upper, flag: upper < floor };
+  const band = ctrBand(position);
+  const learned = baseline?.scope === "property_global" && baseline?.dimension === "query_page" ? baseline.bands?.[band] : null;
+  const useHistorical = learned?.eligible === true && Number.isFinite(learned.floor);
+  const floor = useHistorical ? learned.floor : position <= 2 ? 0.10 : position <= 4 ? 0.05 : position <= 7 ? 0.03 : 0.015;
+  const ctr = clicks / impressions, upper = wilsonBounds(clicks, impressions).upper;
+  return { method: useHistorical ? "historical-query-page-v1" : "provisional-position-floor-wilson-v1", scope:"property_global",band,floor,ctr,upper,flag:upper<floor,
+    ...(useHistorical?{baseline_ctr:learned.ctr,baseline_impressions:learned.impressions,baseline_pairs:learned.pairs,baseline_start:baseline.start,baseline_end:baseline.end}: {}) };
 }
 function clickChange(row = {}) {
   if (!row) return null;
   if (row.change && Object.hasOwn(row.change, "clicks_percent")) return finite(row.change.clicks_percent);
   return percentChange(row.clicks, row.previous_clicks);
 }
-function gscRealityPoints(row = {}) {
+function gscRealityPoints(row = {}, baseline = null) {
   if (!row) return 0;
   const impressions = finite(row.impressions) ?? 0;
   const position = finite(row.position);
@@ -89,7 +91,7 @@ function gscRealityPoints(row = {}) {
   let points = impressions >= 1000 ? 8 : impressions >= 300 ? 6 : impressions >= 100 ? 4 : impressions >= 30 ? 2 : 0;
   if (position !== null && position >= 4 && position <= 15) points += 6;
   else if (position !== null && position > 15 && position <= 30) points += 3;
-  if (ctrScreen(row)?.flag === true) points += 4;
+  if (ctrScreen(row, baseline)?.flag === true) points += 4;
   if (clicksChange !== null && clicksChange <= -20 && impressions >= 50) points += 7;
   else if (clicksChange !== null && clicksChange >= 20 && impressions >= 50) points += 2;
   return Math.min(20, Math.round(points * 100) / 100);
@@ -105,7 +107,7 @@ function buildGscPageEvidence(rows = []) {
   return map;
 }
 
-function isGscQueryOpportunity(row = {}) {
+function isGscQueryOpportunity(row = {}, baseline = null) {
   const impressions = finite(row.impressions) ?? 0;
   const clicks = finite(row.clicks) ?? 0;
   const position = finite(row.position);
@@ -115,18 +117,18 @@ function isGscQueryOpportunity(row = {}) {
     impressions >= 30 &&
     (
       (position !== null && position >= 4 && position <= 20) ||
-      (ctrScreen(row)?.flag === true) ||
+      (ctrScreen(row, baseline)?.flag === true) ||
       (clicksChange !== null && clicksChange <= -20 && impressions >= 50)
     )
   );
 }
 
-function buildGscQueryPageEvidence(rows = [], keywordEvidence = new Map(), profile) {
+function buildGscQueryPageEvidence(rows = [], keywordEvidence = new Map(), profile, baseline = null) {
   const grouped = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
     const url = canonicalUrl(row?.secondary_key ?? row?.page_url ?? row?.url);
     const query = String(row?.primary_key ?? row?.query ?? "").trim();
-    if (!url || !query || !isGscQueryOpportunity(row)) continue;
+    if (!url || !query || !isGscQueryOpportunity(row, baseline)) continue;
     const keyword = keywordEvidence.get(url);
     const provider = keyword?.keyword_lookup?.get(query.toLowerCase()) ?? null;
     const impressions = finite(row.impressions) ?? 0;
@@ -141,8 +143,8 @@ function buildGscQueryPageEvidence(rows = [], keywordEvidence = new Map(), profi
       position: finite(row.position),
       clicks_change_percent: clickChange(row),
       action: row.action ?? null,
-      gsc_points: gscRealityPoints(row),
-      ctr_screen: ctrScreen(row),
+      gsc_points: gscRealityPoints(row, baseline),
+      ctr_screen: ctrScreen(row, baseline),
       search_volume: finite(provider?.search_volume),
       keyword_difficulty: finite(provider?.keyword_difficulty),
       provider_position: finite(provider?.position),
@@ -233,7 +235,7 @@ function actionFor({ lost, down, up, quickWinCount, top10, keywords, traffic, gs
     (ctrScreen(gsc ?? {})?.flag === true) ||
     gscQueryCtrOpportunityCount > 0
   ) {
-    return { code: "ctr_opportunity", label: "Improve CTR", reason: gscQueryCtrOpportunityCount > 0 ? "At least one Query+Page CTR is below a provisional position-specific screening floor after a sample-size guard; review SERP and intent." : "Stored page-level CTR is below a provisional position-specific screening floor after a sample-size guard; review individual queries." };
+    return { code: "ctr_opportunity", label: "Improve CTR", reason: gscQueryCtrOpportunityCount > 0 ? "At least one Query+Page CTR is below a position-specific screening floor after a sample-size guard (historical when eligible, provisional otherwise); review SERP and intent." : "Stored page-level CTR is below a provisional position-specific screening floor after a sample-size guard; review individual queries." };
   }
   if (quickWinCount > 0 || gscQueryOpportunityCount > 0 || (gscPosition !== null && gscPosition >= 4 && gscPosition <= 15 && gscImpressions >= 50)) {
     return { code: "optimize", label: "Optimize", reason: quickWinCount > 0 ? "The page has cached keywords already ranking in positions 4–20." : "Real GSC impressions show the page is already within striking distance at positions 4–15." };
@@ -275,6 +277,7 @@ function nextBestActionFor({ url, action, gscQueries = [], quickWinKeywords = []
   if (evidence?.relevance?.status === "matched") evidenceParts.push("Configured product match: " + evidence.relevance.product_matches.join(", "));
   else if (selected) evidenceParts.push("Business relevance unverified");
   if (evidence?.relevance?.buyer_matches?.length) evidenceParts.push("Buyer phrase match: " + evidence.relevance.buyer_matches.join(", "));
+  if(evidence?.ctr_screen) evidenceParts.push("CTR screen: "+evidence.ctr_screen.method+"; floor "+(evidence.ctr_screen.floor*100).toFixed(2)+"%");
   if (evidence?.impressions !== null && evidence?.impressions !== undefined) evidenceParts.push("GSC impressions " + evidence.impressions);
   if (evidence?.position !== null && evidence?.position !== undefined) evidenceParts.push("position " + evidence.position);
   if (evidence?.clicks_change_percent !== null && evidence?.clicks_change_percent !== undefined) evidenceParts.push("clicks change " + evidence.clicks_change_percent + "%");
@@ -330,6 +333,7 @@ export function buildOrganicOpportunities({
   target,
   sources = {},
   relevanceProfile = null,
+  ctrBaseline = null,
 } = {}) {
   const profile = normalizeRelevanceProfile(relevanceProfile);
   const configured = relevanceConfigured(profile);
@@ -345,7 +349,7 @@ export function buildOrganicOpportunities({
   const keptGscQueries = (Array.isArray(gscQueryPageRows) ? gscQueryPageRows : []).filter(row => !excluded(row?.primary_key ?? row?.query, "gsc_query_page_rows"));
   const keywordEvidence = buildKeywordEvidence(keptKeywords, profile);
   const gscPageEvidence = buildGscPageEvidence(gscPageRows);
-  const gscQueryPageEvidence = buildGscQueryPageEvidence(keptGscQueries, keywordEvidence, profile);
+  const gscQueryPageEvidence = buildGscQueryPageEvidence(keptGscQueries, keywordEvidence, profile, ctrBaseline);
   const pageMap = new Map();
   const providerPageUrls = new Set();
 
@@ -491,6 +495,7 @@ export function buildOrganicOpportunities({
     target,
     ready: Boolean(sources.organic_keywords || sources.top_pages || sources.gsc_pages),
     sources,
+    ctr_baseline: ctrBaseline,
     relevance: {version: RELEVANCE_VERSION, configured, profile, exclusions, note: "Explicit excluded query rows are omitted; page aggregates remain unchanged. Unknown is not irrelevant. Matches are not conversion evidence."},
     formula: {
       version: ORGANIC_OPPORTUNITY_VERSION,
@@ -500,7 +505,7 @@ export function buildOrganicOpportunities({
       traffic_points: "0-20 from current estimated page traffic bands",
       business_intent_points: "2.5 per commercial/transactional quick win, capped at 10; if product terms are configured, only matched queries qualify",
       gsc_reality_points: "0-20 from strongest GSC signal; provisional position-aware CTR screening and comparable click change",
-      ctr_screen: "Provisional rank floors 10% / 5% / 3% / 1.5% for positions 1-2 / >2-4 / >4-7 / >7-10; >=100 impressions and Wilson upper bound below floor; not an industry benchmark.",
+      ctr_screen: "Query+Page: historical property-global prior 28-day position band when eligible; floor = 70% of baseline Wilson lower bound. Otherwise provisional floors 10/5/3/1.5%; page-level always provisional. Current >=100 impressions and Wilson upper bound below floor. Not an industry benchmark.",
       confidence: "Page-specific evidence coverage, not probability; scope and business relevance unverified.",
     },
     summary: {

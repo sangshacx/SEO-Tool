@@ -1,6 +1,7 @@
 import { organicKeywordsCacheCandidates } from "../../../../src/v2/organic/organic-keywords-cache.js";
 import { organicPagesCacheCandidates } from "../../../../src/v2/organic/organic-pages-cache.js";
 import { normalizeRelevanceProfile, classifyRelevance } from "../../../../src/v2/intelligence/site-relevance.js";
+import { readHistoricalCtrBaseline, buildCtrBaseline } from "../../../../src/v2/intelligence/historical-ctr.js";
 import { buildOrganicOpportunities } from "../../../../src/v2/intelligence/organic-opportunities.js";
 import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
 import { normalizeRelevantPagesDomain } from "../../../../src/v2/providers/dataforseo-relevant-pages.js";
@@ -273,6 +274,12 @@ export async function onRequestPost({ request, env }) {
       change_code: gscGenerativeSummary?.trend?.change?.code ?? null,
     } : null,
   };
+  let ctrBaseline = buildCtrBaseline();
+  try {
+    ctrBaseline = await readHistoricalCtrBaseline(env.DB,{siteId:managed.id,window:gscQueryPageStored?.window});
+  } catch (error) {
+    console.error(JSON.stringify({message:"Historical CTR baseline unavailable",request_id:requestId,error:error instanceof Error?error.message:String(error)}));
+  }
   const baseData = buildOrganicOpportunities({
     target: domain,
     keywordRows: keywords?.data?.items ?? [],
@@ -281,6 +288,7 @@ export async function onRequestPost({ request, env }) {
     gscQueryPageRows,
     sources,
     relevanceProfile,
+    ctrBaseline,
   });
   const rawData = mergeGscGenerativeAiActions(
     mergeAiPromptRecoveryActions(
@@ -323,6 +331,7 @@ export async function onRequestPost({ request, env }) {
     }));
   }
   const data = applyDecisionWorkflow(rawData, workflowRows, new Date());
+  data.analysis_scope = {dataforseo:{location_code:locationCode,language_code:languageCode},gsc:{scope:"property_global",country:null,device:null,language:null,joint_dimensions_available:false},note:"Selected market applies to DataForSEO only. Separate GSC country/device totals cannot be joined to query-page rows. Language and hreflang require independent verification."};
   data.workflow_summary = {
     ...(data.workflow_summary ?? {}),
     source: workflowSource,

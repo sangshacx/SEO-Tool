@@ -46,12 +46,16 @@ export function organicOpportunityPanelMarkup() {
       <div class="v2-organic-opportunity-sources">
         <article data-v2-opportunity-source="organic_keywords"><span>Organic Keywords</span><b>Not loaded</b><small>用于 4–20 位 Quick Wins、KD、Volume、Intent</small><button type="button" data-v2-opportunity-go="keywords">Open Organic Keywords</button></article>
         <article data-v2-opportunity-source="top_pages"><span>Top Pages</span><b>Not loaded</b><small>用于页面 Traffic、Top 10、Up/Down/Lost 风险</small><button type="button" data-v2-opportunity-go="pages">Open Top Pages</button></article>
-        <article data-v2-opportunity-source="gsc_pages"><span>GSC Performance</span><b>Optional</b><small>全站范围（非所选市场）；CTR 为暂定排名筛选规则，涨跌须完整可比周期</small><button type="button" data-v2-opportunity-go="gsc">Open GSC Performance</button></article>
+        <article data-v2-opportunity-source="gsc_pages"><span>GSC Performance</span><b>Optional</b><small>全站范围（非所选市场）；Query+Page 优先使用历史 CTR，样本不足则使用暂定阈值</small><button type="button" data-v2-opportunity-go="gsc">Open GSC Performance</button></article>
         <article data-v2-opportunity-source="ai_visibility"><span>AI History</span><b>Optional</b><small>用于 Google AI Overview / ChatGPT 的 stored New/Lost mention recovery 信号</small><button type="button" data-v2-opportunity-ai-visibility>Open AI Visibility</button></article>
         <article data-v2-opportunity-source="ai_prompt_tracker"><span>Prompt Tracker</span><b>Optional</b><small>用于 Saved Prompt 的 repeated mention / citation loss 信号</small><button type="button" data-v2-opportunity-ai-visibility>Open Prompt Tracker</button></article>
         <article data-v2-opportunity-source="gsc_generative_ai"><span>GSC Generative</span><b>Optional</b><small>Property-global first-party filtered searchAppearance trend；不等于当前市场</small><button type="button" data-v2-opportunity-ai-visibility>Open First-party AI View</button></article>
       </div>
 
+      <details class="v2-organic-opportunity-note">
+        <summary>Historical CTR · 历史基准及数据范围</summary>
+        <p data-v2-ctr-baseline aria-live="polite">Recalculate 后显示基准；GSC 国家、设备及语言尚未与关键词页面联合存储。</p>
+      </details>
       <div class="v2-organic-opportunity-metrics">
         <article><span>Pages Reviewed</span><b data-v2-opportunity-count="total">—</b></article>
         <article><span>Optimize</span><b data-v2-opportunity-count="optimize">—</b></article>
@@ -710,6 +714,14 @@ export function mountOrganicOpportunityTab({
     renderAiPromptOutcomes(data);
     renderRows(data);
     if(relevanceStatus && data?.relevance){const x=data.relevance.exclusions; relevanceStatus.textContent=(data.relevance.configured?"Configured":"Not configured")+" · Excluded source rows: DFS "+(x?.dataforseo_rows??0)+" / GSC "+(x?.gsc_query_page_rows??0)+(x?.examples?.length?" · Examples: "+x.examples.map(row=>row.query).join("; "):"");}
+    const baselineNode=section.querySelector("[data-v2-ctr-baseline]");
+    if(baselineNode){
+      const b=data?.ctr_baseline;
+      const bands=Object.entries(b?.bands??{}).map(([band,v])=>band+": "+(v.eligible?(v.ctr*100).toFixed(2)+"% observed · "+v.pairs+" pairs · "+num(v.impressions)+" impressions":"insufficient / fallback"));
+      baselineNode.textContent=["GSC: property-global, all devices, language unspecified; selected market is DataForSEO only.",
+        b?.start&&b?.end?b.start+" – "+b.end:null,b?.available?"Historical baseline available for eligible bands":"Provisional fallback",
+        "History "+(b?.days??0)+"/28 days",...bands,b?.disclaimer].filter(Boolean).join(" · ");
+    }
     const missing=data?.missing_sources??[];
     meta.textContent=[
       "Opportunity Engine "+(data?.formula?.version??"v0.1"),
