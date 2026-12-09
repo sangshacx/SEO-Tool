@@ -40,6 +40,8 @@ export function buildGoogleAuthorizationUrl({ clientId, redirectUri, state, prom
 
 async function tokenRequest(params) {
   const response = await fetch(GOOGLE_TOKEN_ENDPOINT, {
+    redirect: "error",
+    signal: AbortSignal.timeout(20000),
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(params).toString(),

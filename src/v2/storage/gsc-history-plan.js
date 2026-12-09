@@ -17,8 +17,8 @@ export async function readGscPartitionHistory(db,{siteId,property,start,end}){
  }
  return map;
 }
-export async function planGscHistory(db,{siteId,property,days=90,includeJoint=false,rowLimit=2500,now=new Date()}){
- if(![28,56,90].includes(days)||![1000,2500,5000].includes(rowLimit))throw new Error("INVALID_HISTORY_PLAN");
+export async function planGscHistory(db,{siteId,property,days=90,includeJoint=false,rowLimit=2500,now=new Date(),batchSize=7}){
+ if(![28,56,90].includes(days)||![1000,2500,5000].includes(rowLimit)||!Number.isInteger(batchSize)||batchSize<0||batchSize>21)throw new Error("INVALID_HISTORY_PLAN");
  const end=defaultGscSyncDate(now),start=dateOffset(end,1-days);
  const sets=[...HISTORY_SETS,...(includeJoint?["query_page_country_device"]:[])];
  const records=await readGscPartitionHistory(db,{siteId,property,start,end});
@@ -39,6 +39,6 @@ export async function planGscHistory(db,{siteId,property,days=90,includeJoint=fa
  const byKey=new Map(partitions.map(r=>[r.date+"|"+r.dimension_set,r]));
  next.sort((a,b)=>Number(byKey.get(a.target_date+"|"+a.dimension_set).status==="capped")-Number(byKey.get(b.target_date+"|"+b.dimension_set).status==="capped"));
  const fullySyncedDays=Array.from({length:days},(_,i)=>dateOffset(end,-i)).filter(d=>sets.every(set=>records.get(d+"|"+set)?.status==="synced")).length;
- return {start,end,days,dimension_sets:sets,row_limit_per_set:rowLimit,total:days*sets.length,counts,fully_synced_days:fullySyncedDays,remaining_eligible:next.length,next_batch:next.slice(0,7),partitions,
- note:"Based on latest sync ledger for this property. Synced means successful without recorded row cap, not complete Google data; capped/failed partitions are not full coverage. Each batch requires a click, up to 7 Search Analytics requests plus OAuth refreshes. No automatic retry or background sync."};
+ return {start,end,days,dimension_sets:sets,row_limit_per_set:rowLimit,total:days*sets.length,counts,fully_synced_days:fullySyncedDays,remaining_eligible:next.length,next_batch:next.slice(0,batchSize),partitions,
+ note:"Based on latest sync ledger for this property. Synced means successful without recorded row cap, not complete Google data; capped/failed partitions are not full coverage. Each batch requires a click, up to the selected 7/14/21 partitions subject to server daily budget, plus OAuth refreshes. No automatic retry or background sync."};
 }

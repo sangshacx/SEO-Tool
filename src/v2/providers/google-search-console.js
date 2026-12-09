@@ -40,6 +40,8 @@ async function authorizedJson(url, accessToken, options = {}) {
   }
   const response = await fetch(url, {
     ...options,
+    redirect: "error",
+    signal: AbortSignal.timeout(30000),
     headers: {
       Accept: "application/json",
       Authorization: "Bearer " + accessToken,

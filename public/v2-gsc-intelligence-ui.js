@@ -62,10 +62,12 @@ export function gscPerformancePanelMarkup() {
 
       <details class="v2-organic-opportunity-note">
         <summary>历史同步中心 · 28 / 56 / 90 天</summary>
-        <p>先读取本地同步记录，再手动执行下一批（最多7个单日维度请求，另有 OAuth 刷新）。不会自动循环或在后台运行。</p>
+        <p>先读取本地同步记录，手动执行7/14/21个分区；每个分区可能另有 OAuth 刷新。每日预算由服务器强制执行；关闭页面不再启动下一分区。</p>
         <label>历史周期 <select data-v2-gsc-history-days><option value="28">28天</option><option value="56">56天</option><option value="90" selected>90天</option></select></label>
         <label>每分区行数 <select data-v2-gsc-history-limit><option value="1000">1000</option><option value="2500" selected>2500</option><option value="5000">5000</option></select></label>
         <label><input type="checkbox" data-v2-gsc-history-joint> 国家＋设备联合维度（可选）</label>
+        <label>每批查询上限 <select data-v2-gsc-history-size><option value="7">7</option><option value="14">14</option><option value="21">21</option></select></label>
+        <p data-v2-gsc-history-budget aria-live="polite"></p>
         <button type="button" data-v2-gsc-history-plan>检查进度 · $0</button>
         <button type="button" data-v2-gsc-history-next disabled>同步下一批 · $0 Google API</button>
         <p data-v2-gsc-history-status aria-live="polite"></p><progress data-v2-gsc-history-progress value="0" max="1"></progress>
@@ -179,8 +181,9 @@ export function mountGscPerformanceTab({
   const pageQueryBody = section.querySelector("[data-v2-gsc-page-query-body]");
   const pageQueryClose = section.querySelector("[data-v2-gsc-page-query-close]");
   const historyDays=section.querySelector("[data-v2-gsc-history-days]"),historyLimit=section.querySelector("[data-v2-gsc-history-limit]"),historyJoint=section.querySelector("[data-v2-gsc-history-joint]"),historyCheck=section.querySelector("[data-v2-gsc-history-plan]"),historyNext=section.querySelector("[data-v2-gsc-history-next]"),historyStatus=section.querySelector("[data-v2-gsc-history-status]"),historyProgress=section.querySelector("[data-v2-gsc-history-progress]"),historySummary=section.querySelector("[data-v2-gsc-history-summary]"),historyBatch=section.querySelector("[data-v2-gsc-history-batch]");
+  const historySize=section.querySelector("[data-v2-gsc-history-size]"),historyBudget=section.querySelector("[data-v2-gsc-history-budget]");
   let historyPlan=null,historyGeneration=0,historyBusy=false;
-  const invalidateHistory=()=>{historyGeneration++;historyPlan=null;if(historyNext)historyNext.disabled=true;if(historyStatus)historyStatus.textContent="请检查当前网站同步进度。";if(historySummary)historySummary.textContent="";historyBatch?.replaceChildren();if(historyProgress){historyProgress.max=1;historyProgress.value=0;}};
+  const invalidateHistory=()=>{historyGeneration++;historyPlan=null;if(historyNext)historyNext.disabled=true;if(historyStatus)historyStatus.textContent="请检查当前网站同步进度。";if(historySummary)historySummary.textContent="";if(historyBudget)historyBudget.textContent="";historyBatch?.replaceChildren();if(historyProgress){historyProgress.max=1;historyProgress.value=0;}};
   let activeView = "queries";
   let loadedKey = null;
   let connection = null;
@@ -496,18 +499,19 @@ export function mountGscPerformanceTab({
     if(!domain||!isOwnSite()){if(historyStatus)historyStatus.textContent="请选择当前管理网站。";return;}
     if(historyStatus)historyStatus.textContent="读取 D1 同步记录…";
     try{
-      const q=new URLSearchParams({site_domain:domain,days:historyDays.value,row_limit:historyLimit.value,joint:historyJoint.checked?"1":"0"});
+      const q=new URLSearchParams({site_domain:domain,days:historyDays.value,row_limit:historyLimit.value,joint:historyJoint.checked?"1":"0",batch_size:historySize?.value??"7"});
       const p=await jsonFetch(fetchImpl,HISTORY_ENDPOINT+"?"+q);if(id!==historyGeneration)return;
-      historyPlan=p.data;const d=p.data,c=d.counts??{};
+      historyPlan=p.data;const d=p.data,c=d.counts??{},b=d.budget;
+      if(historyBudget)historyBudget.textContent=b?"今日 UTC · Property "+b.property_used+"/"+b.property_limit+" · 全工具 "+b.global_used+"/"+b.global_limit+" · 可用 "+b.remaining+" · 重置 "+b.reset_at+(b.busy?" · 其他同步进行中":""):"预算不可用";
       if(historyProgress){historyProgress.max=d.total||1;historyProgress.value=c.synced||0;}
       if(historySummary)historySummary.textContent=d.start+" – "+d.end+" · 未达到行数上限 "+c.synced+"/"+d.total+" 分区 · 完整记录日期 "+d.fully_synced_days+"/"+d.days+" · 达上限 "+c.capped+" · 缺失 "+c.missing+" · 待重试 "+c.retry+" · 需提高上限 "+c.needs_higher_cap;
       if(historyStatus)historyStatus.textContent=d.remaining_eligible?"下一批 "+d.next_batch.length+" 个分区，待处理 "+d.remaining_eligible+" 个。":"当前设置无可继续同步的分区；已达上限不等于完整数据。";
       for(const x of d.next_batch??[]){const p=document.createElement("p");p.textContent=x.target_date+" · "+x.dimension_set+" · "+x.row_limit_per_set+" rows";historyBatch?.append(p);}
-      if(historyNext)historyNext.disabled=historyBusy||!d.next_batch?.length;
+      if(historyNext)historyNext.disabled=historyBusy||!b||b.busy||!d.next_batch?.length;
     }catch(e){if(id===historyGeneration&&historyStatus)historyStatus.textContent=e.message||"计划读取失败";}
   };
   const runHistory=async()=>{
-    if(historyBusy||!historyPlan?.next_batch?.length||!isOwnSite())return;
+    if(historyBusy||historyPlan?.budget?.busy||!historyPlan?.next_batch?.length||!isOwnSite())return;
     const plan=historyPlan,id=historyGeneration,domain=ownDomain();historyBusy=true;
     historyNext.disabled=true;historyCheck.disabled=true;sync.disabled=true;backfill.disabled=true;
     let completed=0,failure=null;
@@ -525,7 +529,7 @@ export function mountGscPerformanceTab({
       if(id===historyGeneration){await loadHistory();if(historyStatus)historyStatus.textContent="本批完成 "+completed+" 个分区。"+(failure?" 已停止："+failure:" 继续前请检查剩余进度。");}
     }
   };
-  for(const n of [historyDays,historyLimit,historyJoint])n?.addEventListener("change",invalidateHistory,{signal});
+  for(const n of [historyDays,historyLimit,historyJoint,historySize])n?.addEventListener("change",invalidateHistory,{signal});
   historyCheck?.addEventListener("click",loadHistory,{signal});
   historyNext?.addEventListener("click",runHistory,{signal});
   const runSync = async (backfillDays = 1) => {
