@@ -2,6 +2,7 @@ import {inspectPastedHtml,comparePageEvidence} from "./v2-page-evidence.js";
 import {readPublicWpEvidence,importPublicWpRecords,buildWpBrief} from "./v2-wp-evidence.js";
 const OPPORTUNITY_ENDPOINT = "/api/v2/organic/opportunities";
 const PAGE_EVIDENCE_ENDPOINT = "/api/v2/organic/page-evidence";
+const TECHNICAL_EVIDENCE_ENDPOINT="/api/v2/organic/technical-evidence";
 const WORKFLOW_ENDPOINT = "/api/v2/organic/action-workflow";
 
 function finite(value) {
@@ -81,6 +82,13 @@ export function organicOpportunityPanelMarkup() {
         <label>Comparison page HTML (optional, competitor or localized variant)<textarea data-v2-page-evidence-other-html rows="5" maxlength="500000"></textarea></label>
         <button type="button" data-v2-page-evidence-inspect>Inspect pasted HTML · $0</button>
         <div><b>WordPress Evidence · 公开内容（只读）</b><p>显式读取当前网站公开 REST API（无密码、无 Cookie）；跨域受限时导入公开页面 JSON。只读取 pages/posts，不读取后台草稿或 WooCommerce 私有数据。</p><button type="button" data-v2-wp-evidence-read>Read public WordPress · $0 SEO API</button><label>Published REST records JSON (optional)<textarea data-v2-wp-evidence-json rows="4" maxlength="2000000"></textarea></label><button type="button" data-v2-wp-evidence-import>Analyze imported records</button><p data-v2-wp-evidence-status aria-live="polite"></p><pre data-v2-wp-evidence-report style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></div>
+        <div><b>Google Technical Evidence · 官方技术诊断</b>
+          <p>按当前页面单独查询。默认仅查看24小时缓存；点击 Run 才允许一次 Google 请求（索引检查另需 OAuth 刷新）。不是 DataForSEO 请求；可能消耗 Google 配额。无数据不等于失败。</p>
+          <label>Diagnostic <select data-v2-tech-kind><option value="inspection">GSC URL Inspection</option><option value="pagespeed">PageSpeed · Lab</option><option value="crux">CrUX · Field</option></select></label>
+          <label>Device <select data-v2-tech-device><option>MOBILE</option><option>DESKTOP</option></select></label>
+          <button type="button" data-v2-tech-cache>Read cached evidence</button><button type="button" data-v2-tech-run>Run one Google diagnostic</button>
+          <p data-v2-tech-status aria-live="polite"></p><pre data-v2-tech-report style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+        </div>
         <pre data-v2-page-evidence-report style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
       </details>
       <div class="v2-organic-opportunity-metrics">
@@ -274,8 +282,9 @@ export function mountOrganicOpportunityTab({
   const evidenceOtherHtml=section.querySelector("[data-v2-page-evidence-other-html]");
   const evidenceReport=section.querySelector("[data-v2-page-evidence-report]");
   const wpJson=section.querySelector("[data-v2-wp-evidence-json]"),wpStatus=section.querySelector("[data-v2-wp-evidence-status]"),wpReport=section.querySelector("[data-v2-wp-evidence-report]");
+  const techKind=section.querySelector("[data-v2-tech-kind]"),techDevice=section.querySelector("[data-v2-tech-device]"),techStatus=section.querySelector("[data-v2-tech-status]"),techReport=section.querySelector("[data-v2-tech-report]");
   let evidenceRequest=0;
-  const clearEvidence=()=>{evidenceRequest++;if(evidenceStatus)evidenceStatus.textContent="";evidenceRows?.replaceChildren();if(evidenceReport)evidenceReport.textContent="";if(wpStatus)wpStatus.textContent="";if(wpReport)wpReport.textContent="";};
+  const clearEvidence=()=>{evidenceRequest++;if(evidenceStatus)evidenceStatus.textContent="";evidenceRows?.replaceChildren();if(evidenceReport)evidenceReport.textContent="";if(wpStatus)wpStatus.textContent="";if(wpReport)wpReport.textContent="";if(techStatus)techStatus.textContent="";if(techReport)techReport.textContent="";};
   const scopeKey = () => {
     const market = context?.get?.();
     return [hostname(target.value), market?.location_code, market?.language_code,JSON.stringify(gscMarketScope())].join(":");
@@ -882,6 +891,20 @@ export function mountOrganicOpportunityTab({
       if(wpReport)wpReport.textContent=JSON.stringify(report,null,2);if(wpStatus)wpStatus.textContent="Imported published records inspected locally.";
     }catch(error){if(wpStatus)wpStatus.textContent=error.message||"Import failed.";}
   },{signal});
+  const runTechnical=async(allow)=>{
+    clearEvidence();const id=evidenceRequest,domain=hostname(target.value),page=evidenceUrl?.value,kind=techKind?.value,device=techDevice?.value;
+    if(techStatus)techStatus.textContent=allow?"Reading cache or requesting one Google diagnostic…":"Reading cache only…";
+    try{
+      const response=await fetchImpl(TECHNICAL_EVIDENCE_ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({target:domain,page,kind,device,allow_google_request:allow})});
+      const p=await response.json();if(id!==evidenceRequest)return;
+      if(!response.ok||!p.ok)throw Error((p.error?.code??"")+" · "+(p.error?.message??"Unavailable"));
+      if(techStatus)techStatus.textContent=[p.meta?.source,p.meta?.checked_at,p.data?.note].filter(Boolean).join(" · ");
+      if(techReport)techReport.textContent=JSON.stringify(p.data,null,2);
+    }catch(error){if(id===evidenceRequest&&techStatus)techStatus.textContent=error.message;}
+  };
+  for(const n of [techKind,techDevice])n?.addEventListener("change",clearEvidence,{signal});
+  section.querySelector("[data-v2-tech-cache]")?.addEventListener("click",()=>runTechnical(false),{signal});
+  section.querySelector("[data-v2-tech-run]")?.addEventListener("click",()=>runTechnical(true),{signal});
   run.addEventListener("click",load,{signal});
   opportunityTab?.addEventListener("click",()=>{
     activateTab?.(section,"opportunities");

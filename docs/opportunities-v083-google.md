@@ -1,0 +1,3 @@
+# V0.8.3 technical evidence
+
+Separate URL Inspection (existing webmasters.readonly OAuth), PageSpeed lab and CrUX field URL/device reports. Explicit per-diagnostic request only after cache miss; 24h cache; no DataForSEO requests. Set server secret GOOGLE_PERFORMANCE_API_KEY restricted to PageSpeed Insights and Chrome UX Report APIs. Never expose key. Enable APIs and validate quotas before preview. URL Inspection is indexed snapshot, not live test or indexing request. No origin fallback or synthetic INP. HTTPS managed URLs without query params only. No score changes. Mocked tests; actual Google calls, Cloudflare preview and real data not yet verified.
