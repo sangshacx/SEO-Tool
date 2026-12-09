@@ -763,3 +763,18 @@ test("Opportunity API keeps sparse or low-volume GSC Generative changes out of t
 });
 
 test("Opportunity Center rejects anonymous and cross-origin access before reading storage",async()=>{const req=headers=>new Request("https://preview.example/api/v2/organic/opportunities",{method:"POST",headers,body:"{}"});assert.equal((await onRequestPost({request:req({}),env:{}})).status,401);assert.equal((await onRequestPost({request:req({"cf-access-jwt-assertion":"test",origin:"https://evil.example"}),env:{}})).status,403);});
+
+test("Explicit market mode never promotes site-global GSC or conflicting locale hints, preserves unknown root paths",async()=>{
+ const {d1}=await dashboardDatabase();await seedProfile(d1,{domain:"example.com"});
+ const site=await d1.prepare("SELECT id FROM site_profiles WHERE domain=?").bind("example.com").first();
+ const own="https://example.com/it/product/",foreign="https://example.com/hr/product/",root="https://example.com/product/";
+ await replaceGscAnalyticsPartition(d1,{siteProfileId:site.id,property:"sc-domain:example.com",date:"2026-09-16",dimensionSet:"query_page",rows:[{query:"tpo",page:foreign,clicks:1,impressions:200,position:8},{query:"betonn.sbs -beton888",page:own,clicks:0,impressions:500,position:3}]});
+ const key=buildOrganicKeywordsCacheKey({target:"example.com",locationCode:2380,languageCode:"it",historicalSerpMode:"live",depth:500});
+ const row=(keyword,ranking_url)=>({keyword,ranking_url,position:8,search_volume:500,keyword_difficulty:20,estimated_traffic:10});
+ const env={DB:d1,CACHE:memoryCache({[key]:{data:{items:[row("membrana",own),row("term",foreign),row("tpo",root),row("betonn.sbs -beton888",own)]}}})};
+ const run=async scope=>(await (await onRequestPost({request:request({target:"example.com",location_code:2380,language_code:"it",recommendation_scope:scope}),env})).json());
+ const market=await run("market");assert.equal(market.ok,true);assert.equal(market.data.recommendation_scope,"market");
+ assert.ok(market.data.opportunities.some(x=>x.url===own));assert.ok(market.data.opportunities.some(x=>x.url===root));assert.ok(!market.data.opportunities.some(x=>x.url===foreign));
+ assert.equal(market.data.scope_review.count,2);assert.ok(market.data.opportunities.every(x=>x.components.gsc_reality_points===0));assert.equal(market.meta.provider_requests,0);
+ const global=await run("global_gsc");assert.equal(global.ok,true);assert.ok(global.data.scope_review.rows.some(x=>x.query==="betonn.sbs -beton888"));assert.ok(global.data.opportunities.some(x=>x.url===foreign));assert.ok(global.data.opportunities.every(x=>x.components.quick_win_points===0));
+});
