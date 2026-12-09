@@ -58,6 +58,20 @@ jobs:
           npx --yes wrangler@4 d1 migrations apply seo-pro-v2-preview --remote
           --config wrangler.migrations.jsonc
 
+      - name: Verify the Preview migration history
+        shell: bash
+        run: |
+          npx --yes wrangler@4 d1 execute seo-pro-v2-preview --remote \
+          --config wrangler.migrations.jsonc --json \
+          --command "SELECT name FROM d1_migrations WHERE name IN (
+            '0006_backlink_outreach_intelligence.sql', '0007_site_profiles.sql',
+            '0008_site_dashboard_snapshots.sql', '0009_nullable_api_usage_task_count.sql',
+            '0010_atomic_dashboard_modules.sql');" |
+          node scripts/assert-d1-query-names.mjs \
+          0006_backlink_outreach_intelligence.sql 0007_site_profiles.sql \
+          0008_site_dashboard_snapshots.sql 0009_nullable_api_usage_task_count.sql \
+          0010_atomic_dashboard_modules.sql
+
       - name: Verify Preview Saved Keywords tables
         shell: bash
         run: |
