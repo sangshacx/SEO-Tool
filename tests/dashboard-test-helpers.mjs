@@ -26,6 +26,7 @@ const MIGRATIONS = [
   "0028_backlink_prospect_research.sql",
   "0029_translation_daily_usage.sql",
   "0030_backlink_link_observations.sql",
+  "0031_backlink_outreach_events.sql",
 ];
 
 export function d1For(database, { before, after } = {}) {
