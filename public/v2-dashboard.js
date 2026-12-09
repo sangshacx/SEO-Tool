@@ -119,7 +119,7 @@ export function limitDashboardRows(rows, limit = 10) {
 
 export function selectDashboardTrendPoints(points, days, now = new Date()) {
   const cutoff = now.getTime() - Number(days) * 86400000;
-  return (Array.isArray(points) ? points : []).filter((point) => new Date(point.captured_at || point.snapshot_at || point.date || 0).getTime() >= cutoff);
+  return (Array.isArray(points) ? points : []).filter((point) => { const at = new Date(point.captured_at || point.snapshot_at || point.date || 0).getTime(); return at >= cutoff && at <= now.getTime(); });
 }
 
 export function trendState(points) {
@@ -280,10 +280,10 @@ function pathFromValues(values, width, height, max) {
   }).filter(Boolean).join(" ");
 }
 
-function trend(payload, kind, days, scope) {
+function trend(payload, kind, days, scope, now) {
   const config = TREND_CONFIG[kind];
   const all = trendPoints(payload, kind);
-  const points = selectDashboardTrendPoints(all, days);
+  const points = selectDashboardTrendPoints(all, days, now);
   const state = trendState(points);
   const figure = document.createElement("figure");
   figure.className = "v2-dashboard-trend";
@@ -387,7 +387,7 @@ function tablePanel(title, route, module, headers, rowValues, emptyCopy, scope) 
   return panel;
 }
 
-export function renderDashboard(root, payload, scope = {}, trendRange = 90) {
+export function renderDashboard(root, payload, scope = {}, trendRange = 90, now = new Date()) {
   const dashboard = root.querySelector("[data-v2-dashboard]");
   if (!dashboard) return null;
   const body = dashboard.querySelector("[data-v2-dashboard-body]");
@@ -400,7 +400,7 @@ export function renderDashboard(root, payload, scope = {}, trendRange = 90) {
   const grid = document.createElement("div"); grid.className = "v2-dashboard-metrics"; METRICS.forEach((metric) => grid.append(card(metric, payload, scope))); body.append(grid);
   const controls = document.createElement("div"); controls.className = "v2-dashboard-trend-controls";
   TREND_RANGES.forEach((range) => { const button = document.createElement("button"); button.type = "button"; button.dataset.v2DashboardRange = String(range); text(button, range === 180 ? "6m" : range === 365 ? "1y" : `${range}d`); button.setAttribute("aria-pressed", String(range === trendRange)); controls.append(button); }); body.append(controls);
-  const trends = document.createElement("div"); trends.className = "v2-dashboard-trends"; trends.append(trend(payload, "organic", trendRange, scope), trend(payload, "backlinks", trendRange, scope)); body.append(trends);
+  const trends = document.createElement("div"); trends.className = "v2-dashboard-trends"; trends.append(trend(payload, "organic", trendRange, scope, now), trend(payload, "backlinks", trendRange, scope, now)); body.append(trends);
   const keywordModule = moduleFrom(payload, ["top_keywords", "organic_keywords"]);
   const competitors = moduleFrom(payload, ["competitors", "competitor_summary"]);
   const tables = document.createElement("div"); tables.className = "v2-dashboard-tables";

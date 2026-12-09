@@ -144,6 +144,8 @@ function withFakeDocument(run) {
     });
 }
 
+const fixtureNow = new Date("2026-08-31T13:00:00Z");
+
 function dashboardScope(domain = "example.com") {
   return {
     domain,
@@ -407,7 +409,7 @@ test("dashboard sources declare the complete zero-cost Overview structure and po
 test("renderDashboard draws paired trend paths, merged opportunity-risk modules, and per-module annotations", async () => {
   await withFakeDocument(() => {
     const { root, body, updated, warning } = dashboardHarness();
-    renderDashboard(root, dashboardPayload(), dashboardScope(), 90);
+    renderDashboard(root, dashboardPayload(), dashboardScope(), 90, fixtureNow);
     assert.match(updated.textContent, /更新于/);
     assert.equal(warning.hidden, false);
     assert.match(warning.textContent, /stale organic snapshot/);
@@ -442,7 +444,7 @@ test("keeps a sourced manual-research prospect visible when keyword-gap rows rea
       outreach_recommendation: "research_first",
     }];
 
-    renderDashboard(root, payload, dashboardScope(), 90);
+    renderDashboard(root, payload, dashboardScope(), 90, fixtureNow);
 
     const listTexts = body.querySelectorAll("li").map((node) => node.textContent);
     assert.ok(listTexts.some((value) => value.includes("keyword-gap-10")));
@@ -459,7 +461,7 @@ test("renders only sourced trend series and marks a null series unavailable", as
       { captured_at: "2026-08-31T00:00:00.000Z", organic_traffic: null, organic_keywords: 240 },
     ];
 
-    renderDashboard(root, payload, dashboardScope(), 90);
+    renderDashboard(root, payload, dashboardScope(), 90, fixtureNow);
 
     const organicTrend = body.querySelectorAll("figure")[0];
     const paths = organicTrend.querySelectorAll("path");
@@ -498,7 +500,7 @@ test("groups real aggregate opportunity and risk categories with their provenanc
       recent_items: [...modules.backlink_opportunities.data.items],
     };
 
-    renderDashboard(root, payload, dashboardScope(), 90);
+    renderDashboard(root, payload, dashboardScope(), 90, fixtureNow);
 
     const groups = body.querySelectorAll(".v2-dashboard-list-group");
     assert.equal(groups.length, 6);
@@ -529,7 +531,7 @@ test("groups real aggregate opportunity and risk categories with their provenanc
 test("competitor table truthfully labels total ranked keywords rather than shared keywords", async () => {
   await withFakeDocument(() => {
     const { root, body } = dashboardHarness();
-    renderDashboard(root, dashboardPayload(), dashboardScope(), 90);
+    renderDashboard(root, dashboardPayload(), dashboardScope(), 90, fixtureNow);
     const competitorPanel = body.querySelectorAll(".v2-dashboard-table-panel").find((node) => node.textContent.includes("Competitors"));
     assert.match(competitorPanel.textContent, /Ranked Keywords/);
     assert.doesNotMatch(competitorPanel.textContent, /Shared Keywords/);
@@ -551,7 +553,7 @@ test("renders a sourced zero and marks a missing dashboard table value unavailab
       ranking_url: null,
     }];
 
-    renderDashboard(root, payload, dashboardScope(), 90);
+    renderDashboard(root, payload, dashboardScope(), 90, fixtureNow);
 
     const cells = body.querySelectorAll("td").map((node) => node.textContent);
     assert.ok(cells.includes("0"));
@@ -986,3 +988,5 @@ test("Dashboard labels GSC Generative D1 decisions and routes them to AI Visibil
     cleanup();
   });
 });
+
+test("Trend selection excludes stale and future snapshots instead of shifting the rolling window",()=>{const points=[{captured_at:"2026-08-01T00:00:00Z"},{captured_at:"2026-08-31T00:00:00Z"},{captured_at:"2026-09-01T00:00:00Z"},{captured_at:"invalid"}];assert.deepEqual(selectDashboardTrendPoints(points,90,fixtureNow),points.slice(0,2));assert.equal(selectDashboardTrendPoints(points.slice(0,2),90,new Date("2026-12-09T00:00:00Z")).length,0);});

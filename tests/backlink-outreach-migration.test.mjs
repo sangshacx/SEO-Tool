@@ -9,7 +9,9 @@ const wrangler = await readFile(new URL("../wrangler.migrations.jsonc", import.m
 test("uses Wrangler's tracked Preview migration workflow", () => {
   assert.match(workflow, /d1 migrations apply seo-pro-v2-preview --remote/);
   assert.match(workflow, /--config wrangler\.migrations\.jsonc/);
-  assert.match(workflow, /d1_migrations/);
+  assert.match(workflow, /SELECT name FROM d1_migrations ORDER BY name/);
+  assert.match(workflow, /find migrations -maxdepth 1 -type f -name/);
+  assert.match(wrangler, /"migrations_table": "d1_migrations"/);
   assert.match(wrangler, /"database_name": "seo-pro-v2-preview"/);
   assert.match(wrangler, /"migrations_dir": "migrations"/);
   assert.match(workflow, /quality_score/);

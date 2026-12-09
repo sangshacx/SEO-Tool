@@ -18,15 +18,17 @@ import {
   bindSiteSelection,
 } from "../public/v2-shell.js";
 
-test("registers the approved navigation without promoting Content Brief", () => {
+test("registers V3 navigation including secondary Domain Intelligence without promoting Content Brief", () => {
   assert.deepEqual(
     V2_VIEWS.map((view) => view.id),
-    ["overview", "website", "competitors", "ai-visibility", "keywords", "keyword-library", "backlinks", "opportunities", "more", "sites", "settings"],
+    ["overview", "website", "competitors", "ai-visibility", "keywords", "keyword-library", "backlinks", "opportunities", "more", "domain-intelligence", "sites", "settings"],
   );
   assert.equal(V2_VIEWS.find((view) => view.id === "keywords")?.label, "关键词研究");
   assert.equal(V2_VIEWS.find((view) => view.id === "keyword-library")?.label, "关键词库");
   assert.equal(V2_VIEWS.find((view) => view.id === "ai-visibility")?.label, "AI 可见度");
   assert.equal(V2_VIEWS.some((view) => /content brief/i.test(view.label)), false);
+  assert.equal(V2_VIEWS.find(view=>view.id==="domain-intelligence")?.group,"secondary");
+  assert.equal(normalizeView("#domain-intelligence"),"domain-intelligence");
 });
 
 test("normalizes direct hashes and falls back to overview", () => {

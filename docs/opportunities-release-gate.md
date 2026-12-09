@@ -1,3 +1,7 @@
 # Opportunities release gate
 
 Audit branch only; existing Cloudflare deploy/migrate workflows target seo-pro-v2, not this branch. Do not reuse without confirming production branch, distinct preview D1/KV bindings and Access protection for every preview alias/immutable deployment. Existing API access helper checks trusted edge header presence, not cryptographic JWT; edge protection must be validated before live deploy. Full isolated tests, fresh migration replay, baseline sync quality, property isolation and legacy incomplete-window suppression. Before preview: verify account/project and dedicated resources, backup preview DB, confirm no production binding, apply 0024/0025 only as tracked migrations, verify Access unauthorized rejection and authorized cache-only routes, check no unexpected provider calls. Test real data explicitly after user approval; no paid API requests by default. No production actions. Pending: actual preview credentials/bindings, provider configuration, real-data calibration and independent end-to-end audit.
+
+## Legacy regression reconciliation
+
+Original V3: 621/627, six failures. Two date-sensitive chart tests fixed with injected clock, real rolling window retained and future observations rejected. Domain Intelligence secondary route retained. Three migration contracts updated to verify dynamic ledger filename list and exact schema probes rather than hard-coded counts. Old preview workflow remains restricted to its existing branch; no remote migration triggered by this change.
