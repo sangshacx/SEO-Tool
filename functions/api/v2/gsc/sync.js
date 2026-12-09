@@ -1,3 +1,5 @@
+import {readGscPartitionHistory} from "../../../../src/v2/storage/gsc-history-plan.js";
+import {readBoundedJson} from "../../../../src/v2/providers/bounded-json.js";
 import { queryGscSearchAnalytics } from "../../../../src/v2/providers/google-search-console.js";
 import { getGscAccessToken } from "../../../../src/v2/gsc/connection-service.js";
 import { GSC_DIMENSION_SETS, gscSyncDates, normalizeGscSyncRequest } from "../../../../src/v2/gsc/sync-plan.js";
@@ -20,7 +22,7 @@ async function readBody(request) {
     throw error;
   }
   try {
-    const body = await request.json();
+    const body = await readBoundedJson(request,{maxBytes:8192});
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
     return body;
   } catch {
@@ -75,6 +77,7 @@ export async function onRequestPost({ request, env }) {
     siteDomain = normalizeSiteDomain(body.site_domain);
     plan = normalizeGscSyncRequest(body);
     mapping = await getGscSiteMapping(env.DB, siteDomain);
+    if (body.expected_property && body.expected_property!==mapping?.property) {throw Object.assign(new Error("Search Console mapping changed; reload the plan."),{code:"GSC_MAPPING_CHANGED",httpStatus:409});}
     if (!mapping) {
       const error = new Error("Map a Search Console property to this site before syncing.");
       error.code = "GSC_SITE_NOT_MAPPED";
@@ -90,12 +93,21 @@ export async function onRequestPost({ request, env }) {
   try {
     completedDates = await completedGscSyncDates(env.DB, {
       siteProfileId: mapping.site_profile_id,
+      property: mapping.property,
       dates: requestedDates,
       dimensionSets: plan.dimension_sets,
       minimumRowLimit: plan.row_limit_per_set,
     });
   } catch (error) {
     return gscMappedError(error, "GSC_SYNC_HISTORY_CHECK_FAILED");
+  }
+  let history=null;
+  if(body.history_partition===true){
+    if(plan.backfill_days!==1||plan.dimension_sets.length!==1||body.expected_property!==mapping.property)return gscJson({ok:false,error:{code:"INVALID_HISTORY_PARTITION",message:"History sync requires one date, one dimension and current mapped property."}},400);
+    try{history=await readGscPartitionHistory(env.DB,{siteId:mapping.site_profile_id,property:mapping.property,start:plan.target_date,end:plan.target_date});}catch(error){return gscMappedError(error,"GSC_SYNC_HISTORY_CHECK_FAILED");}
+    const last=history.get(plan.target_date+"|"+plan.dimension_sets[0]);
+    if(last?.status==="synced"||last?.status==="capped"&&last.row_limit>=plan.row_limit_per_set)completedDates.add(plan.target_date);
+    if(last?.status==="retry"&&last.row_limit>plan.row_limit_per_set)return gscJson({ok:false,error:{code:"GSC_ROW_CAP_DOWNGRADE",message:"Retry at the previous or higher row cap."}},409);
   }
   const datesToSync = requestedDates.filter((date) => !completedDates.has(date));
   const skippedDates = requestedDates.filter((date) => completedDates.has(date));
@@ -148,7 +160,9 @@ export async function onRequestPost({ request, env }) {
   let rowsReceived = 0;
   let rowsWritten = 0;
 
+  let halt=false;
   for (const targetDate of datesToSync) {
+    if(halt)break;
     const dateStartedAt = new Date().toISOString();
     const dateResults = [];
     const dateErrors = [];
@@ -211,6 +225,7 @@ export async function onRequestPost({ request, env }) {
         };
         dateErrors.push(failure);
         errors.push(failure);
+        if([401,403,429].includes(error?.httpStatus)||/QUOTA|AUTH_EXPIRED|ACCESS_DENIED/.test(failure.code)){halt=true;break;}
       }
     }
 
@@ -253,7 +268,7 @@ export async function onRequestPost({ request, env }) {
   if (!results.length && errors.length) {
     const error = new Error(errors[0].message);
     error.code = errors[0].code;
-    error.httpStatus = 502;
+    error.httpStatus = errors[0].code==="GSC_QUOTA_EXCEEDED"?429:errors[0].code==="GSC_AUTH_EXPIRED"?401:errors[0].code==="GSC_ACCESS_DENIED"?403:502;
     return gscMappedError(error, "GSC_SYNC_FAILED");
   }
 

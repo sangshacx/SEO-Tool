@@ -1,6 +1,7 @@
 const STATUS_ENDPOINT = "/api/v2/gsc/status";
 const INTELLIGENCE_ENDPOINT = "/api/v2/gsc/intelligence";
 const SYNC_ENDPOINT = "/api/v2/gsc/sync";
+const HISTORY_ENDPOINT="/api/v2/gsc/history-plan";
 
 function finite(value) {
   if (value === null || value === undefined || value === "") return null;
@@ -59,6 +60,18 @@ export function gscPerformancePanelMarkup() {
         </div>
       </div>
 
+      <details class="v2-organic-opportunity-note">
+        <summary>历史同步中心 · 28 / 56 / 90 天</summary>
+        <p>先读取本地同步记录，再手动执行下一批（最多7个单日维度请求，另有 OAuth 刷新）。不会自动循环或在后台运行。</p>
+        <label>历史周期 <select data-v2-gsc-history-days><option value="28">28天</option><option value="56">56天</option><option value="90" selected>90天</option></select></label>
+        <label>每分区行数 <select data-v2-gsc-history-limit><option value="1000">1000</option><option value="2500" selected>2500</option><option value="5000">5000</option></select></label>
+        <label><input type="checkbox" data-v2-gsc-history-joint> 国家＋设备联合维度（可选）</label>
+        <button type="button" data-v2-gsc-history-plan>检查进度 · $0</button>
+        <button type="button" data-v2-gsc-history-next disabled>同步下一批 · $0 Google API</button>
+        <p data-v2-gsc-history-status aria-live="polite"></p><progress data-v2-gsc-history-progress value="0" max="1"></progress>
+        <p data-v2-gsc-history-summary></p>
+        <div data-v2-gsc-history-batch></div>
+      </details>
       <div class="v2-gsc-performance-controls">
         <div class="v2-gsc-performance-tabs">
           <button type="button" class="active" data-v2-gsc-performance-view="queries">Queries</button>
@@ -165,6 +178,9 @@ export function mountGscPerformanceTab({
   const pageQueryUrl = section.querySelector("[data-v2-gsc-page-query-url]");
   const pageQueryBody = section.querySelector("[data-v2-gsc-page-query-body]");
   const pageQueryClose = section.querySelector("[data-v2-gsc-page-query-close]");
+  const historyDays=section.querySelector("[data-v2-gsc-history-days]"),historyLimit=section.querySelector("[data-v2-gsc-history-limit]"),historyJoint=section.querySelector("[data-v2-gsc-history-joint]"),historyCheck=section.querySelector("[data-v2-gsc-history-plan]"),historyNext=section.querySelector("[data-v2-gsc-history-next]"),historyStatus=section.querySelector("[data-v2-gsc-history-status]"),historyProgress=section.querySelector("[data-v2-gsc-history-progress]"),historySummary=section.querySelector("[data-v2-gsc-history-summary]"),historyBatch=section.querySelector("[data-v2-gsc-history-batch]");
+  let historyPlan=null,historyGeneration=0,historyBusy=false;
+  const invalidateHistory=()=>{historyGeneration++;historyPlan=null;if(historyNext)historyNext.disabled=true;if(historyStatus)historyStatus.textContent="请检查当前网站同步进度。";if(historySummary)historySummary.textContent="";historyBatch?.replaceChildren();if(historyProgress){historyProgress.max=1;historyProgress.value=0;}};
   let activeView = "queries";
   let loadedKey = null;
   let connection = null;
@@ -475,6 +491,43 @@ export function mountGscPerformanceTab({
     }
   };
 
+  const loadHistory=async()=>{
+    invalidateHistory();const id=historyGeneration,domain=ownDomain();
+    if(!domain||!isOwnSite()){if(historyStatus)historyStatus.textContent="请选择当前管理网站。";return;}
+    if(historyStatus)historyStatus.textContent="读取 D1 同步记录…";
+    try{
+      const q=new URLSearchParams({site_domain:domain,days:historyDays.value,row_limit:historyLimit.value,joint:historyJoint.checked?"1":"0"});
+      const p=await jsonFetch(fetchImpl,HISTORY_ENDPOINT+"?"+q);if(id!==historyGeneration)return;
+      historyPlan=p.data;const d=p.data,c=d.counts??{};
+      if(historyProgress){historyProgress.max=d.total||1;historyProgress.value=c.synced||0;}
+      if(historySummary)historySummary.textContent=d.start+" – "+d.end+" · 未达到行数上限 "+c.synced+"/"+d.total+" 分区 · 完整记录日期 "+d.fully_synced_days+"/"+d.days+" · 达上限 "+c.capped+" · 缺失 "+c.missing+" · 待重试 "+c.retry+" · 需提高上限 "+c.needs_higher_cap;
+      if(historyStatus)historyStatus.textContent=d.remaining_eligible?"下一批 "+d.next_batch.length+" 个分区，待处理 "+d.remaining_eligible+" 个。":"当前设置无可继续同步的分区；已达上限不等于完整数据。";
+      for(const x of d.next_batch??[]){const p=document.createElement("p");p.textContent=x.target_date+" · "+x.dimension_set+" · "+x.row_limit_per_set+" rows";historyBatch?.append(p);}
+      if(historyNext)historyNext.disabled=historyBusy||!d.next_batch?.length;
+    }catch(e){if(id===historyGeneration&&historyStatus)historyStatus.textContent=e.message||"计划读取失败";}
+  };
+  const runHistory=async()=>{
+    if(historyBusy||!historyPlan?.next_batch?.length||!isOwnSite())return;
+    const plan=historyPlan,id=historyGeneration,domain=ownDomain();historyBusy=true;
+    historyNext.disabled=true;historyCheck.disabled=true;sync.disabled=true;backfill.disabled=true;
+    let completed=0,failure=null;
+    try{
+      for(const x of plan.next_batch){
+        if(id!==historyGeneration||domain!==ownDomain()||!isOwnSite())break;
+        if(historyStatus)historyStatus.textContent="同步 "+(completed+1)+"/"+plan.next_batch.length+" · "+x.target_date+" · "+x.dimension_set;
+        const p=await jsonFetch(fetchImpl,SYNC_ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({site_domain:domain,expected_property:plan.property,target_date:x.target_date,dimension_sets:[x.dimension_set],row_limit_per_set:x.row_limit_per_set,backfill_days:1,history_partition:true})});
+        if(p.data?.status!=="success"||p.data?.errors?.length)throw Error("分区同步失败，已暂停。");
+        completed++;
+      }
+    }catch(e){failure=e.message||"同步失败";}
+    finally{
+      historyBusy=false;historyCheck.disabled=false;sync.disabled=false;backfill.disabled=false;
+      if(id===historyGeneration){await loadHistory();if(historyStatus)historyStatus.textContent="本批完成 "+completed+" 个分区。"+(failure?" 已停止："+failure:" 继续前请检查剩余进度。");}
+    }
+  };
+  for(const n of [historyDays,historyLimit,historyJoint])n?.addEventListener("change",invalidateHistory,{signal});
+  historyCheck?.addEventListener("click",loadHistory,{signal});
+  historyNext?.addEventListener("click",runHistory,{signal});
   const runSync = async (backfillDays = 1) => {
     const domain = ownDomain();
     if (!domain || !isOwnSite()) {
@@ -483,6 +536,7 @@ export function mountGscPerformanceTab({
     }
     sync.disabled = true;
     backfill.disabled = true;
+    if(historyNext)historyNext.disabled=true;if(historyCheck)historyCheck.disabled=true;
     const multiDay = backfillDays > 1;
     panelStatus(
       multiDay
@@ -507,7 +561,8 @@ export function mountGscPerformanceTab({
       const truncated = payload.data?.truncated_partitions ?? [];
       const syncedDates = payload.data?.synced_dates ?? [];
       const skippedDates = payload.data?.skipped_dates ?? [];
-      if (truncated.length) {
+      if(payload.data?.status!=="success"){panelStatus("部分同步失败，请检查历史同步中心后重试。","warning");}
+      else if (truncated.length) {
         panelStatus(
           "GSC 已同步 " + syncedDates.length + " 个日期，跳过 " + skippedDates.length +
           " 个已完成日期；" + truncated.length + " 个 date/dimension 分区达到行数上限并标记为 partial。",
@@ -528,6 +583,7 @@ export function mountGscPerformanceTab({
     } finally {
       sync.disabled = false;
       backfill.disabled = false;
+      if(historyCheck)historyCheck.disabled=false;invalidateHistory();
     }
   };
 
@@ -578,6 +634,7 @@ export function mountGscPerformanceTab({
   pageQueryClose.addEventListener("click", () => { pageQueryPanel.hidden = true; }, { signal });
 
   const reset = () => {
+    invalidateHistory();
     loadedKey = null;
     connection = null;
     pageQueryPanel.hidden = true;

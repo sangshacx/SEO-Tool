@@ -257,6 +257,7 @@ export async function readGscIntelligence(db, {
 
 export async function completedGscSyncDates(db, {
   siteProfileId,
+  property = null,
   dates,
   dimensionSets,
   minimumRowLimit,
@@ -266,21 +267,19 @@ export async function completedGscSyncDates(db, {
   const placeholders = requestedDates.map(() => "?").join(",");
   const result = await db.prepare(
     "SELECT target_date, dimension_sets_json, row_limit_per_set, status " +
-    "FROM gsc_sync_runs WHERE site_profile_id = ? AND target_date IN (" + placeholders + ") " +
-    "AND status = 'success' ORDER BY id DESC",
-  ).bind(siteProfileId, ...requestedDates).all();
+    "FROM gsc_sync_runs WHERE site_profile_id = ? " + (property ? "AND property = ? " : "") + "AND target_date IN (" + placeholders + ") " +
+    "ORDER BY id DESC",
+  ).bind(siteProfileId, ...(property?[property]:[]), ...requestedDates).all();
 
   const completed = new Set();
   const required = new Set(dimensionSets ?? []);
+  const latest=new Map();
   for (const row of result.results ?? []) {
-    if (completed.has(row.target_date)) continue;
-    if (Number(row.row_limit_per_set ?? 0) < Number(minimumRowLimit ?? 0)) continue;
-    let sets = [];
-    try { sets = JSON.parse(row.dimension_sets_json); } catch { sets = []; }
-    if (!Array.isArray(sets)) continue;
-    const available = new Set(sets);
-    if ([...required].every((set) => available.has(set))) completed.add(row.target_date);
+    let sets=[];try{sets=JSON.parse(row.dimension_sets_json);}catch{}
+    if(!Array.isArray(sets))continue;
+    for(const set of sets){const key=row.target_date+"|"+set;if(!latest.has(key))latest.set(key,row);}
   }
+  for(const date of requestedDates){if([...required].every(set=>{const r=latest.get(date+"|"+set);return r?.status==="success"&&Number(r.row_limit_per_set??0)>=Number(minimumRowLimit??0);}))completed.add(date);}
   return completed;
 }
 
