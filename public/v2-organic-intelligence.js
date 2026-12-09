@@ -174,6 +174,7 @@ export function createOrganicIntelligenceWorkspace(documentLike = document) {
       <div class="v2-organic-summary" data-v2-organic-summary>尚未加载 Organic Intelligence。</div>
     </div>
     <div class="v2-organic-panel" data-v2-organic-panel="keywords" hidden>
+      <p class="v2-organic-summary" data-v2-organic-keywords-scope>尚未加载关键词。</p>
       <div class="v2-organic-filterbar">
         <input type="search" placeholder="搜索关键词或 Ranking URL" data-v2-organic-filter="query">
         <select data-v2-organic-filter="position"><option value="">All positions</option><option value="top3">Top 3</option><option value="4-10">4–10</option><option value="11-20">11–20</option><option value="21-50">21–50</option><option value="51-100">51–100</option></select>
@@ -353,6 +354,11 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   let changesPage = 1;
   let competitorsPage = 1;
   let targetDirty = false;
+  let keywordScopeKey;
+  let keywordGeneration = 0;
+  let keywordRequestPending = false;
+  let keywordResultLoaded = false;
+  const keywordScopeLabel = section.querySelector("[data-v2-organic-keywords-scope]");
 
   const currentMode = () => organicTargetMode(target.value, context?.get?.()?.domain);
   const syncMode = () => {
@@ -371,7 +377,9 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
     body.replaceChildren();
     if (!visible.length) {
       const row = document.createElement("tr"), cell = document.createElement("td");
-      cell.colSpan = 11; cell.className = "v2-organic-empty"; cell.textContent = rows.length ? "当前筛选条件下没有关键词。" : "尚未加载关键词。"; row.append(cell); body.append(row);
+      cell.colSpan = 11; cell.className = "v2-organic-empty";
+      cell.textContent = rows.length ? "当前筛选条件下没有关键词。" : keywordResultLoaded ? "本次查询未返回关键词。" : "尚未加载关键词。";
+      row.append(cell); body.append(row);
     } else {
       visible.forEach((item) => {
         const row = document.createElement("tr");
@@ -501,13 +509,46 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
     competitorsPrevious.disabled = competitorsPage <= 1; competitorsNext.disabled = competitorsPage >= totalPages;
   };
 
-  const renderOverview = (data, meta) => {
+  const renderOverview = (data, meta, market) => {
     const organic = data?.organic ?? {}, positions = organic.positions ?? {};
     const values = { keywords:number(organic.ranked_keywords), traffic:number(organic.estimated_monthly_traffic), value:money(organic.estimated_paid_traffic_cost_usd), top3:number(positions.top_3), top10:number(positions.top_10), top20:number(positions.top_20) };
     Object.entries(values).forEach(([key,value]) => { const element = section.querySelector('[data-v2-organic-metric="' + key + '"]'); if (element) element.textContent = value; });
-    const source = meta?.cached ? "7-day cache" : "DataForSEO live";
+    const source = meta?.cached === true ? "DataForSEO · 7-day cache" : meta?.cached === false ? "DataForSEO live" : "数据来源未确认";
+    const scope = data ? [data.target, market.location_name || market.location_code, market.language_name || market.language_code, source].filter(Boolean).join(" · ") : "尚未加载关键词。";
+    keywordScopeLabel.textContent = scope;
     const update = data?.update_window?.last_updated_at ? " · SERP updated " + new Date(data.update_window.last_updated_at).toLocaleDateString("zh-CN") : "";
-    section.querySelector("[data-v2-organic-summary]").textContent = [data?.target, source, "Depth " + (meta?.cached_from_depth ?? data?.depth ?? "—"), "Returned " + (data?.returned_count ?? rows.length), "Total " + (data?.total_count ?? "—")].filter(Boolean).join(" · ") + update;
+    section.querySelector("[data-v2-organic-summary]").textContent = data
+      ? [scope, "Depth " + (meta?.requested_depth ?? data.depth ?? "—"), "Returned " + (data.returned_count ?? rows.length), "Total " + (data.total_count ?? "—")].join(" · ") + update
+      : "尚未加载 Organic Intelligence。";
+  };
+
+  const syncKeywordScope = () => {
+    const market = context?.get?.();
+    const request = {
+      target: target.value.trim(),
+      depth: Number(depth.value),
+      location_code: market?.location_code,
+      language_code: market?.language_code,
+    };
+    const key = JSON.stringify([market?.domain, request]);
+    if (key !== keywordScopeKey) {
+      keywordScopeKey = key;
+      keywordGeneration++;
+      allowPaid.checked = false;
+      if (keywordResultLoaded || keywordRequestPending) {
+        keywordResultLoaded = false;
+        rows = [];
+        page = 1;
+        translationGeneration++;
+        translationLanguage = null;
+        translatedRows.clear();
+        if (translateStatus) translateStatus.textContent = "请先加载当前市场的关键词。";
+        renderOverview(null);
+        renderTable();
+        setStatus(section, "关键词查询范围已改变，请重新分析。若之前授权实时查询，请核对费用记录。", "info");
+      }
+    }
+    return { market, request };
   };
 
   const loadCompetitors = async () => {
@@ -563,19 +604,34 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   };
 
   const load = async () => {
-    const market = context?.get?.();
-    if (!market?.location_code || !market?.language_code || !target.value.trim()) return;
+    const { market, request } = syncKeywordScope();
+    if (keywordRequestPending || !request.location_code || !request.language_code || !request.target) return;
+    const generation = keywordGeneration;
+    const allowLive = allowPaid.checked;
+    allowPaid.checked = false;
+    keywordRequestPending = true;
     run.disabled = true; setStatus(section, "正在检查兼容的 7 天缓存…", "info");
     try {
-      const response = await fetchImpl(ENDPOINT, { method:"POST", headers:{"content-type":"application/json",accept:"application/json"}, body:JSON.stringify({ target:target.value.trim(), depth:Number(depth.value), location_code:market.location_code, language_code:market.language_code, allow_live_request:allowPaid.checked }) });
+      const response = await fetchImpl(ENDPOINT, { method:"POST", headers:{"content-type":"application/json",accept:"application/json"}, body:JSON.stringify({ ...request, allow_live_request:allowLive }) });
       const payload = await response.json().catch(() => ({}));
+      syncKeywordScope();
+      if (signal.aborted || generation !== keywordGeneration) return;
       if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") { setStatus(section, "当前目标没有兼容缓存。勾选“允许本次付费请求”后再次分析，才会调用 DataForSEO。", "warning"); return; }
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "Organic Keywords 查询失败");
       translationGeneration++;translatedRows.clear();translationLanguage=market.language_code; if(translateStatus)translateStatus.textContent="源语言按本次查询市场选择："+translationLanguage+"。点击发送当前页关键词给 Globalso（可能有外部服务费用，需授权）。";
-      rows = Array.isArray(payload.data?.items) ? payload.data.items : []; page = 1; allowPaid.checked = false; renderOverview(payload.data,payload.meta); renderTable(); activateTab(section,"keywords");
+      rows = Array.isArray(payload.data?.items) ? payload.data.items : [];
+      keywordResultLoaded = true;
+      page = 1;
+      renderOverview(payload.data, payload.meta, market);
+      renderTable();
+      activateTab(section, "keywords");
       setStatus(section, payload.meta?.cached ? "Organic Keywords 已读取：缓存命中，本次费用 $0。" : "Organic Keywords 已更新：实际 API 费用已记录，结果缓存 7 天。", "success");
-    } catch (error) { setStatus(section,error?.message || "Organic Keywords 查询失败","error"); }
-    finally { run.disabled = false; }
+    } catch (error) {
+      if (!signal.aborted && generation === keywordGeneration) setStatus(section, error?.message || "Organic Keywords 查询失败", "error");
+    } finally {
+      keywordRequestPending = false;
+      run.disabled = false;
+    }
   };
 
   const opportunityCleanup = mountOrganicOpportunityTab({
@@ -610,7 +666,8 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   });
 
   form.addEventListener("submit",(event)=>{event.preventDefault();load();},{signal});
-  target.addEventListener("input",()=>{targetDirty=true;syncMode();},{signal});
+  target.addEventListener("input",()=>{targetDirty=true;syncMode();syncKeywordScope();},{signal});
+  depth.addEventListener("change",syncKeywordScope,{signal});
   section.querySelectorAll("[data-v2-organic-tab]").forEach((button)=>button.addEventListener("click",()=>activateTab(section,button.dataset.v2OrganicTab),{signal}));
   section.querySelectorAll("[data-v2-organic-filter]").forEach((field)=>field.addEventListener(field.tagName==="INPUT"?"input":"change",()=>{page=1;renderTable();},{signal}));
   section.querySelectorAll("[data-v2-organic-pages-filter]").forEach((field)=>field.addEventListener(field.tagName==="INPUT"?"input":"change",()=>{pagesPage=1;renderPages();},{signal}));
@@ -645,7 +702,8 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   next.addEventListener("click",()=>{page+=1;renderTable();},{signal});
   body.addEventListener("click",(event)=>{const button=event.target.closest("[data-v2-organic-keyword]");if(!button)return;const input=root.querySelector("#keyword");if(input){input.value=button.dataset.v2OrganicKeyword;input.dispatchEvent(new Event("input",{bubbles:true}));}if(locationLike)locationLike.hash="keywords";},{signal});
 
-  const unsubscribe = context?.subscribe?.((market)=>{if(!targetDirty || !target.value.trim()){target.value=market?.domain || "";targetDirty=false;}syncMode();}) ?? (()=>{});
+  const unsubscribe = context?.subscribe?.((market)=>{if(!targetDirty || !target.value.trim()){target.value=market?.domain || "";targetDirty=false;}syncMode();syncKeywordScope();}) ?? (()=>{});
+  syncKeywordScope();
   renderTable();
   renderPages();
   renderChanges();

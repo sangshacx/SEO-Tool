@@ -38,7 +38,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 | 模块 | 代码状态 | 本阶段证据与缺口 |
 |---|---|---|
 | SEO Overview | 已实现 | 桌面预览已加载 D1/KV 快照并显示来源、市场、语言和时间；趋势仅一个快照时明确不可用 |
-| Organic Keywords | 已实现 | API、分页/筛选相关代码和回归测试存在；需逐市场端到端数据对账 |
+| Organic Keywords | 已实现 | 修复切换查询范围时显示旧响应。从美国英语切换到意大利语的隔离浏览器样本通过，分页筛选在本地完成。CSV 和真实跨市场对账待补。 |
 | Keyword Research | 已实现 | ideas/overview/SERP weakness/competitors 端点存在；付费实时路径未触发 |
 | Keyword Mapping | 已实现 | 缓存优先页面映射已在基线提交；需浏览器导出与冲突处理验收 |
 | Topical Map | 部分实现 | cluster/content mapping 能力存在；候选主题与实际页面数已区分，仍需完整交互验收 |
@@ -76,6 +76,6 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 
 - 本机没有可用的 `python`/`py`，无法在当前工作树重跑 Python 测试。
 - 尚未连接真实 GSC 账户，也未触发 DataForSEO 实时请求。
-- 隔离 GitHub browser evidence 已通过。现有 Cloudflare 预览的移动端全流程仍待验证。
+- 项目所有者已确认用获准账号打开现有 Cloudflare 预览并看见 SEO Overview。通配策略全域覆盖、移动端真实数据全流程仍待核验。
 - README 主要描述 V2/旧阶段，后续应在不丢失历史的前提下更新入口说明。
 

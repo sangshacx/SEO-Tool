@@ -123,6 +123,49 @@ jobs:
                   assert page.locator("#backlinkGapPriority").input_value()=="all"
                   assert page.locator("#backlinkGapSort").input_value()=="opportunity"
                   assert len(gap_calls)==6 and gap_calls[5]["own_domain"]=="other.com" and not gap_calls[5]["allow_live_request"]
+                  await_scope = """async()=>{
+                      const {createOrganicIntelligenceWorkspace,mountOrganicIntelligence}=await import('/v2-organic-intelligence.js');
+                      const {createMarketContext}=await import('/v2-market-context.js');
+                      document.querySelector('.v2-app-shell').hidden=true;
+                      const root=document.createElement('div'); root.id='organic-test'; document.body.append(root);
+                      root.append(createOrganicIntelligenceWorkspace());
+                      const market=(location_code,location_name,language_code,language_name)=>({domain:'own.example',location_code,location_name,language_code,language_name});
+                      const context=createMarketContext(market(2840,'United States','en','English'));
+                      const pending=[];
+                      mountOrganicIntelligence({root,context,fetchImpl:(url,{body})=>new Promise(resolve=>pending.push({url,request:JSON.parse(body),resolve}))});
+                      window.organicFixture={
+                          switchToItaly:()=>context.set(market(2380,'Italy','it','Italian')),
+                          calls:()=>pending.map(({url,request})=>({url,request})),
+                          finish:(index,prefix)=>pending[index].resolve(new Response(JSON.stringify({
+                              ok:true,data:{target:'own.example',depth:500,items:Array.from({length:51},(_,i)=>({keyword:prefix+i,position:10}))},
+                              meta:{cached:true,actual_cost_usd:0}
+                          })))
+                      };
+                  }"""
+                  page.evaluate("(" + await_scope + ")()")
+                  organic=page.locator("#organic-test")
+                  organic.locator("[data-v2-organic-run]").click()
+                  page.evaluate("window.organicFixture.switchToItaly()")
+                  page.evaluate("window.organicFixture.finish(0, 'stale-')")
+                  organic.locator("[data-v2-organic-run]").click()
+                  assert organic.locator("[data-v2-organic-keyword]").count()==0
+                  calls=page.evaluate("window.organicFixture.calls()")
+                  assert [c["request"]["language_code"] for c in calls]==["en","it"]
+                  assert all(c["request"]["allow_live_request"] is False for c in calls)
+                  page.evaluate("window.organicFixture.finish(1, 'italia-')")
+                  organic.locator("[data-v2-organic-keyword]").first.wait_for()
+                  assert "Italy · Italian" in organic.locator("[data-v2-organic-keywords-scope]").text_content()
+                  assert organic.locator("[data-v2-organic-keyword]").count()==50
+                  organic.locator("[data-v2-organic-next]").click()
+                  assert organic.locator("[data-v2-organic-keyword]").all_text_contents()==["italia-50"]
+                  organic.locator('[data-v2-organic-filter="query"]').fill("italia-49")
+                  assert organic.locator("[data-v2-organic-keyword]").all_text_contents()==["italia-49"]
+                  assert len(page.evaluate("window.organicFixture.calls()"))==2
+                  page.screenshot(path=f"/tmp/organic-{width}.png",full_page=True)
+                  organic.locator("[data-v2-organic-target]").fill("other.example")
+                  assert organic.locator("[data-v2-organic-keyword]").count()==0
+                  page.locator("#organic-test").evaluate("(root)=>root.remove()")
+                  page.locator(".v2-app-shell").evaluate("(shell)=>shell.hidden=false")
                   assert not errors,errors
                   page.screenshot(path=f"/tmp/evidence-{width}.png",full_page=True)
                   page.close()
@@ -132,4 +175,6 @@ jobs:
         if: always()
         with:
           name: v08-evidence-browser-screenshots
-          path: /tmp/evidence-*.png
+          path: |
+            /tmp/evidence-*.png
+            /tmp/organic-*.png
