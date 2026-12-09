@@ -4,6 +4,7 @@ const OPPORTUNITY_ENDPOINT = "/api/v2/organic/opportunities";
 const PAGE_EVIDENCE_ENDPOINT = "/api/v2/organic/page-evidence";
 const TECHNICAL_EVIDENCE_ENDPOINT="/api/v2/organic/technical-evidence";
 const GA4_COMMERCIAL_ENDPOINT="/api/v2/organic/ga4-commercial";
+const VALIDATION_ENDPOINT="/api/v2/organic/validation";
 const WORKFLOW_ENDPOINT = "/api/v2/organic/action-workflow";
 
 function finite(value) {
@@ -182,6 +183,7 @@ export function organicOpportunityPanelMarkup() {
         <p class="v2-workflow-outcomes-note">Outcome 只表示完成前后观察到的 GSC 变化，不证明这些变化由该 SEO 动作造成。</p>
       </section>
 
+      <details class="v2-organic-opportunity-note" data-v2-strict-validation><summary>Strict Outcome Audit · 7 / 28 / 90 days</summary><p>同站同 GSC property，开始前与完成后等长周期；缺失数据不计为零。历史任务评分未记录版本，分组仅供观察，不自动调权。</p><label>Window <select data-v2-validation-days><option value="7">7 days</option><option value="28" selected>28 days</option><option value="90">90 days</option></select></label><button type="button" data-v2-validation-read>Read historical audit · $0</button><button type="button" data-v2-validation-capture>Capture current score snapshot · $0</button><p data-v2-validation-status aria-live="polite"></p><pre data-v2-validation-summary style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><div class="v2-organic-table-shell"><table class="v2-organic-table"><thead><tr><th>Page / query</th><th>Action</th><th>Start score</th><th>Coverage</th><th>Clicks change</th><th>Evidence</th></tr></thead><tbody data-v2-validation-rows></tbody></table></div></details>
       <section class="v2-workflow-outcomes v2-ai-prompt-outcomes" data-v2-ai-prompt-outcomes>
         <div class="v2-workflow-outcomes-head">
           <div><span>AI OUTCOME VALIDATION · D1</span><b>完成后的 Prompt mention / citation 变化</b></div>
@@ -297,6 +299,9 @@ export function mountOrganicOpportunityTab({
   const wpJson=section.querySelector("[data-v2-wp-evidence-json]"),wpStatus=section.querySelector("[data-v2-wp-evidence-status]"),wpReport=section.querySelector("[data-v2-wp-evidence-report]");
   const techKind=section.querySelector("[data-v2-tech-kind]"),techDevice=section.querySelector("[data-v2-tech-device]"),techStatus=section.querySelector("[data-v2-tech-status]"),techReport=section.querySelector("[data-v2-tech-report]");
   const ga4View=section.querySelector("[data-v2-ga4-view]"),ga4Days=section.querySelector("[data-v2-ga4-days]"),ga4Path=section.querySelector("[data-v2-ga4-path]"),ga4Status=section.querySelector("[data-v2-ga4-status]"),ga4Rows=section.querySelector("[data-v2-ga4-rows]");
+  const valDays=section.querySelector("[data-v2-validation-days]"),valStatus=section.querySelector("[data-v2-validation-status]"),valSummary=section.querySelector("[data-v2-validation-summary]"),valRows=section.querySelector("[data-v2-validation-rows]");
+  let valRequest=0;
+  const clearVal=()=>{valRequest++;if(valStatus)valStatus.textContent="";if(valSummary)valSummary.textContent="";valRows?.replaceChildren();};
   let ga4Request=0;
   const clearGa4=()=>{ga4Request++;if(ga4Status)ga4Status.textContent="";ga4Rows?.replaceChildren();};
   let evidenceRequest=0;
@@ -942,6 +947,28 @@ export function mountOrganicOpportunityTab({
   },{signal});
   section.querySelector("[data-v2-ga4-cache]")?.addEventListener("click",()=>runGa4(false),{signal});
   section.querySelector("[data-v2-ga4-run]")?.addEventListener("click",()=>runGa4(true),{signal});
+  valDays?.addEventListener("change",clearVal,{signal});
+  section.querySelector("[data-v2-validation-read]")?.addEventListener("click",async()=>{
+    clearVal();const id=valRequest,domain=hostname(target.value);
+    if(valStatus)valStatus.textContent="Reading stored GSC and workflow events…";
+    try{
+      const r=await fetchImpl(VALIDATION_ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({target:domain,days:Number(valDays?.value)})});
+      const p=await r.json();if(id!==valRequest)return;if(!r.ok||!p.ok)throw Error(p.error?.message??"Audit unavailable.");
+      const d=p.data;if(valStatus)valStatus.textContent=d.note;
+      if(valSummary)valSummary.textContent=JSON.stringify({summary:d.summary,score_snapshots:d.snapshot_count},null,2);
+      for(const x of d.rows??[]){const tr=document.createElement("tr");for(const v of [x.page+(x.query?" · "+x.query:""),x.action,x.score??"—",x.before.days+"/"+d.days+" → "+x.after.days+"/"+d.days,x.clicks_change_percent===null?"—":x.clicks_change_percent+"%",x.ready?x.observed:x.reasons.join(", ")]){const td=document.createElement("td");td.textContent=v;tr.append(td);}valRows?.append(tr);}
+    }catch(e){if(id===valRequest&&valStatus)valStatus.textContent=e.message;}
+  },{signal});
+  section.querySelector("[data-v2-validation-capture]")?.addEventListener("click",async()=>{
+    clearVal();const id=valRequest,domain=hostname(target.value),market=context?.get?.();
+    if(!domain||!market?.location_code||!market?.language_code){if(valStatus)valStatus.textContent="Select site and market.";return;}
+    if(valStatus)valStatus.textContent="Computing and saving immutable daily score snapshot…";
+    try{
+      const r=await fetchImpl(OPPORTUNITY_ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({target:domain,location_code:market.location_code,language_code:market.language_code,relevance_profile:readRelevance(domain),capture_score_snapshot:true})});
+      const p=await r.json();if(id!==valRequest)return;if(!r.ok||!p.ok||p.data?.score_snapshot?.error)throw Error(p.data?.score_snapshot?.error??p.error?.message??"Capture unavailable.");
+      const x=p.data.score_snapshot;if(valStatus)valStatus.textContent="Saved "+x.captured+" new score records · "+x.day+" · "+x.version+" (same-day duplicates preserved).";
+    }catch(e){if(id===valRequest&&valStatus)valStatus.textContent=e.message;}
+  },{signal});
   run.addEventListener("click",load,{signal});
   opportunityTab?.addEventListener("click",()=>{
     activateTab?.(section,"opportunities");
@@ -1051,7 +1078,7 @@ export function mountOrganicOpportunityTab({
     researchKeyword(nextBestResearch.dataset.v2OpportunityKeyword);
   },{signal});
 
-  const reset=()=>{clearGa4();if(ga4Path)ga4Path.value="";loadedForKey=null;syncRelevanceInputs(hostname(target.value));clearEvidence();for(const node of [evidenceUrl,evidenceKeyword,evidenceHtml,evidenceOtherUrl,evidenceOtherHtml,wpJson])if(node)node.value="";};
+  const reset=()=>{clearVal();clearGa4();if(ga4Path)ga4Path.value="";loadedForKey=null;syncRelevanceInputs(hostname(target.value));clearEvidence();for(const node of [evidenceUrl,evidenceKeyword,evidenceHtml,evidenceOtherUrl,evidenceOtherHtml,wpJson])if(node)node.value="";};
   target.addEventListener("input",reset,{signal});
   const unsubscribe=context?.subscribe?.(reset)??(()=>{});
   return ()=>unsubscribe();

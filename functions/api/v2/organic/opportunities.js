@@ -3,6 +3,8 @@ import { organicPagesCacheCandidates } from "../../../../src/v2/organic/organic-
 import { normalizeRelevanceProfile, classifyRelevance } from "../../../../src/v2/intelligence/site-relevance.js";
 import { readHistoricalCtrBaseline, buildCtrBaseline } from "../../../../src/v2/intelligence/historical-ctr.js";
 import { normalizeGscMarketScope, readGscMarketDiagnostics } from "../../../../src/v2/storage/gsc-market-diagnostics.js";
+import { saveScoreSnapshot } from "../../../../src/v2/storage/opportunity-validation.js";
+import { requireGscAccess } from "../../../../src/v2/gsc/http.js";
 import { buildOrganicOpportunities } from "../../../../src/v2/intelligence/organic-opportunities.js";
 import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
 import { normalizeRelevantPagesDomain } from "../../../../src/v2/providers/dataforseo-relevant-pages.js";
@@ -55,6 +57,7 @@ export async function onRequestPost({ request, env }) {
   try { body = await request.json(); }
   catch { return json({ ok: false, error: { code: "INVALID_JSON", message: "Request body must be valid JSON." } }, 400); }
 
+  if(body?.capture_score_snapshot===true){const denied=requireGscAccess(request);if(denied)return denied;}
   const domain = normalizeRelevantPagesDomain(body?.target ?? body?.domain);
   if (!domain) {
     return json({ ok: false, error: { code: "VALIDATION_ERROR", field: "target", message: "Enter a valid root domain." } }, 400);
@@ -334,6 +337,7 @@ export async function onRequestPost({ request, env }) {
     }));
   }
   const data = applyDecisionWorkflow(rawData, workflowRows, new Date());
+  if(body?.capture_score_snapshot===true){try{data.score_snapshot=await saveScoreSnapshot(env.DB,{siteId:managed.id,locationCode,languageCode,data:baseData,relevanceProfile});}catch{data.score_snapshot={error:"Snapshot storage unavailable; migration required."};}}
   data.analysis_scope = {dataforseo:{location_code:locationCode,language_code:languageCode},gsc:{scope:"property_global",country:null,device:null,language:null,joint_dimensions_available:false},note:"Selected market applies to DataForSEO only. Separate GSC country/device totals cannot be joined to query-page rows. Language and hreflang require independent verification."};
   if(gscMarketScope){
     try {
