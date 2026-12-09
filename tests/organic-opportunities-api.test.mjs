@@ -778,3 +778,27 @@ test("Explicit market mode never promotes site-global GSC or conflicting locale 
  assert.equal(market.data.scope_review.count,2);assert.ok(market.data.opportunities.every(x=>x.components.gsc_reality_points===0));assert.equal(market.meta.provider_requests,0);
  const global=await run("global_gsc");assert.equal(global.ok,true);assert.ok(global.data.scope_review.rows.some(x=>x.query==="betonn.sbs -beton888"));assert.ok(global.data.opportunities.some(x=>x.url===foreign));assert.ok(global.data.opportunities.every(x=>x.components.quick_win_points===0));
 });
+
+test("Market API adds only eligible country-specific query/page evidence, never global or other-country totals",async()=>{
+ const {d1}=await dashboardDatabase();await seedProfile(d1,{domain:"example.com"});
+ const site=await d1.prepare("SELECT id FROM site_profiles WHERE domain=?").bind("example.com").first();
+ const property="sc-domain:example.com",page="https://example.com/it/p/",set="query_page_country_device";
+ await saveGscMapping(d1,{siteDomain:"example.com",property,propertyType:"domain",permissionLevel:"siteOwner"});
+ const end=new Date();end.setUTCDate(end.getUTCDate()-3);
+ for(let i=0;i<28;i++){
+   const date=new Date(end);date.setUTCDate(date.getUTCDate()-i);const day=date.toISOString().slice(0,10);
+   await replaceGscAnalyticsPartition(d1,{siteProfileId:site.id,property,date:day,dimensionSet:set,rows:[
+     {query:"tpo",page,country:"ita",device:"MOBILE",clicks:1,impressions:10,position:8},
+     {query:"tpo",page,country:"usa",device:"MOBILE",clicks:100,impressions:1000,position:1},
+     {query:"unmatched",page,country:"ita",device:"DESKTOP",clicks:0,impressions:500,position:5}]});
+   await d1.prepare("INSERT INTO gsc_sync_runs(site_profile_id,property,target_date,dimension_sets_json,row_limit_per_set,status,started_at,completed_at) VALUES(?,?,?,?,?,?,?,?)").bind(site.id,property,day,JSON.stringify([set]),2500,"success",day,day).run();
+ }
+ const key=buildOrganicKeywordsCacheKey({target:"example.com",locationCode:2380,languageCode:"it",historicalSerpMode:"live",depth:500});
+ const env={DB:d1,CACHE:memoryCache({[key]:{data:{items:[{keyword:"tpo",ranking_url:page,position:8,search_volume:500,keyword_difficulty:20,estimated_traffic:10}]}}})};
+ const run=async()=> (await (await onRequestPost({request:request({target:"example.com",location_code:2380,language_code:"it",recommendation_scope:"market"}),env})).json()).data;
+ const data=await run();assert.equal(data.country_evidence.available,true);assert.equal(data.country_evidence.country,"ITA");assert.equal(data.country_evidence.matched_rows,1);
+ const item=data.opportunities.find(x=>x.url===page);assert.ok(item.components.gsc_reality_points>0);
+ assert.equal(item.gsc_query_opportunities.length,1);assert.equal(item.gsc_query_opportunities[0].impressions,280);assert.equal(item.gsc_query_opportunities[0].clicks,28);
+ await d1.prepare("UPDATE gsc_sync_runs SET truncated_sets_json=? WHERE target_date=?").bind(JSON.stringify([set]),end.toISOString().slice(0,10)).run();
+ const insufficient=await run();assert.equal(insufficient.country_evidence.available,false);assert.equal(insufficient.opportunities.find(x=>x.url===page).components.gsc_reality_points,0);
+});

@@ -124,7 +124,7 @@ export function organicOpportunityPanelMarkup() {
       </div>
 
       <div class="v2-organic-opportunity-note">
-        <span data-v2-score-scope-formula>当前市场：仅 DataForSEO 基础分。没有 GSC 时保持原基础分；全站 GSC 视图独立显示 GSC Reality，不与市场评分混合。</span>
+        <span data-v2-score-scope-formula>当前市场：DataForSEO 基础分，可追加合格国家级 GSC 证据；不混入全站 GSC。没有 GSC 时保持原基础分。</span>
       </div>
 
       <div class="v2-next-best-action" data-v2-next-best-action hidden>
@@ -805,7 +805,7 @@ export function mountOrganicOpportunityTab({
     if(baselineNode){
       const b=data?.ctr_baseline;
       const bands=Object.entries(b?.bands??{}).map(([band,v])=>band+": "+(v.eligible?(v.ctr*100).toFixed(2)+"% observed · "+v.pairs+" pairs · "+num(v.impressions)+" impressions":"insufficient / fallback"));
-      baselineNode.textContent=["GSC: property-global, all devices, language unspecified; selected market is DataForSEO only.",
+      baselineNode.textContent=[data?.recommendation_scope==="market"?(data?.country_evidence?.available?"GSC CTR: "+data.country_evidence.country+" · 全设备 · 搜索语言未验证":"当前市场暂无合格国家级 GSC 基准，不使用全站基准"):"GSC: property-global, all devices, language unspecified.",
         b?.start&&b?.end?b.start+" – "+b.end:null,b?.available?"Historical baseline available for eligible bands":"Provisional fallback",
         "History "+(b?.days??0)+"/28 days",...bands,b?.disclaimer].filter(Boolean).join(" · ");
     }
@@ -830,7 +830,7 @@ export function mountOrganicOpportunityTab({
       "Opportunity Engine "+(data?.formula?.version??"v0.1"),
       "Cache only · $0",
       missing.length ? "Missing primary: "+missing.join(", ") : "DataForSEO evidence ready",
-      data?.sources?.gsc_pages ? (data?.recommendation_scope==="market"?"GSC 已存储 · 当前市场不计分":"GSC 全站证据 · 检查覆盖天数") : "GSC optional · no stored page data",
+      data?.sources?.gsc_pages ? (data?.recommendation_scope==="market"?(data?.country_evidence?.available?"国家级 GSC 已匹配 · 全站不计分":"GSC 已存储 · 国家级证据不足"):"GSC 全站证据 · 检查覆盖天数") : "GSC optional · no stored page data",
       data?.sources?.ai_visibility ? "AI History ready · D1" : "AI History optional · no stored data",
       data?.sources?.ai_prompt_tracker ? "Prompt Tracker ready · D1" : "Prompt Tracker optional · no observations",
       data?.sources?.gsc_generative_ai ? "GSC Generative ready · D1 · property-global" : "GSC Generative optional · no first-party history",
@@ -847,7 +847,6 @@ export function mountOrganicOpportunityTab({
     const domain=hostname(target.value);
     if(!domain||!market?.location_code||!market?.language_code)return;
     syncRelevanceInputs(domain);
-    const relevanceProfile=readRelevance(domain);
     const requestedKey=scopeKey();
     run.disabled=true;setStatus?.("正在从现有 Organic 缓存计算 Opportunity Center，本次费用 $0…","info");
     try{

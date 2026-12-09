@@ -357,7 +357,7 @@ export async function onRequestPost({ request, env }) {
   const {rows:countryRows,baseline:countryBaseline,...countryMeta}=countryEvidence;
   data.country_evidence=countryMeta;
   data.relevance_storage={source:relevanceStorage,revision:savedRelevance?.revision??null,updated_at:savedRelevance?.updated_at??null,profile:savedRelevance?.profile??null,override:Object.hasOwn(body,"relevance_profile")};
-  if(recommendationScope==="market")data.disclaimer="Selected DataForSEO market plus only fresh, 28-day uncapped country-specific GSC query/page matches. GSC query language is not verified. Scores are uncalibrated triage."
+  if(recommendationScope==="market"){data.disclaimer="Selected DataForSEO market plus only fresh, 28-day uncapped country-specific GSC query/page matches. GSC query language is not verified. Scores are uncalibrated triage.";data.formula.ctr_screen="Matched country Query+Page: same-country prior 28-day baseline when eligible, otherwise provisional position-specific thresholds; never uses property-global CTR.";data.formula.confidence="Page-specific evidence, not a probability; GSC query language and business relevance remain unverified."; }
   data.ctr_baseline=recommendationScope==="market"?countryBaseline:ctrBaseline;
   data.recommendation_scope=recommendationScope;
   data.scope_review=scoped?{version:RECOMMENDATION_POLICY_VERSION,count:scoped.review_count,rows:scoped.review,note:"Held for review, not proven irrelevant. URL locale is only a hint. Page-level aggregate signals may still include unrelated queries. AI signals remain in their separate workspace."}:null;
