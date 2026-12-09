@@ -1,5 +1,9 @@
 // Quote-only fee evidence; never returns confirmed free or confirmed paid.
 const patterns=[
+ ["pricing_on_request",/\b(?:contact us for (?:pricing|rates|a quote)|pricing (?:on|upon) request|request a quote)\b/i],
+ ["membership_fee_clue",/\b(?:premium membership|annual membership|membership dues)\b/i],
+ ["website_field_clue",/\b(?:website link|link to your (?:own )?website|add your website|website URL)\b/i],
+ ["free_profile_claim",/\b(?:free (?:company |business |supplier )?profile|listing is free|list your business for free|company profile at no cost)\b/i],
  ["free_registration",/\b(?:free (?:registration|account|sign[- ]?up|trial)|register for free|sign up for free|create a free account)\b/i],
  ["free_listing_claim",/\b(?:free (?:business |company |supplier |basic )?listing|list your (?:business|company) for free|submit (?:your |a )?(?:listing|article|guest post) for free|no (?:listing|publication|submission) fee)\b/i],
  ["fee_claim",/\b(?:(?:listing|submission|publication|placement|membership|sponsorship|advertising) (?:fee|price|cost|rates?|plans?)|paid (?:listing|placement|submission|guest post|membership)|sponsored (?:post|placement|listing))\b/i],
