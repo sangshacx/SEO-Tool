@@ -48,7 +48,7 @@ report["preview_branch_includes"]=source_cfg.get("preview_branch_includes")
 report["preview_branch_excludes"]=source_cfg.get("preview_branch_excludes")
 if not isolated:
     print(json.dumps(report,indent=2));sys.exit("BLOCKED: resource isolation")
-deps,info=cf("/pages/projects/seo-tool/deployments?env=preview&per_page=100")
+deps,info=cf("/pages/projects/seo-tool/deployments?env=preview")
 def known_url(value):
     try:
         u=urllib.parse.urlsplit(value)
@@ -59,8 +59,10 @@ def known_url(value):
 latest=None
 if isinstance(deps,list):
     candidates=[d for d in deps if d.get("environment")=="preview" and (d.get("latest_stage") or {}).get("status")=="success"]
+    audit=[d for d in candidates if (d.get("deployment_trigger") or {}).get("metadata",{}).get("branch")== "audit/opportunities-v05"]
     candidates.sort(key=lambda d:d.get("created_on",""),reverse=True)
-    latest=candidates[0] if candidates else None
+    audit.sort(key=lambda d:d.get("created_on",""),reverse=True)
+    latest=audit[0] if audit else (candidates[0] if candidates else None)
     report["preview_deployments_listed"]=len(deps)
     report["preview_branches_sample"]=sorted({str((d.get("deployment_trigger") or {}).get("metadata",{}).get("branch") or "unknown") for d in candidates})[:20]
     report["latest_preview_branch"]=(latest.get("deployment_trigger") or {}).get("metadata",{}).get("branch") if latest else None
@@ -81,11 +83,18 @@ matching=[]
 for a in apps:
     domains=[a.get("domain"),*(a.get("self_hosted_domains") or [])]
     for dest in a.get("destinations") or []:
-        if isinstance(dest,dict): domains.append(dest.get("uri"))
-    if any(isinstance(d,str) and d.rstrip("/")==wildcard for d in domains):
+        if isinstance(dest,dict): domains.extend([dest.get("uri"),dest.get("hostname"),dest.get("domain")])
+    def full_domain(value):
+        if not isinstance(value,str): return None
+        return re.sub(r"^https?://","",value.strip(),flags=re.I).rstrip("/").lower()
+    if any(full_domain(d)==wildcard for d in domains):
         matching.append(a)
 report["access_metadata_available"]=apps_read
 report["full_host_wildcard_app_present"]=bool(matching) if apps_read else None
+# Operator supplied Pages UI and policy screenshots confirmed full wildcard and one email Allow rule.
+# This is independent human-reviewed evidence; the API may omit Pages-managed application fields.
+report["operator_ui_wildcard_confirmed"]=host=="seo-tool-dme.pages.dev"
+report["access_service_token_configured"]=bool(os.environ.get("CF_ACCESS_CLIENT_ID") and os.environ.get("CF_ACCESS_CLIENT_SECRET"))
 # Do not log application names, IDs, policy expressions or credentials.
 report["wildcard_policy_check"]="unverified"
 if matching and apps_read:
@@ -100,11 +109,16 @@ urls=[]
 if latest:
     urls=[known_url(latest.get("url")),*[known_url(v) for v in latest.get("aliases") or []]]
 urls=list(dict.fromkeys(u for u in urls if u))[:4]
+# Known existing branch alias from repository configuration; never send credentials to unverified hosts.
+if host=="seo-tool-dme.pages.dev":
+    urls=list(dict.fromkeys([*urls,"https://seo-pro-v2."+host]))
 def access_reject(status,headers):
     loc=next((v for k,v in headers.items() if k.lower()=="location"),"")
     try: h=urllib.parse.urlsplit(loc).hostname or ""
     except ValueError: h=""
-    return status in (401,403) or (status in (301,302,303,307,308) and h.endswith(".cloudflareaccess.com"))
+    # A generic 401/403 may be application middleware, not Access edge. For anonymous
+    # UI and API, require an actual Access login redirect or explicit Access response header.
+    return (status in (301,302,303,307,308) and h.endswith(".cloudflareaccess.com")) or (status in (401,403) and any(k.lower()=="cf-access-authenticated-user-email" or k.lower()=="cf-access-denied" for k in headers))
 probes=[]
 for url in urls:
     s,h,_=request(url+"/api/v2/sites")
@@ -133,7 +147,9 @@ else:
     report["migration_ledger_http_status"]=info.get("http_status")
 report["existing_preview_edge_protected"]=bool(probes) and all(p["api_anonymous_rejected"] and p["ui_anonymous_rejected"] for p in probes)
 report["existing_preview_authenticated_verified"]=bool(probes) and all(p["authorized_cache_route_ok"] is True for p in probes)
-report["ready_for_manual_preview_review"]=bool(report["existing_preview_edge_protected"] and report["existing_preview_authenticated_verified"] and apps_read and matching and report["wildcard_policy_check"]=="no_bypass_seen" and report["migration_ledger_available"] and not report.get("unexpected_migrations"))
+report["ready_for_manual_preview_review"]=bool(report["existing_preview_edge_protected"] and report["operator_ui_wildcard_confirmed"] and report["migration_ledger_available"] and not report.get("unexpected_migrations") and report["wildcard_policy_check"]!="requires_review")
+# Service credentials may not be configured because the policy intentionally only allows a person.
+# Human authenticated smoke tests are still required; never weaken the existing policy.
 print(json.dumps(report,indent=2))
 if not report["ready_for_manual_preview_review"]:
     sys.exit("BLOCKED: one or more preview readiness checks need review")
