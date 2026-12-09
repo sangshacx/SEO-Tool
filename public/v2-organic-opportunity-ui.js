@@ -1,4 +1,6 @@
+import {inspectPastedHtml,comparePageEvidence} from "./v2-page-evidence.js";
 const OPPORTUNITY_ENDPOINT = "/api/v2/organic/opportunities";
+const PAGE_EVIDENCE_ENDPOINT = "/api/v2/organic/page-evidence";
 const WORKFLOW_ENDPOINT = "/api/v2/organic/action-workflow";
 
 function finite(value) {
@@ -65,6 +67,20 @@ export function organicOpportunityPanelMarkup() {
         <p data-v2-gsc-market-overlap></p>
         <div class="v2-organic-table-shell"><table class="v2-organic-table"><thead><tr><th>Query</th><th>Page</th><th>Clicks</th><th>Impressions</th><th>Position</th><th>CTR</th><th>CTR Review</th></tr></thead><tbody data-v2-gsc-market-rows></tbody></table></div>
       </details>
+      <details class="v2-organic-opportunity-note" data-v2-page-evidence>
+        <summary>Page &amp; SERP Evidence · 页面诊断</summary>
+        <p>只读现有7天 SERP 缓存；输入网页源代码进行本地静态 HTML 检查。没有正文证据时不推断内容缺口。</p>
+        <label>Page URL <input type="url" data-v2-page-evidence-url placeholder="https://example.com/product/"></label>
+        <label>Keyword <input data-v2-page-evidence-keyword maxlength="80"></label>
+        <button type="button" data-v2-page-evidence-serp>Read cached SERP · $0</button>
+        <p data-v2-page-evidence-status aria-live="polite"></p>
+        <div class="v2-organic-table-shell"><table class="v2-organic-table"><thead><tr><th>Rank</th><th>URL</th><th>Title link</th><th>Snippet</th></tr></thead><tbody data-v2-page-evidence-results></tbody></table></div>
+        <label>Own page HTML source (local only)<textarea data-v2-page-evidence-html rows="5" maxlength="500000"></textarea></label>
+        <label>Comparison URL (optional)<input type="url" data-v2-page-evidence-other-url></label>
+        <label>Comparison page HTML (optional, competitor or localized variant)<textarea data-v2-page-evidence-other-html rows="5" maxlength="500000"></textarea></label>
+        <button type="button" data-v2-page-evidence-inspect>Inspect pasted HTML · $0</button>
+        <pre data-v2-page-evidence-report style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+      </details>
       <div class="v2-organic-opportunity-metrics">
         <article><span>Pages Reviewed</span><b data-v2-opportunity-count="total">—</b></article>
         <article><span>Optimize</span><b data-v2-opportunity-count="optimize">—</b></article>
@@ -97,6 +113,7 @@ export function organicOpportunityPanelMarkup() {
           <article><span>Query Source</span><b data-v2-next-best-action-source>—</b></article>
         </div>
         <div class="v2-next-best-action-buttons">
+          <button type="button" data-v2-next-best-evidence>Page &amp; SERP Evidence</button>
           <button type="button" data-v2-next-best-open-page>Open Page Keywords</button>
           <button type="button" data-v2-next-best-research>Research Recommended Query</button>
         </div>
@@ -245,6 +262,17 @@ export function mountOrganicOpportunityTab({
   const marketCountry=section.querySelector("[data-v2-gsc-market-country]");
   const marketDevice=section.querySelector("[data-v2-gsc-market-device]");
   const gscMarketScope=()=>{const country=(marketCountry?.value??"").trim().toUpperCase(),device=marketDevice?.value??"";return country||device?{country,device}:null;};
+  const evidencePanel=section.querySelector("[data-v2-page-evidence]");
+  const evidenceUrl=section.querySelector("[data-v2-page-evidence-url]");
+  const evidenceKeyword=section.querySelector("[data-v2-page-evidence-keyword]");
+  const evidenceStatus=section.querySelector("[data-v2-page-evidence-status]");
+  const evidenceRows=section.querySelector("[data-v2-page-evidence-results]");
+  const evidenceHtml=section.querySelector("[data-v2-page-evidence-html]");
+  const evidenceOtherUrl=section.querySelector("[data-v2-page-evidence-other-url]");
+  const evidenceOtherHtml=section.querySelector("[data-v2-page-evidence-other-html]");
+  const evidenceReport=section.querySelector("[data-v2-page-evidence-report]");
+  let evidenceRequest=0;
+  const clearEvidence=()=>{evidenceRequest++;if(evidenceStatus)evidenceStatus.textContent="";evidenceRows?.replaceChildren();if(evidenceReport)evidenceReport.textContent="";};
   const scopeKey = () => {
     const market = context?.get?.();
     return [hostname(target.value), market?.location_code, market?.language_code,JSON.stringify(gscMarketScope())].join(":");
@@ -806,6 +834,36 @@ export function mountOrganicOpportunityTab({
     catch{if(relevanceStatus)relevanceStatus.textContent="Browser storage unavailable; settings were not saved.";return;}
     loadedForKey=null;load();
   },{signal});
+  section.querySelector("[data-v2-next-best-evidence]")?.addEventListener("click",()=>{
+    clearEvidence();if(evidenceUrl)evidenceUrl.value=nextBestOpenPage.dataset.v2OpportunityPage||"";
+    if(evidenceKeyword)evidenceKeyword.value=nextBestResearch.dataset.v2OpportunityKeyword||"";
+    for(const node of [evidenceHtml,evidenceOtherHtml,evidenceOtherUrl])if(node)node.value="";
+    if(evidencePanel){evidencePanel.open=true;evidencePanel.scrollIntoView?.({block:"nearest"});}
+  },{signal});
+  for(const node of [evidenceUrl,evidenceKeyword,evidenceHtml,evidenceOtherUrl,evidenceOtherHtml])node?.addEventListener("input",clearEvidence,{signal});
+  section.querySelector("[data-v2-page-evidence-serp]")?.addEventListener("click",async()=>{
+    clearEvidence();const id=evidenceRequest,market=context?.get?.(),domain=hostname(target.value),page=evidenceUrl?.value,keyword=evidenceKeyword?.value;
+    if(!domain||!page||!keyword||!market?.location_code||!market?.language_code){if(evidenceStatus)evidenceStatus.textContent="Select site, market, page and keyword.";return;}
+    if(evidenceStatus)evidenceStatus.textContent="Reading cache only…";
+    try{
+      const response=await fetchImpl(PAGE_EVIDENCE_ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({target:domain,page,keyword,location_code:market.location_code,language_code:market.language_code})});
+      const payload=await response.json();if(id!==evidenceRequest)return;
+      if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Cache read failed.");
+      const d=payload.data;
+      if(evidenceStatus)evidenceStatus.textContent=[d.note,d.checked_at||d.fetched_at,d.scope?.device,"Exact page ranks: "+(d.exact_page_positions?.join(", ")||"not observed")].filter(Boolean).join(" · ");
+      for(const r of d.items??[]){
+        const tr=document.createElement("tr");for(const value of [r.position,r.url+(r.exact_page?" (target page)":r.own_site?" (own site)":""),r.title||"—",r.description||"—"]){const td=document.createElement("td");td.textContent=value;tr.append(td);}evidenceRows?.append(tr);
+      }
+    }catch(error){if(id===evidenceRequest&&evidenceStatus)evidenceStatus.textContent=error.message||"Cache read failed.";}
+  },{signal});
+  section.querySelector("[data-v2-page-evidence-inspect]")?.addEventListener("click",()=>{
+    if(!evidenceReport)return;
+    try{
+      const own=inspectPastedHtml(evidenceHtml?.value,evidenceUrl?.value);
+      const other=evidenceOtherHtml?.value?.trim()?inspectPastedHtml(evidenceOtherHtml.value,evidenceOtherUrl?.value):null;
+      evidenceReport.textContent=JSON.stringify({own,...(other?{comparison:comparePageEvidence(own,other),other}: {})},null,2);
+    }catch(error){evidenceReport.textContent=error.message||"HTML inspection failed.";}
+  },{signal});
   run.addEventListener("click",load,{signal});
   opportunityTab?.addEventListener("click",()=>{
     activateTab?.(section,"opportunities");
@@ -915,7 +973,7 @@ export function mountOrganicOpportunityTab({
     researchKeyword(nextBestResearch.dataset.v2OpportunityKeyword);
   },{signal});
 
-  const reset=()=>{loadedForKey=null;syncRelevanceInputs(hostname(target.value));};
+  const reset=()=>{loadedForKey=null;syncRelevanceInputs(hostname(target.value));clearEvidence();for(const node of [evidenceUrl,evidenceKeyword,evidenceHtml,evidenceOtherUrl,evidenceOtherHtml])if(node)node.value="";};
   target.addEventListener("input",reset,{signal});
   const unsubscribe=context?.subscribe?.(reset)??(()=>{});
   return ()=>unsubscribe();

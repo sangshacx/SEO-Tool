@@ -1,0 +1,54 @@
+name: Opportunities v0.8 browser evidence
+on:
+  push:
+    branches: [audit/opportunities-v05]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Isolated browser regression
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 --directory public >/tmp/seo-http.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              for width,height in [(390,844),(768,1024),(1440,900)]:
+                  page=browser.new_page(viewport={"width":width,"height":height})
+                  errors=[]; external=[]
+                  page.on("pageerror",lambda e:errors.append(str(e)))
+                  def route(r):
+                      if r.request.url.startswith("http://127.0.0.1:8765/api/"):r.fulfill(status=503,content_type="application/json",body='{"ok":false,"error":{"message":"Isolated test"}}')
+                      elif r.request.url.startswith("http://127.0.0.1:8765/"):r.continue_()
+                      else:external.append(r.request.url);r.abort()
+                  page.route("**/*",route)
+                  page.goto("http://127.0.0.1:8765/v2.html",wait_until="networkidle")
+                  assert page.locator(".v2-app-shell").count()
+                  result=page.evaluate("""async()=>{const m=await import('/v2-page-evidence.js');const a=m.inspectPastedHtml('<title>Own</title><link rel="canonical" href="/p"><link rel="alternate" hreflang="it" href="/it/p"><h1>Gearbox</h1><h3>Specs</h3><a href="/catalog">Catalog</a><img src="https://invalid.example/should-not-load"><script>globalThis.evidenceExecuted=true</script>','https://example.com/p');const b=m.inspectPastedHtml('<h1>Gearbox</h1><h2>Warranty</h2><link rel="alternate" hreflang="en" href="/p">','https://example.com/it/p');return {a,c:m.comparePageEvidence(a,b),executed:globalThis.evidenceExecuted===true}}""")
+                  assert result["a"]["title"]==["Own"]
+                  assert result["a"]["internal_link_count"]==1
+                  assert result["a"]["canonicals"][0]["url"]=="https://example.com/p"
+                  assert result["c"]["unmatched_headings"]==["Warranty"]
+                  assert result["c"]["reciprocal"][0]["return_link_observed"]
+                  assert not result["executed"]
+                  assert not any("should-not-load" in u for u in external)
+                  assert not errors,errors
+                  page.screenshot(path=f"/tmp/evidence-{width}.png",full_page=True)
+                  page.close()
+              browser.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v08-evidence-browser-screenshots
+          path: /tmp/evidence-*.png

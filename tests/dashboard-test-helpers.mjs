@@ -9,6 +9,7 @@ const MIGRATIONS = [
   "0007_site_profiles.sql",
   "0008_site_dashboard_snapshots.sql",
   "0009_nullable_api_usage_task_count.sql",
+  "0011_serp_competitor_pages.sql",
   "0014_gsc_connections.sql",
   "0015_gsc_search_analytics.sql",
   "0016_seo_action_workflow.sql",
