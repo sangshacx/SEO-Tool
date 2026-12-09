@@ -6,6 +6,7 @@
 - 两组新增回归覆盖路径与查询参数大小写、旧缓存兼容和跨市场错配。断网 Node 全量测试 698/698。
 - 独立分支的 Cloudflare 预检从验证通过的预览 KV 只读检查美国英语与意大利语样本。日志仅记录缓存状态、指标覆盖数量和时间，不输出关键词或数据库标识。该检查用于确认样本可用性，原始上游数据仍需独立对账。
 - [首次 KV 样本检查](https://github.com/sangshacx/SEO-Tool/actions/runs/48324894110)对两个市场均返回 HTTP 401，缓存是否存在尚未知。检查补充了对已验证预览 D1 的固定参数化 SELECT，仅统计历史快照数量和最近采集时间。
+- [预览 D1 实时覆盖检查](https://github.com/sangshacx/SEO-Tool/actions/runs/48325405796)确认美国英语与意大利语各有 1 条包含可用自然搜索模块的历史快照。最近捕获时间分别为 2026-12-09 16:28 和 16:32（香港时间）。复测 KV 仍为 HTTP 401，无法逐关键词核对。
 - [DataForSEO Ranked Keywords 字段说明](https://docs.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live/)确认自然排名使用分组位置，搜索量为月均估计值，CPC 及估算流量价值为美元。关键词指标更新时间与 SERP 更新时间分别保存。
 
 ## 2026-12-09：Organic Keywords 查询范围与用户侧预览验证
