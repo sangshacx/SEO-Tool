@@ -32,9 +32,11 @@ export function assessBacklinkOutreach(item = {}) {
   const domain = String(item.domain ?? "").toLowerCase();
   const metrics = item.metrics ?? {};
   const rank = clamp(finite(metrics.strongest_rank));
-  const spam = clamp(finite(metrics.average_spam_score));
+  const valid=x=>typeof x==="number"&&Number.isFinite(x)&&x>=0&&x<=100;
+  const spamKnown=valid(metrics.average_spam_score),brokenKnown=valid(metrics.broken_share_percent);
+  const spam=spamKnown?metrics.average_spam_score:50;
   const nofollow = clamp(finite(metrics.nofollow_share_percent));
-  const broken = clamp(finite(metrics.broken_share_percent));
+  const broken=brokenKnown?metrics.broken_share_percent:25;
   const backlinks = Math.max(0, finite(metrics.total_backlinks));
   const reasons = [];
   const riskTypes = [];
@@ -47,14 +49,16 @@ export function assessBacklinkOutreach(item = {}) {
     riskTypes.push(risk.type);
     reasons.push(risk.reason);
   }
-  if (spam >= 50) reasons.push(`Spam Score ${Math.round(spam)}，风险偏高`);
+  if(!spamKnown) reasons.push("Spam Score 未知，不判为低风险");
+  else if (spam >= 50) reasons.push(`Spam Score ${Math.round(spam)}，风险偏高`);
   else if (spam <= 10) reasons.push(`Spam Score ${Math.round(spam)}，风险较低`);
   if (rank >= 60) reasons.push(`来源 Rank ${Math.round(rank)}，权威度信号较强`);
   else if (rank < 10) reasons.push(`来源 Rank ${Math.round(rank)}，权威度证据较弱`);
-  if (nofollow >= 90) reasons.push(`Nofollow 占比 ${Math.round(nofollow)}%，传递价值有限`);
-  if (broken >= 25) reasons.push(`失效链接占比 ${Math.round(broken)}%，可用性风险较高`);
+  if (nofollow >= 90) reasons.push(`Nofollow 占比 ${Math.round(nofollow)}%，仅为链接属性线索，不单独判定价值`);
+  if(!brokenKnown) reasons.push("失效链接比例未知");
+  else if (broken >= 25) reasons.push(`失效链接占比 ${Math.round(broken)}%，可用性风险较高`);
 
-  const qualityScore = Math.round(clamp(score));
+  const qualityScore = Math.round(clamp(score,0,spamKnown&&brokenKnown?100:59));
   const hasObviousRisk = riskTypes.includes("website_value") || riskTypes.includes("directory");
   const recommendation = hasObviousRisk || qualityScore < 30 ? "skip"
     : qualityScore >= 70 ? "research_first"
@@ -63,10 +67,11 @@ export function assessBacklinkOutreach(item = {}) {
   return {
     quality_score: qualityScore,
     recommendation,
-    confidence: Math.round(clamp(55 + Math.min(25, backlinks) + (riskTypes.length * 10))),
+    confidence: Math.round(clamp(55 + Math.min(25, backlinks) + (riskTypes.length * 10),0,spamKnown&&brokenKnown?100:40)),
     risk_types: riskTypes,
     reasons,
-    version: "backlink-outreach-v0.1",
+    version: "backlink-outreach-v0.2",
+    risk_evidence_complete:spamKnown&&brokenKnown,
   };
 }
 
@@ -129,6 +134,7 @@ export function combineOutreachAssessment(quality = {}, relevance = {}, networkR
         : combined >= 35 ? "low_value"
           : "skip";
   }
+  if(quality.risk_evidence_complete===false&&recommendation==="research_first")recommendation="possible";
   return {
     quality_score: quality.quality_score ?? null,
     relevance_score: relevanceScore ?? null,
@@ -136,7 +142,8 @@ export function combineOutreachAssessment(quality = {}, relevance = {}, networkR
     confidence: Math.round((finite(quality.confidence, 0) + finite(relevance.confidence, 0)) / 2),
     risk_types: riskTypes,
     reasons,
-    version: "backlink-outreach-v0.1",
+    version: "backlink-outreach-v0.2",
+    risk_evidence_complete:quality.risk_evidence_complete??null,
   };
 }
 
