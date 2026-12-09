@@ -62,6 +62,7 @@ export function organicOpportunityPanelMarkup() {
         <label>Country <input data-v2-gsc-market-country maxlength="3" placeholder="USA"></label>
         <label>Device <select data-v2-gsc-market-device><option value="">All devices</option><option>MOBILE</option><option>DESKTOP</option><option>TABLET</option></select></label>
         <p data-v2-gsc-market-summary aria-live="polite">设置后点击 Recalculate。</p>
+        <p data-v2-gsc-market-overlap></p>
         <div class="v2-organic-table-shell"><table class="v2-organic-table"><thead><tr><th>Query</th><th>Page</th><th>Clicks</th><th>Impressions</th><th>Position</th><th>CTR</th><th>CTR Review</th></tr></thead><tbody data-v2-gsc-market-rows></tbody></table></div>
       </details>
       <div class="v2-organic-opportunity-metrics">
@@ -737,6 +738,8 @@ export function mountOrganicOpportunityTab({
     const marketBody=section.querySelector("[data-v2-gsc-market-rows]");
     const diagnostic=data?.gsc_market_diagnostics;
     if(marketSummary) marketSummary.textContent=diagnostic?[diagnostic.scope?.country||"All countries",diagnostic.scope?.device||"All devices","Language unknown",diagnostic.coverage?"Coverage "+diagnostic.coverage.current_days+"/28 days":null,diagnostic.note].filter(Boolean).join(" · "):"设置国家或设备后重算。";
+    const marketOverlap=section.querySelector("[data-v2-gsc-market-overlap]");
+    if(marketOverlap) marketOverlap.textContent=diagnostic?.coverage?.current_days===28?"Potential query overlaps: "+(diagnostic.overlap_candidates?.length??0)+" · "+(diagnostic.overlap_candidates??[]).slice(0,3).map(x=>x.query+": "+x.primary_page?.page_url+" / "+x.competing_page?.page_url).join(" | ")+" · Verify language, reciprocal hreflang, canonical and intent; not a merge recommendation.":"Overlap review requires 28 successful uncapped days.";
     if(marketBody){
       marketBody.replaceChildren();
       for(const r of diagnostic?.rows??[]){

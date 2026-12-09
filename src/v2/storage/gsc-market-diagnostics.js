@@ -43,12 +43,15 @@ export async function readGscMarketDiagnostics(db,{siteId,property,scope}) {
    .bind(siteId,property,previousStart,previousEnd,...scopeValues).all();
  const baseline=buildCtrBaseline(hist.results??[],{days:previousDays,propertyCount:1,start:previousStart,end:previousEnd,truncated:previousDays!==28});
  // Reuse statistical function but report scope explicitly; never reuse the global baseline.
- const rows=(current.results??[]).map(r=>({query:r.query_text,page:r.page_url,clicks:r.clicks,impressions:r.impressions,position:r.position,
-   ctr:r.clicks/r.impressions,ctr_screen:currentDays===28?{...ctrScreen(r,baseline),scope:"country_device"}:null}));
+ const rows=(current.results??[]).map(r=>{
+   const screen=currentDays===28?ctrScreen(r,baseline):null;
+   return {query:r.query_text,page:r.page_url,clicks:r.clicks,impressions:r.impressions,position:r.position,
+     ctr:r.clicks/r.impressions,ctr_screen:screen?{...screen,scope:"country_device"}:null};
+ });
  return {scope,language:null,available:rows.length>0,window:{start,end,previous_start:previousStart,previous_end:previousEnd},
    coverage:{current_days:currentDays,previous_days:previousDays,requested_days:28},
    rows,ctr_baseline:{...baseline,scope:"country_device",country:scope.country,device:scope.device,
      disclaimer:"Selected country/device stored top rows; query language unknown. Not a calibrated CTR benchmark."},
-   overlap_candidates:buildGscCannibalizationCandidates(current.results??[],{limit:20}).map(x=>({...x,scope:"country_device",requires_hreflang_review:true})),
+   overlap_candidates:currentDays===28?buildGscCannibalizationCandidates(current.results??[],{limit:20}).map(x=>({...x,scope:"country_device",requires_hreflang_review:true})):[],
    note:"Separate GSC-only diagnostic, not fused with DataForSEO scores. Up to 200 query-page pairs; Google top-row omissions remain. CTR recommendations require 28 successful uncapped days. Language and hreflang are not verified."};
 }
