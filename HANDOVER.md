@@ -1,0 +1,68 @@
+# SEO-Tool V3 交接记录
+
+## 2026-12-09：Backlink Gap 浏览器回归与迁移验证
+
+- 超时原因是断言未包含总页数。三页样本实际渲染为「第 1 / 3 页」等格式。已更新工作流断言和契约测试，并改为点击机会清单中的真实控件。
+- 本地 Chrome 158 使用静态页面和隔离 API 样本，覆盖 390×844、768×1024、1440×900。三组均通过缓存首页、下一页缺失保留当前结果、确认仅授权当前页、后续页回到缓存优先、上一页缺失等流程。没有页面 JavaScript 异常或整页横向溢出。
+- 使用 Node SQLite 内存数据库，开启外键检查后顺序执行 31 个迁移，`PRAGMA integrity_check` 为 `ok`，`PRAGMA foreign_key_check` 返回 0 行。此记录覆盖全新数据库。
+- 独立分支加入两个隔离工作流的 push 触发范围。等待 GitHub Runner 确认完整 browser evidence 和 full acceptance。
+
+## 2026-12-09：Codex 第一阶段审计与首轮修复
+
+### 工作位置
+
+- 独立 worktree：`C:\Users\22775\.codex\worktrees\v3-audit\SEO-Tool`
+- 分支：`codex/v3-audit-handover`
+- 起点：`d07618c9479e42d2ec853cd6ed719e9358cf6b5d`
+- 原始仓库与 `main` 未修改。
+
+### 已核验事实
+
+- 当前基线相对 `seo-pro-v3` 多 43 个提交。
+- PR #9 与 #10 是同一旧基线上的兄弟分支，不能把 #9 当作 #10 的前置依赖或整分支合并。
+- GitHub 当前代码 full-regression：692/692 通过；full-acceptance 红灯来自旧基线 6 个既有失败。
+- browser evidence 在 Backlink Gap 首页标签等待处超时，缺少失败诊断。
+- 预览 URL 在实际桌面 Chrome 可加载 Overview/Backlinks；只执行缓存分析，费用为 0 美元。
+- 当前代码包含 68 个 V2 API 文件、31 个迁移、19 个 Actions 工作流；未发现独立 MCP server。
+
+### 本轮代码修改
+
+- 修复 5 个 Windows 跨平台测试问题。
+- 增加 2 个 CI 工作流契约测试。
+- 将旧 baseline comparison 改为非阻断且写入摘要，保留当前回归的阻断语义。
+- 改善 Backlink Gap 浏览器证据的模块等待、提交方式与失败诊断。
+- 建立五份永久项目文件和实施计划。
+
+### 验证命令
+
+```powershell
+node --test tests/dashboard-refresh-preview.test.mjs tests/site-dashboard-api.test.mjs tests/site-profiles-api.test.mjs tests/site-profiles-migration.test.mjs tests/v2-market-catalog.test.mjs
+node --test tests/opportunities-ci-contract.test.mjs
+node --import ./tests/no-network-preload.mjs --test tests/*.test.mjs
+git diff --check
+```
+
+本次工作树最终验证结果：
+
+- 受影响测试：32/32 通过。
+- CI 契约测试：2/2 通过。
+- 全量断网 Node 回归：694/694 通过，0 失败，耗时约 4.85 秒。
+- JavaScript 语法扫描：356 个 `.js`/`.mjs` 文件，0 失败。
+- `git diff --check`：通过。
+- Python：本机无可用解释器，未运行；不得把 PR #9 旧分支的 6/6 记录当作当前分支结果。
+
+### 未完成/阻塞
+
+- 本机无 Python 解释器；当前工作树的 Python 测试尚未重跑。
+- browser workflow 修改尚未在 GitHub runner/Cloudflare preview 复验。
+- 移动端完整关键路径尚未完成实际验收。
+- 真实 GSC、跨市场数据对账和 DataForSEO 实时数据未验证；实时请求需要项目所有者批准。
+- 未合并分支仍需逐提交评审，尤其 Domain Intelligence 与 production preflight。
+
+### 下一位开发者的起点
+
+1. 阅读 `AGENTS.md` 和 `PROJECT_STATUS.md`，确认工作树干净及当前提交。
+2. 查看本节最终验证结果；若缺失，不得引用旧的 692/692 代替当前分支测试。
+3. 推送独立分支后运行 GitHub Actions，优先确认 full acceptance 与 browser evidence。
+4. 依据 `ROADMAP.md` 的 P0 顺序完成移动端、迁移链与来源契约，不要先增加新功能数量。
+

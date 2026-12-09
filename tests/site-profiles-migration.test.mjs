@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 const migrationUrl = new URL("../migrations/0007_site_profiles.sql", import.meta.url);
 const workflowUrl = new URL("../.github/workflows/cloudflare-preview-migrate.yml", import.meta.url);
@@ -14,7 +15,7 @@ const siteProfileColumns = [
 ];
 
 function verifyD1Names(names, expected) {
-  return spawnSync(process.execPath, [verifierUrl.pathname, ...expected], {
+  return spawnSync(process.execPath, [fileURLToPath(verifierUrl), ...expected], {
     input: JSON.stringify([{ success: true, results: names.map((name) => ({ name })) }]),
     encoding: "utf8",
   });

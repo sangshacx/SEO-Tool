@@ -1,0 +1,81 @@
+# SEO-Tool V3 项目状态
+
+更新日期：2026-12-09（Asia/Hong_Kong）  
+审计分支：`codex/v3-audit-handover`  
+审计基线：`audit/opportunities-v05` / `d07618c9479e42d2ec853cd6ed719e9358cf6b5d`
+
+## 当前结论
+
+V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 Cloudflare Pages Functions、D1/KV 存储、DataForSEO 与 GSC 集成、V2 单页前端及 31 个迁移。最新 Linux CI 的当前代码回归记录为 692/692 通过；本次接管在 Windows 暴露出 5 个跨平台测试问题并已修复，另增加 2 个 CI 契约测试。
+
+生产 `main` 未被修改；生产数据库、生产部署、现有 PR 和付费 API 均未操作。
+
+## 架构盘点
+
+- 前端：`public/v2.html` 与分模块 JavaScript/CSS；域名情报另有 `public/domain-intelligence.html`。
+- API：Cloudflare Pages Functions，`functions/api/v2/` 下 68 个端点文件；主要域包括 organic、keywords、backlinks、competitors、content、GSC、AI、dashboard。
+- 业务层：`src/v2/`，以 intelligence、storage、providers、GSC、dashboard、scoring、contracts 和 markets 分层。
+- 存储：D1 持久化 + KV 缓存；仓库含 31 个顺序迁移（`0001`–`0031`）。
+- 外部来源：DataForSEO、Google Search Console；实时 DataForSEO 路径有显式确认与费用元数据，默认可走缓存/预览。
+- CI/CD：19 个 GitHub Actions 工作流，覆盖回归、迁移、预览、浏览器证据和 Cloudflare 只读预检。
+- MCP/API：仓库未发现独立 MCP server 实现；现有能力是 HTTP API/Cloudflare Functions。MCP 仍是待定义的集成层，不能标记为已完成。
+
+## 数据真实性边界
+
+| 类型 | 识别方式 | 当前用途 |
+|---|---|---|
+| D1 | API 元数据 `source: d1` | 持久快照、配置与历史 |
+| KV 缓存 | `source: kv_cache` | 零费用快速读取与预览 |
+| 实时 | `source: live` 且显式 `allow_live_request` | 需批准的 DataForSEO 刷新 |
+| GSC | OAuth 连接、属性、同步端点 | 第一方搜索表现数据 |
+| fixture/mock | tests 内构造数据、网络预载拦截 | 仅用于测试，不得进入真实报告 |
+| 推导结果 | intelligence/scoring 模块 | 必须保留输入来源、范围和限制 |
+
+## 功能模块审计状态
+
+“已实现”表示存在前端/API/测试资产，不等于已完成生产验收。
+
+| 模块 | 代码状态 | 本阶段证据与缺口 |
+|---|---|---|
+| SEO Overview | 已实现 | 桌面预览已加载 D1/KV 快照并显示来源、市场、语言和时间；趋势仅一个快照时明确不可用 |
+| Organic Keywords | 已实现 | API、分页/筛选相关代码和回归测试存在；需逐市场端到端数据对账 |
+| Keyword Research | 已实现 | ideas/overview/SERP weakness/competitors 端点存在；付费实时路径未触发 |
+| Keyword Mapping | 已实现 | 缓存优先页面映射已在基线提交；需浏览器导出与冲突处理验收 |
+| Topical Map | 部分实现 | cluster/content mapping 能力存在；候选主题与实际页面数已区分，仍需完整交互验收 |
+| Top Pages | 已实现 | organic pages/page evidence 存在；需大数据分页排序验证 |
+| Position Changes | 已实现 | changes/history 及 UI 模块存在；需真实历史窗口对账 |
+| Backlinks | 已实现 | snapshot/details/anchors/history/monitor 等端点存在；桌面预览缓存分析为 0 美元，仍需分页导出验收 |
+| Referring Domains | 已实现 | 独立端点和测试存在；需与提供商样本对账 |
+| Competitor Analysis | 已实现 | competitor snapshot/organic competitors/UI 存在；需多国家多语言对账 |
+| Keyword Gap | 已实现 | 独立 API/UI，尚待真实数据分页验收 |
+| Opportunities | 已实现、持续优化 | 当前分支主功能；Linux 当前代码 692/692，baseline job 设计问题已修复为 advisory |
+| Google Search Console | 已实现 | OAuth、属性、映射、同步、intelligence 端点存在；不能在无用户授权下做生产连接验证 |
+| Technical SEO Audit | 部分实现 | technical evidence/validation 存在；尚未形成 Screaming Frog 级完整爬虫与覆盖报告 |
+| Content Strategy | 已实现基础能力 | clusters/brief/page mapping 存在，并包含证据检查清单；需真实站点人工复核 |
+| GEO Analysis | 部分实现 | AI visibility/prompt tracking/generative-AI GSC 路径存在；范围与置信度展示仍需专项验收 |
+| Domain Intelligence | 独立实现存在 | 独立页面/分支成果尚未全部合入当前分支，需先做差异评审 |
+| MCP / API Integration | API 已实现，MCP 未发现 | 需先定义认证、只读/写入边界和成本控制，再建设 MCP |
+
+## Git 与 PR 关系
+
+- `audit/opportunities-v05`：`d07618c`，相对 `seo-pro-v3` 前进 43 个提交。
+- `main`：相对当前开发谱系有 1 个独有提交；当前基线相对共同祖先有 792 个提交，不能直接覆盖或快进假定兼容。
+- PR #10：draft，`audit/opportunities-v05 -> seo-pro-v3`，43 个提交，GitHub 显示 unstable；是当前审计基线。
+- PR #9：draft，`fix/v3-release-verification -> seo-pro-v3`，与 PR #10 为兄弟分支，不是其依赖。PR #9 的部分工作流改动会弱化当前迁移校验，不能整体 cherry-pick。
+- 未合并分支 `feature/domain-intelligence`、`fix/v3-browser-modules`、`fix/v3-release-verification`、`ops/production-preflight` 均有独有提交，必须逐项差异评审。
+
+## CI 与浏览器证据
+
+- 当前基线 full-regression job `148297555955`：Linux/Node 22，692 tests、692 pass、0 fail。
+- full-acceptance 的失败来自固定旧 SHA `994505c` 的 baseline-comparison：627 tests、621 pass、6 fail；它不是当前 head 回归失败。本分支已把旧基线改为 advisory，当前回归仍保持阻断。
+- browser-evidence job `148297555456`：测试等待「第 1 页」，实际显示「第 1 / 3 页」。本分支修正三页断言，并通过机会清单的可见控件操作。390、768、1440 像素宽度的本地 Chrome 分页、缓存缺失和单页确认均通过，远程 CI 待复验。
+- 只读 Cloudflare preflight 与 Opportunities integration regression 在当前基线成功。
+- 实际桌面浏览器已验证开发预览可加载 Overview 和 Backlinks；缓存分析显示 1 命中、1 缺失、健康度 65、实际费用 0 美元。移动端完整流程尚未完成，不应宣称通过。
+
+## 当前限制
+
+- 本机没有可用的 `python`/`py`，无法在当前工作树重跑 Python 测试。
+- 尚未连接真实 GSC 账户，也未触发 DataForSEO 实时请求。
+- 完整 GitHub browser evidence 仍需在远端运行确认。本地结果覆盖 Backlink Gap 隔离样本。
+- README 主要描述 V2/旧阶段，后续应在不丢失历史的前提下更新入口说明。
+

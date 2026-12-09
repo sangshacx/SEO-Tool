@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, resolve } from "node:path";
 import test from "node:test";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const apiUrl = new URL("../functions/api/v2/sites/index.js", import.meta.url);
 
@@ -203,7 +203,7 @@ async function importClosure(entry) {
 }
 
 test("complete local import closure is statically free of provider, credential, usage-log and network paths", async () => {
-  const files = await importClosure(new URL(apiUrl).pathname);
+  const files = await importClosure(fileURLToPath(apiUrl));
   assert.ok([...files].some((file) => file.endsWith("registrable-domain.js")));
   assert.ok([...files].some((file) => file.endsWith("public-suffix-list.generated.js")));
   for (const file of files) {

@@ -1,0 +1,26 @@
+# Changelog
+
+本项目的重要变更记录在此。日期使用 Asia/Hong_Kong。
+
+## Unreleased
+
+### Added
+
+- 新增 `AGENTS.md`、`PROJECT_STATUS.md`、`ROADMAP.md`、`HANDOVER.md`，建立持续交接、安全与验证规范。
+- 新增 Opportunities CI 契约测试，锁定旧基线 advisory、当前回归 blocking，以及浏览器失败诊断要求。
+
+### Changed
+
+- full acceptance 工作流不再让不可变旧基线的已知失败掩盖当前分支结果；旧基线结果写入 GitHub Job Summary，当前回归仍严格阻断。
+- browser evidence 改用机会清单的可见控件，修正带总页数的 Backlink Gap 标签断言，并保留模块就绪检查和超时诊断。
+- 市场目录生成器在校验模式中统一换行符，避免 Windows CRLF 产生假性 stale 失败。
+- 多个测试使用 `fileURLToPath()` 处理 Windows 文件 URL，提高跨平台稳定性。
+
+### Fixed
+
+- 修复 Windows 上模块闭包导入、迁移校验子进程路径和市场目录校验共 5 个本地失败。
+
+### Security
+
+- 审计期间未触发付费 DataForSEO 请求、未修改生产 D1/KV、未部署生产、未合并现有 PR。
+

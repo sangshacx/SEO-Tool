@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, extname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { buildCompetitorSnapshotCacheKey, buildKeywordGapCacheKey } from "../src/v2/dashboard/cache-keys.js";
 import { backlinkGapCacheKey } from "../src/v2/backlinks/domain.js";
@@ -368,7 +369,7 @@ test("GET requires Access, rejects cross-origin requests, and returns structured
 });
 
 test("dashboard GET import closure stays free of providers, credentials, usage logging, and network calls", async () => {
-  const files = await importClosure(new URL(apiUrl).pathname);
+  const files = await importClosure(fileURLToPath(apiUrl));
   for (const file of files) {
     const source = await readFile(file, "utf8");
     assert.doesNotMatch(source, /\bfetch\s*\(|DATAFORSEO_(?:LOGIN|PASSWORD)|recordApiUsage|api_usage/i, file);

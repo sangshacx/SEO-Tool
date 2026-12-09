@@ -1,0 +1,37 @@
+# SEO-Tool V3 路线图
+
+更新日期：2026-12-09（Asia/Hong_Kong）
+
+## P0：发布可信度与数据安全
+
+- 推送独立审计分支并重跑 full-regression、browser evidence、preview preflight。
+- 完成桌面与移动端关键路径：导航、分页、筛选、排序、图表、导出、空态和错误态。
+- 对 D1/KV/live/GSC/fixture 建立统一来源、时间、市场、语言、置信度/限制展示契约。
+- 31 个迁移已在全新内存 SQLite 顺序通过。继续核查 Cloudflare 预览与生产的实际绑定隔离。
+- 逐项评审 PR #9、#10 和四个未合并分支，建立可采纳提交清单，禁止整分支盲合并。
+
+## P1：核心分析可用性
+
+- Organic/Top Pages/Position Changes：大数据分页、稳定排序、时间窗口与提供商样本对账。
+- Keywords/Mapping/Topical Map：多国家多语言、意图与聚类证据、映射冲突、批量导出。
+- Backlinks/Referring Domains/Gap：缓存优先、来源证据、丢失/新增历史、导出与外联工作流。
+- Competitors/Opportunities：统一筛选与优先级解释，展示计算输入和局限，不发明行业阈值。
+- GSC：OAuth 安全、属性范围、增量同步、查询/页面/国家/设备维度与数据延迟说明。
+
+## P2：深度分析
+
+- Technical SEO：定义可复现的爬取范围、robots/canonical/status/indexability/结构化数据检查和证据导出。
+- Content Strategy：真实 SERP/GSC/现有页面交叉验证、内容重复/蚕食提示与人工确认门槛。
+- GEO/AI Visibility：区分观察、模型推断与第一方点击证据，明确样本、模型、时间和置信度。
+- Domain Intelligence：评审独有分支，按测试和迁移依赖拆分整合。
+
+## P3：集成与运营
+
+- 在 HTTP API 稳定后设计 MCP：认证、租户隔离、只读默认、写入确认、成本预算和审计日志。
+- 建立可下载分析报告，包含数据来源、采集时间、市场语言、限制和费用摘要。
+- 增加预览环境长期回归、费用上限告警、缓存命中率和数据新鲜度监控。
+
+## 完成标准
+
+每项功能只有在当前提交的自动测试、真实浏览器流程、来源/范围/限制展示和交接文档均有证据时才可标记完成。生产发布另需项目所有者明确批准。
+
