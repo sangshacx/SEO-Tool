@@ -183,6 +183,7 @@ export function createOrganicIntelligenceWorkspace(documentLike = document) {
         <input type="number" min="0" max="100" step="1" placeholder="Max KD" data-v2-organic-filter="maxKd">
         <select data-v2-organic-filter="action"><option value="">All actions</option><option value="protect">Protect</option><option value="quick_win">Quick Win</option><option value="recover">Recover</option><option value="reclaim">Reclaim</option><option value="improve">Improve</option><option value="monitor">Monitor</option><option value="study_winner">Study Winner</option><option value="study_gain">Study Gain</option><option value="competitor_weakness">Competitor Weakness</option><option value="gap_opportunity">Gap Opportunity</option><option value="study">Study</option></select>
       </div>
+      <div class="v2-organic-filterbar"><button type="button" data-v2-organic-translate disabled>翻译当前页关键词</button><span data-v2-organic-translate-status aria-live="polite">按需将当前页关键词发送至 Globalso，原始指标不变。需独立服务授权。</span></div>
       <div class="v2-organic-table-shell">
         <table class="v2-organic-table"><thead><tr><th>Keyword</th><th>Intent</th><th>Position</th><th>Movement</th><th>Traffic</th><th>Volume</th><th>KD</th><th>CPC</th><th>Ranking URL</th><th>SERP Features</th><th>Action</th></tr></thead>
           <tbody data-v2-organic-body><tr><td colspan="11" class="v2-organic-empty">尚未加载关键词。</td></tr></tbody>
@@ -341,6 +342,8 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   const competitorsCountLabel = section.querySelector("[data-v2-organic-competitors-count]");
   const controller = new AbortController();
   const signal = controller.signal;
+  const translateButton=section.querySelector("[data-v2-organic-translate]"),translateStatus=section.querySelector("[data-v2-organic-translate-status]");
+  let translationLanguage=null,translatedRows=new Map(),translationGeneration=0,translationBusy=false;
   let rows = [];
   let pageRows = [];
   let changeRows = [];
@@ -373,7 +376,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
       visible.forEach((item) => {
         const row = document.createElement("tr");
         const keywordCell = document.createElement("td"), keywordButton = document.createElement("button");
-        keywordButton.type = "button"; keywordButton.className = "v2-organic-keyword"; keywordButton.textContent = item.keyword || "—"; keywordButton.dataset.v2OrganicKeyword = item.keyword || ""; keywordCell.append(keywordButton);
+        keywordButton.type = "button"; keywordButton.className = "v2-organic-keyword"; keywordButton.textContent = item.keyword || "—"; keywordButton.dataset.v2OrganicKeyword = item.keyword || ""; keywordCell.append(keywordButton);const translated=translatedRows.get(item.keyword);if(translated){const zh=document.createElement("div");zh.className="v2-organic-translation";zh.style.cssText="font-size:12px;opacity:.78;margin-top:4px;white-space:normal;overflow-wrap:anywhere";zh.textContent=translated;keywordCell.append(zh);}
         const intentCell = document.createElement("td"); intentCell.textContent = item.intent?.primary || "—";
         const positionCell = document.createElement("td"); positionCell.textContent = number(item.position);
         const movementCell = document.createElement("td"), movement = formatOrganicMovement(item); movementCell.textContent = movementText(item); movementCell.dataset.movement = movement.code;
@@ -391,6 +394,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
     countLabel.textContent = filtered.length + " / " + rows.length + " rows";
     pageLabel.textContent = "Page " + page + " / " + totalPages;
     previous.disabled = page <= 1; next.disabled = page >= totalPages;
+    if(translateButton)translateButton.disabled=translationBusy||!translationLanguage||!visible.some(x=>typeof x.keyword==="string"&&x.keyword.trim());
   };
 
   const renderPages = () => {
@@ -567,6 +571,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
       const payload = await response.json().catch(() => ({}));
       if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") { setStatus(section, "当前目标没有兼容缓存。勾选“允许本次付费请求”后再次分析，才会调用 DataForSEO。", "warning"); return; }
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "Organic Keywords 查询失败");
+      translationGeneration++;translatedRows.clear();translationLanguage=market.language_code; if(translateStatus)translateStatus.textContent="源语言按本次查询市场选择："+translationLanguage+"。点击发送当前页关键词给 Globalso（可能有外部服务费用，需授权）。";
       rows = Array.isArray(payload.data?.items) ? payload.data.items : []; page = 1; allowPaid.checked = false; renderOverview(payload.data,payload.meta); renderTable(); activateTab(section,"keywords");
       setStatus(section, payload.meta?.cached ? "Organic Keywords 已读取：缓存命中，本次费用 $0。" : "Organic Keywords 已更新：实际 API 费用已记录，结果缓存 7 天。", "success");
     } catch (error) { setStatus(section,error?.message || "Organic Keywords 查询失败","error"); }
@@ -628,6 +633,14 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   pagesPrevious.addEventListener("click",()=>{if(pagesPage>1){pagesPage-=1;renderPages();}},{signal});
   pagesNext.addEventListener("click",()=>{pagesPage+=1;renderPages();},{signal});
   pagesBody.addEventListener("click",(event)=>{const button=event.target.closest("[data-v2-organic-page-url]");if(!button)return;target.value=button.dataset.v2OrganicPageUrl;targetDirty=true;syncMode();activateTab(section,"keywords");load();},{signal});
+  translateButton?.addEventListener("click",async()=>{
+    if(translationBusy||!translationLanguage)return;
+    const texts=[...new Set(filterOrganicKeywordRows(rows,filtersFrom(section),currentMode()).slice((page-1)*PAGE_SIZE,page*PAGE_SIZE).map(x=>x.keyword).filter(x=>typeof x==="string"&&x.trim()))];
+    if(!texts.length)return;
+    const gen=translationGeneration,language=translationLanguage;translationBusy=true;renderTable();
+    try{if(translateStatus)translateStatus.textContent="正在请求翻译…";const r=await fetchImpl("/api/v2/translation",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({texts,source_language:language,allow_provider_request:true})});const p=await r.json();if(gen!==translationGeneration||signal.aborted)return;if(!r.ok||!p.ok)throw Error(p.error?.message??"翻译失败");for(const x of p.data.translations??[])if(texts.includes(x.text)&&typeof x.translation==="string")translatedRows.set(x.text,x.translation);if(translateStatus)translateStatus.textContent=(p.meta.cached?"缓存命中":"请求 "+p.meta.provider_requests+" 次")+" · 提交字符 "+p.meta.submitted_characters+" · 翻译仅供阅读";
+    }catch(e){if(gen===translationGeneration&&translateStatus)translateStatus.textContent=e.message;}finally{translationBusy=false;if(!signal.aborted)renderTable();}
+  },{signal});
   previous.addEventListener("click",()=>{if(page>1){page-=1;renderTable();}},{signal});
   next.addEventListener("click",()=>{page+=1;renderTable();},{signal});
   body.addEventListener("click",(event)=>{const button=event.target.closest("[data-v2-organic-keyword]");if(!button)return;const input=root.querySelector("#keyword");if(input){input.value=button.dataset.v2OrganicKeyword;input.dispatchEvent(new Event("input",{bubbles:true}));}if(locationLike)locationLike.hash="keywords";},{signal});

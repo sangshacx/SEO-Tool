@@ -24,6 +24,7 @@ const MIGRATIONS = [
   "0026_seo_site_relevance_profiles.sql",
   "0027_gsc_sync_guard.sql",
   "0028_backlink_prospect_research.sql",
+  "0029_translation_daily_usage.sql",
 ];
 
 export function d1For(database, { before, after } = {}) {
