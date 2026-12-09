@@ -20,7 +20,7 @@ jobs:
         run: |
           python -m http.server 8765 --bind 127.0.0.1 --directory public >/tmp/seo-http.log 2>&1 &
           python - <<'PY'
-          import json
+          import csv, json
           from playwright.sync_api import sync_playwright
           with sync_playwright() as p:
               browser=p.chromium.launch()
@@ -58,7 +58,11 @@ jobs:
                       b=r.request.post_data_json;gap_calls.append(b);off=b["offset"]
                       if off==25 and not b["allow_live_request"]:
                           r.fulfill(status=409,content_type="application/json",body=json.dumps({"ok":False,"error":{"code":"LIVE_REQUEST_CONFIRMATION_REQUIRED"}}));return
-                      data={"own_domain":b["own_domain"],"competitor_domains":b["competitor_domains"],"items":[{"domain":"page-"+str(off)+".com","competitors":[],"metrics":{},"opportunity":{"score":50}}],"summary":{},"pagination":{"offset":off,"limit":25,"page":off//25+1,"total_pages":3,"total_count":60,"items_count":1,"has_previous":off>0,"has_next":off<50}}
+                      items=[
+                          {"domain":f"journal-{off}.example","competitors":[],"metrics":{"total_backlinks":10},"opportunity":{"score":82}},
+                          {"domain":f"directory-{off}.example","competitors":[],"metrics":{"total_backlinks":50},"opportunity":{"score":60}},
+                      ]
+                      data={"own_domain":b["own_domain"],"competitor_domains":b["competitor_domains"],"items":items,"summary":{},"pagination":{"offset":off,"limit":25,"page":off//25+1,"total_pages":3,"total_count":60,"items_count":len(items),"has_previous":off>0,"has_next":off<50}}
                       r.fulfill(status=200,content_type="application/json",body=json.dumps({"ok":True,"data":data,"meta":{"cached":not b["allow_live_request"],"actual_cost_usd":0}}))
                   page.route("**/api/v2/backlinks/gap",gap_route)
                   page.evaluate("location.hash = 'opportunities'")
@@ -76,6 +80,23 @@ jobs:
                       state["gap_calls"]=gap_calls
                       print("BROWSER_EVIDENCE_STATE",json.dumps(state,ensure_ascii=False))
                       raise
+                  gap_rows=page.locator("#backlinkGapBody .refdomainlink")
+                  gap_filter=page.locator("#backlinkGapFilter")
+                  gap_export=page.locator("#backlinkGapExport")
+                  page.locator("#backlinkGapSort").select_option("backlinks")
+                  assert gap_rows.all_text_contents()==["directory-0.example","journal-0.example"]
+                  gap_filter.fill("no-match")
+                  assert gap_rows.count()==0 and gap_export.is_disabled()
+                  assert page.locator("#backlinkGapNext").is_enabled()
+                  gap_filter.fill("journal")
+                  page.locator("#backlinkGapPriority").select_option("high")
+                  assert gap_rows.all_text_contents()==["journal-0.example"]
+                  with page.expect_download() as csv_file:
+                      gap_export.click()
+                  with csv_file.value.path().open(encoding="utf-8-sig", newline="") as stream:
+                      assert [row["Referring Domain"] for row in csv.DictReader(stream)]==["journal-0.example"]
+                  assert csv_file.value.suggested_filename=="backlink-gap-own.com-page-1.csv"
+                  assert len(gap_calls)==1
                   page.locator("#backlinkGapNext").click()
                   page.wait_for_function("document.getElementById('backlinkGapPagerNotice').dataset.state==='cache_miss'")
                   assert page.locator("#backlinkGapPageLabel").text_content() == "第 1 / 3 页"
@@ -85,12 +106,23 @@ jobs:
                   page.locator("#backlinkGapPagerNotice button").click()
                   page.wait_for_function("document.getElementById('backlinkGapPageLabel').textContent === '第 2 / 3 页'")
                   assert gap_calls[2]["offset"]==25 and gap_calls[2]["allow_live_request"]
+                  assert gap_filter.input_value()=="journal"
+                  assert page.locator("#backlinkGapPriority").input_value()=="high"
+                  assert page.locator("#backlinkGapSort").input_value()=="backlinks"
+                  assert gap_rows.all_text_contents()==["journal-25.example"]
                   page.locator("#backlinkGapNext").click()
                   page.wait_for_function("document.getElementById('backlinkGapPageLabel').textContent === '第 3 / 3 页'")
                   assert gap_calls[3]["offset"]==50 and not gap_calls[3]["allow_live_request"]
                   page.locator("#backlinkGapPrev").click()
                   page.wait_for_function("document.getElementById('backlinkGapPagerNotice').dataset.state==='cache_miss'")
                   assert gap_calls[4]["offset"]==25 and not gap_calls[4]["allow_live_request"]
+                  page.locator("#backlinkGapOwn").fill("other.com")
+                  page.locator("#backlinkGapBtn").click()
+                  page.wait_for_function("document.getElementById('backlinkGapPageLabel').textContent === '第 1 / 3 页'")
+                  assert gap_filter.input_value()==""
+                  assert page.locator("#backlinkGapPriority").input_value()=="all"
+                  assert page.locator("#backlinkGapSort").input_value()=="opportunity"
+                  assert len(gap_calls)==6 and gap_calls[5]["own_domain"]=="other.com" and not gap_calls[5]["allow_live_request"]
                   assert not errors,errors
                   page.screenshot(path=f"/tmp/evidence-{width}.png",full_page=True)
                   page.close()

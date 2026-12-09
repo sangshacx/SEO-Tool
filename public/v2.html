@@ -226,6 +226,7 @@ async function loadGapSourceEvidence(item){
 function renderBacklinkGapRows(){
   const body=document.getElementById("backlinkGapBody"),rows=visibleBacklinkGap(),view=window.BacklinkGapView;
   body.replaceChildren();
+  document.getElementById("backlinkGapExport").disabled = rows.length === 0;
   rows.forEach(item=>{
     const tr=document.createElement("tr"),pick=document.createElement("td"),check=document.createElement("input"),domainCell=document.createElement("td"),link=document.createElement("a"),competitors=document.createElement("div");
     check.type="checkbox";check.className="rowcheck";check.checked=selectedBacklinkGap.has(item.domain);check.setAttribute("aria-label","选择 "+item.domain);check.addEventListener("change",()=>{check.checked?selectedBacklinkGap.add(item.domain):selectedBacklinkGap.delete(item.domain);updateBacklinkGapSelected()});pick.appendChild(check);tr.appendChild(pick);
@@ -239,7 +240,32 @@ function renderBacklinkGapRows(){
   if(!rows.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=10;td.className="emptyrow";td.textContent="当前筛选条件下没有外链机会";tr.appendChild(td);body.appendChild(tr)}
   updateBacklinkGapSelected();text("backlinkGapMeta",(backlinkGapData?.own_domain||"—")+" 排除 · "+rows.length+" / "+(backlinkGapData?.items?.length||0)+" 条可见 · "+(backlinkGapMeta.cached?"7 天缓存":"DataForSEO 实时")+" · 本次 "+money(backlinkGapMeta.actual_cost_usd)+" · "+(backlinkGapData?.disclaimer||""));
 }
-function renderBacklinkGap(data,meta){const ep=document.getElementById("gapSourceEvidence");if(ep){ep.hidden=true;ep.replaceChildren();}backlinkGapData=data;backlinkGapMeta=meta;selectedBacklinkGap.clear();const page=data.pagination||{},summary=data.summary||{};text("backlinkGapTotal",num(page.total_count));text("backlinkGapShown",num(page.items_count));text("backlinkGapHigh",num(summary.high_priority_domains));text("backlinkGapMulti",num(summary.multi_competitor_domains));text("backlinkGapAverage",safeCell(summary.average_opportunity_score));text("backlinkGapPageLabel","第 "+page.page+(page.total_pages?" / "+page.total_pages:"")+" 页");document.getElementById("backlinkGapPrev").disabled=!page.has_previous;document.getElementById("backlinkGapNext").disabled=!page.has_next;document.getElementById("backlinkGapFilter").value="";document.getElementById("backlinkGapPriority").value="all";document.getElementById("backlinkGapSort").value="opportunity";document.getElementById("backlinkGapExport").disabled=!(data.items||[]).length;renderBacklinkGapRows();document.getElementById("backlinkGapResult").classList.remove("hidden")}
+function renderBacklinkGap(data, meta, identity) {
+  const evidence = document.getElementById("gapSourceEvidence");
+  if (evidence) {
+    evidence.hidden = true;
+    evidence.replaceChildren();
+  }
+  if (displayedGapIdentity !== identity) {
+    document.getElementById("backlinkGapFilter").value = "";
+    document.getElementById("backlinkGapPriority").value = "all";
+    document.getElementById("backlinkGapSort").value = "opportunity";
+  }
+  displayedGapIdentity = identity;
+  backlinkGapData = data;
+  backlinkGapMeta = meta;
+  selectedBacklinkGap.clear();
+  const page = data.pagination || {};
+  const summary = data.summary || {};
+  text("backlinkGapTotal", num(page.total_count));
+  text("backlinkGapShown", num(page.items_count));
+  text("backlinkGapHigh", num(summary.high_priority_domains));
+  text("backlinkGapMulti", num(summary.multi_competitor_domains));
+  text("backlinkGapAverage", safeCell(summary.average_opportunity_score));
+  text("backlinkGapPageLabel", "第 " + page.page + (page.total_pages ? " / " + page.total_pages : "") + " 页");
+  renderBacklinkGapRows();
+  document.getElementById("backlinkGapResult").classList.remove("hidden");
+}
 function gapQueryIdentity(){return JSON.stringify([document.getElementById("backlinkGapOwn").value.trim().toLowerCase(),backlinkGapCompetitors().map(x=>x.toLowerCase()).sort(),Number(document.getElementById("backlinkGapLimit").value)]);}
 let displayedGapIdentity=null;
 function gapPagerNotice(message,kind="info",retry=null){
@@ -266,7 +292,7 @@ async function requestBacklinkGap(offset=0,options={}){
   message("第 "+targetPage+" 页没有缓存，"+(old?"仍显示第 "+old+" 页。":"暂未加载数据。")+" 本次未产生 DataForSEO 费用。可单独授权该页查询。","cache_miss",{page:targetPage,offset,identity});return;
  }
  if(!response.ok||!result.ok)throw new Error(result.error?.message||"Backlink Gap 查询失败");
- renderBacklinkGap(result.data,result.meta||{});displayedGapIdentity=identity;
+ renderBacklinkGap(result.data,result.meta||{},identity);
  const prospectOwn=document.getElementById("prospectOwn"),newOwn=result.data.own_domain||own;if(prospectOwn.value!==newOwn){invalidateProspectView();prospectOwn.value=newOwn;}
  message("已加载第 "+targetPage+" 页 · "+(window.BacklinkGapView?.backlinkGapStatusMessage?.(result.meta||{})||"外链机会读取成功。"),"success");
  void loadUsage();

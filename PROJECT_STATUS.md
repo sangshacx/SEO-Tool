@@ -44,7 +44,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 | Topical Map | 部分实现 | cluster/content mapping 能力存在；候选主题与实际页面数已区分，仍需完整交互验收 |
 | Top Pages | 已实现 | organic pages/page evidence 存在；需大数据分页排序验证 |
 | Position Changes | 已实现 | changes/history 及 UI 模块存在；需真实历史窗口对账 |
-| Backlinks | 已实现 | snapshot/details/anchors/history/monitor 等端点存在；桌面预览缓存分析为 0 美元，仍需分页导出验收 |
+| Backlinks | 已实现 | 桌面预览缓存分析为 0 美元。Backlink Gap 跨页保留筛选及排序、仅导出可见行，已在三种视口用隔离数据验证。真实预览移动端验收仍受 Access 核验限制。 |
 | Referring Domains | 已实现 | 独立端点和测试存在；需与提供商样本对账 |
 | Competitor Analysis | 已实现 | competitor snapshot/organic competitors/UI 存在；需多国家多语言对账 |
 | Keyword Gap | 已实现 | 独立 API/UI，尚待真实数据分页验收 |
