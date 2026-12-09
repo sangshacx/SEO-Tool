@@ -279,6 +279,9 @@ export function mountOrganicOpportunityTab({
     gsc_generative_ai: section.querySelector('[data-v2-opportunity-source="gsc_generative_ai"]'),
   };
   let loadedForKey = null;
+  let observedScopeKey;
+  let scopeGeneration = 0;
+  let requestPending = false;
   const relevanceFields = ["product_terms","buyer_terms","exclude_terms"];
   const relevanceStatus = section.querySelector("[data-v2-relevance-status]");
   const relevanceSave = section.querySelector("[data-v2-relevance-save]");
@@ -325,7 +328,7 @@ export function mountOrganicOpportunityTab({
   const recommendationScope=()=>recommendationSelect?.value==="global_gsc"?"global_gsc":"market";
   const scopeKey = () => {
     const market = context?.get?.();
-    return [hostname(target.value), market?.location_code, market?.language_code,recommendationScope(),JSON.stringify(gscMarketScope())].join(":");
+    return JSON.stringify([hostname(target.value), market?.domain, market?.location_code, market?.language_code, recommendationScope(), gscMarketScope()]);
   };
 
   const renderSources = (data) => {
@@ -336,6 +339,10 @@ export function mountOrganicOpportunityTab({
       if (!card || !status) continue;
       card.dataset.available = evidence?.available ? "true" : "false";
       card.dataset.optional = ["ai_visibility","ai_prompt_tracker","gsc_generative_ai"].includes(source)?"true":"false";
+      if (!data) {
+        status.textContent = "待加载";
+        continue;
+      }
       if (source === "gsc_pages") {
         status.textContent = evidence?.available
           ? ((evidence.coverage?.current_days??0)<28?"Partial · ":"Ready · ") + (evidence.latest_date ?? "stored") + " · " + (evidence.coverage?.current_days ?? 0) + "/" + (evidence.coverage?.requested_days ?? 28) + " days"
@@ -362,7 +369,7 @@ export function mountOrganicOpportunityTab({
     const counts = summarizeOpportunityCounts(data);
     Object.entries(counts).forEach(([key,value]) => {
       const node = section.querySelector('[data-v2-opportunity-count="' + key + '"]');
-      if (node) node.textContent = num(value);
+      if (node) node.textContent = data ? num(value) : "—";
     });
   };
 
@@ -729,7 +736,7 @@ export function mountOrganicOpportunityTab({
       const row=document.createElement("tr"),cell=document.createElement("td");
       cell.colSpan=12;cell.className="v2-organic-empty";
       const globalScope = data?.recommendation_scope === "global_gsc";
-      cell.textContent = !data?.ready && globalScope
+      cell.textContent = !data ? "请加载当前范围的推荐。" : !data.ready && globalScope
         ? "全站 GSC 暂无可用证据。请检查 GSC 数据及日期覆盖。"
         : !data?.ready && data?.missing_sources?.length
           ? "证据不足：请检查上方标记为缺少缓存的报表。"
@@ -799,11 +806,11 @@ export function mountOrganicOpportunityTab({
   const render = (data) => {
     renderSources(data);
     const formulaNode=section.querySelector("[data-v2-score-scope-formula]");
-    if(formulaNode)formulaNode.textContent=data?.recommendation_scope==="global_gsc"?"全站 GSC：GSC Reality 证据分（最多20）；关键词竞争审核采用独立评分，不可与市场分数直接比较。":"当前市场：DataForSEO 基础分 + 合格国家级 GSC 证据（最多20），总分最高100。"+(data?.country_evidence?.available?" 已匹配 "+data.country_evidence.matched_rows+" 条 "+data.country_evidence.country+" 关键词页面记录。":" 当前无合格国家级证据。")+" 没有 GSC 时保持原基础分。";
+    if(formulaNode)formulaNode.textContent=!data?"":data.recommendation_scope==="global_gsc"?"全站 GSC：GSC Reality 证据分（最多20）；关键词竞争审核采用独立评分，不可与市场分数直接比较。":"当前市场：DataForSEO 基础分 + 合格国家级 GSC 证据（最多20），总分最高100。"+(data.country_evidence?.available?" 已匹配 "+data.country_evidence.matched_rows+" 条 "+data.country_evidence.country+" 关键词页面记录。":" 当前无合格国家级证据。")+" 没有 GSC 时保持原基础分。";
     const scopeNote=section.querySelector("[data-v2-recommendation-scope-note]");
-    if(scopeNote)scopeNote.textContent=data?.analysis_scope?.note??"当前市场只使用 DataForSEO 缓存。";
+    if(scopeNote)scopeNote.textContent=!data?"范围已改变，请加载当前范围的推荐。":data.analysis_scope?.note??"";
     const reviewSummary=section.querySelector("[data-v2-scope-review-summary]"),reviewRows=section.querySelector("[data-v2-scope-review-rows]");
-    if(reviewSummary)reviewSummary.textContent=(data?.scope_review?.count??0)+" 条待核查线索 · 不等于已确认垃圾词或语言错误。";
+    if(reviewSummary)reviewSummary.textContent=data?(data.scope_review?.count??0)+" 条待核查线索 · 不等于已确认垃圾词或语言错误。":"";
     if(reviewRows){reviewRows.replaceChildren();for(const x of data?.scope_review?.rows??[]){const p=document.createElement("p");p.textContent=[x.query,x.page,({url_locale_hint_differs:"URL语言线索不同",domain_like_query_unverified:"域名型搜索词，相关性待核查",cross_locale_overlap_hreflang_review:"不同语言版本，先检查hreflang"})[x.reason]??x.reason].filter(Boolean).join(" · ");reviewRows.append(p);}}
     renderCounts(data);
     renderWorkflowStats(data);
@@ -819,7 +826,7 @@ export function mountOrganicOpportunityTab({
     if(baselineNode){
       const b=data?.ctr_baseline;
       const bands=Object.entries(b?.bands??{}).map(([band,v])=>band+": "+(v.eligible?(v.ctr*100).toFixed(2)+"% observed · "+v.pairs+" pairs · "+num(v.impressions)+" impressions":"insufficient / fallback"));
-      baselineNode.textContent=[data?.recommendation_scope==="market"?(data?.country_evidence?.available?"GSC CTR: "+data.country_evidence.country+" · 全设备 · 搜索语言未验证":"当前市场暂无合格国家级 GSC 基准，不使用全站基准"):"GSC: property-global, all devices, language unspecified.",
+      baselineNode.textContent=!data?"":[data.recommendation_scope==="market"?(data.country_evidence?.available?"GSC CTR: "+data.country_evidence.country+" · 全设备 · 搜索语言未验证":"当前市场暂无合格国家级 GSC 基准，不使用全站基准"):"GSC: property-global, all devices, language unspecified.",
         b?.start&&b?.end?b.start+" – "+b.end:null,b?.available?"Historical baseline available for eligible bands":"Provisional fallback",
         "History "+(b?.days??0)+"/28 days",...bands,b?.disclaimer].filter(Boolean).join(" · ");
     }
@@ -843,7 +850,7 @@ export function mountOrganicOpportunityTab({
     const empty=data?.empty_sources??[];
     const marketInputs = ["organic_keywords", "top_pages"]
       .reduce((sum, source) => sum + (data?.sources?.[source]?.input_rows ?? 0), 0);
-    meta.textContent=[
+    meta.textContent=!data?"":[
       "Opportunity Engine "+(data?.formula?.version??"v0.1"),
       "Cache only · $0",
       data?.recommendation_scope === "global_gsc" ? "DataForSEO 不计入全站 GSC 评估"
@@ -862,12 +869,30 @@ export function mountOrganicOpportunityTab({
     ].filter(Boolean).join(" · ");
   };
 
+  const syncScope = () => {
+    const key = scopeKey();
+    if (key === observedScopeKey) return;
+    const hadOutput = loadedForKey !== null || requestPending;
+    observedScopeKey = key;
+    scopeGeneration++;
+    loadedForKey = null;
+    requestPending = false;
+    run.disabled = false;
+    if (hadOutput) {
+      render(null);
+      setStatus?.("推荐范围已改变，请加载当前范围的推荐。","info");
+    }
+  };
+
   const load = async () => {
+    syncScope();
     const market=context?.get?.();
     const domain=hostname(target.value);
-    if(!domain||!market?.location_code||!market?.language_code)return;
+    if(requestPending||!domain||!market?.location_code||!market?.language_code)return;
     syncRelevanceInputs(domain);
     const requestedKey=scopeKey();
+    const generation = scopeGeneration;
+    requestPending = true;
     run.disabled=true;setStatus?.("正在从现有 Organic 缓存计算 Opportunity Center，本次费用 $0…","info");
     try{
       const response=await fetchImpl(OPPORTUNITY_ENDPOINT,{
@@ -876,8 +901,8 @@ export function mountOrganicOpportunityTab({
         body:JSON.stringify({target:domain,location_code:market.location_code,language_code:market.language_code,recommendation_scope:recommendationScope(),...(gscMarketScope()?{gsc_market_scope:gscMarketScope()}:{}),}),
       });
       const payload=await response.json().catch(()=>({}));
+      if(signal?.aborted || generation!==scopeGeneration || requestedKey!==scopeKey())return;
       if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Opportunity Center 计算失败");
-      if(requestedKey!==scopeKey())return;
       loadedForKey=requestedKey;render(payload.data);activateTab?.(section,"opportunities");
       setStatus?.(
         payload.data?.ready
@@ -885,8 +910,14 @@ export function mountOrganicOpportunityTab({
           : "Opportunity Center 暂缺可评估证据。请查看来源卡片，本次费用 $0。",
         payload.data?.ready?"success":"warning"
       );
-    }catch(error){setStatus?.(error?.message||"Opportunity Center 计算失败","error");}
-    finally{run.disabled=false;}
+    }catch(error){
+      if(!signal?.aborted && generation===scopeGeneration && requestedKey===scopeKey())setStatus?.(error?.message||"Opportunity Center 计算失败","error");
+    }finally{
+      if(generation===scopeGeneration){
+        requestPending=false;
+        run.disabled=false;
+      }
+    }
   };
 
   for(const input of Object.values(relevanceInputs))input?.addEventListener("input",()=>{relevanceDirty=true;},{signal});
@@ -1006,7 +1037,9 @@ export function mountOrganicOpportunityTab({
       const x=p.data.score_snapshot;if(valStatus)valStatus.textContent="Saved "+x.captured+" new score records · "+x.day+" · "+x.version+" (same-day duplicates preserved).";
     }catch(e){if(id===valRequest&&valStatus)valStatus.textContent=e.message;}
   },{signal});
-  recommendationSelect?.addEventListener("change",()=>{loadedForKey=null;load();},{signal});
+  recommendationSelect?.addEventListener("change",load,{signal});
+  marketCountry?.addEventListener("input",syncScope,{signal});
+  marketDevice?.addEventListener("change",syncScope,{signal});
   run.addEventListener("click",load,{signal});
   opportunityTab?.addEventListener("click",()=>{
     activateTab?.(section,"opportunities");
@@ -1015,6 +1048,8 @@ export function mountOrganicOpportunityTab({
   section.querySelectorAll("[data-v2-opportunity-go]").forEach((button)=>button.addEventListener("click",()=>activateTab?.(section,button.dataset.v2OpportunityGo),{signal}));
   section.querySelectorAll("[data-v2-opportunity-ai-visibility]").forEach((button)=>button.addEventListener("click",()=>{if(globalThis.location)globalThis.location.hash="ai-visibility";},{signal}));
   const saveWorkflow = async (button, extra = {}) => {
+    if(loadedForKey!==scopeKey())return;
+    const generation = scopeGeneration;
     const siteDomain=hostname(target.value);
     const status=button.dataset.v2WorkflowStatus;
     if(!siteDomain||!status)return;
@@ -1042,12 +1077,13 @@ export function mountOrganicOpportunityTab({
         body:JSON.stringify(payload),
       });
       const result=await response.json().catch(()=>({}));
+      if(signal?.aborted || generation!==scopeGeneration)return;
       if(!response.ok||!result.ok)throw new Error(result?.error?.message||"Workflow 更新失败");
       loadedForKey=null;
       await load();
-      setStatus?.("Workflow 已更新并重新计算 Action Queue，本次费用 $0。","success");
+      if(!signal?.aborted && generation===scopeGeneration)setStatus?.("Workflow 已更新并重新计算 Action Queue，本次费用 $0。","success");
     }catch(error){
-      setStatus?.(error?.message||"Workflow 更新失败","error");
+      if(!signal?.aborted && generation===scopeGeneration)setStatus?.(error?.message||"Workflow 更新失败","error");
     }finally{
       button.disabled=false;
     }
@@ -1116,7 +1152,7 @@ export function mountOrganicOpportunityTab({
     researchKeyword(nextBestResearch.dataset.v2OpportunityKeyword);
   },{signal});
 
-  const reset=()=>{clearVal();clearGa4();if(ga4Path)ga4Path.value="";loadedForKey=null;syncRelevanceInputs(hostname(target.value));clearEvidence();for(const node of [evidenceUrl,evidenceKeyword,evidenceHtml,evidenceOtherUrl,evidenceOtherHtml,wpJson])if(node)node.value="";};
+  const reset=()=>{syncScope();clearVal();clearGa4();if(ga4Path)ga4Path.value="";syncRelevanceInputs(hostname(target.value));clearEvidence();for(const node of [evidenceUrl,evidenceKeyword,evidenceHtml,evidenceOtherUrl,evidenceOtherHtml,wpJson])if(node)node.value="";};
   target.addEventListener("input",reset,{signal});
   const unsubscribe=context?.subscribe?.(reset)??(()=>{});
   return ()=>unsubscribe();

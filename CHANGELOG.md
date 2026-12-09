@@ -20,6 +20,8 @@
 
 ### Fixed
 
+- Opportunity Center 在查询范围改变时立即清理旧推荐，忽略过期响应和错误，并阻止已失效的工作流按钮提交。
+
 - Opportunity Center 区分缺少缓存、空缓存和有样本但无评估输入。源卡显示缓存时间、采集深度、样本行数、提供商总数和当前范围内的评估输入行数。
 
 - Top Pages、Position Changes 和 Organic Competitors 丢弃切换范围前的迟到响应，清理旧表格与排名变化统计，并在每次提交时消费一次付费确认。
