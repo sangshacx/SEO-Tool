@@ -1,4 +1,5 @@
-export const ORGANIC_OPPORTUNITY_VERSION = "organic-opportunity-v0.5";
+import { normalizeRelevanceProfile, relevanceConfigured, classifyRelevance, RELEVANCE_VERSION } from "./site-relevance.js";
+export const ORGANIC_OPPORTUNITY_VERSION = "organic-opportunity-v0.6";
 
 function finite(value) {
   if (value === null || value === undefined || value === "") return null;
@@ -120,7 +121,7 @@ function isGscQueryOpportunity(row = {}) {
   );
 }
 
-function buildGscQueryPageEvidence(rows = [], keywordEvidence = new Map()) {
+function buildGscQueryPageEvidence(rows = [], keywordEvidence = new Map(), profile) {
   const grouped = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
     const url = canonicalUrl(row?.secondary_key ?? row?.page_url ?? row?.url);
@@ -133,6 +134,7 @@ function buildGscQueryPageEvidence(rows = [], keywordEvidence = new Map()) {
     const current = grouped.get(url) ?? [];
     current.push({
       keyword: query,
+      relevance: classifyRelevance(query, profile),
       clicks,
       impressions,
       ctr: impressions > 0 ? clicks / impressions : finite(row.ctr),
@@ -166,7 +168,7 @@ function businessIntent(row) {
   return ["commercial", "transactional"].includes(String(row?.intent?.primary ?? "").toLowerCase());
 }
 
-function buildKeywordEvidence(keywordRows = []) {
+function buildKeywordEvidence(keywordRows = [], profile) {
   const grouped = new Map();
   for (const row of keywordRows) {
     const url = canonicalUrl(row?.ranking_url);
@@ -184,11 +186,13 @@ function buildKeywordEvidence(keywordRows = []) {
     current.sampled_traffic += finite(row.estimated_traffic) ?? 0;
     const normalizedKeyword = String(row.keyword ?? "").trim().toLowerCase();
     if (normalizedKeyword) current.keyword_lookup.set(normalizedKeyword, row);
+    const relevance = classifyRelevance(row.keyword, profile);
     const quickWin = keywordQuickWinPoints(row);
     if (quickWin > 0) {
       current.quick_win_points_raw += quickWin;
       current.quick_win_keywords.push({
         keyword: row.keyword ?? null,
+        relevance,
         position: finite(row.position),
         search_volume: finite(row.search_volume),
         keyword_difficulty: finite(row.keyword_difficulty),
@@ -196,7 +200,7 @@ function buildKeywordEvidence(keywordRows = []) {
         intent: row.intent?.primary ?? null,
         points: quickWin,
       });
-      if (businessIntent(row)) current.commercial_quick_wins += 1;
+      if (businessIntent(row) && (!profile.product_terms.length || relevance.status === "matched")) current.commercial_quick_wins += 1;
     }
     grouped.set(url, current);
   }
@@ -264,9 +268,13 @@ function nextBestActionFor({ url, action, gscQueries = [], quickWinKeywords = []
     intent: selected.intent ?? null,
     provider_match: selected.provider_match ?? null,
     ctr_screen: selected.ctr_screen ?? null,
+    relevance: selected.relevance ?? null,
   } : null;
 
   const evidenceParts = [];
+  if (evidence?.relevance?.status === "matched") evidenceParts.push("Configured product match: " + evidence.relevance.product_matches.join(", "));
+  else if (selected) evidenceParts.push("Business relevance unverified");
+  if (evidence?.relevance?.buyer_matches?.length) evidenceParts.push("Buyer phrase match: " + evidence.relevance.buyer_matches.join(", "));
   if (evidence?.impressions !== null && evidence?.impressions !== undefined) evidenceParts.push("GSC impressions " + evidence.impressions);
   if (evidence?.position !== null && evidence?.position !== undefined) evidenceParts.push("position " + evidence.position);
   if (evidence?.clicks_change_percent !== null && evidence?.clicks_change_percent !== undefined) evidenceParts.push("clicks change " + evidence.clicks_change_percent + "%");
@@ -306,6 +314,7 @@ function buildActionQueue(opportunities = [], limit = 5) {
       action_label: item.action.label,
       priority_score: item.priority_score,
       confidence: item.confidence,
+      confidence_reason: item.confidence_reason,
       query: item.next_best_action?.query ?? null,
       query_source: item.next_best_action?.query_source ?? null,
       why_now: item.next_best_action?.why_now ?? item.action.reason ?? "",
@@ -320,10 +329,23 @@ export function buildOrganicOpportunities({
   gscQueryPageRows = [],
   target,
   sources = {},
+  relevanceProfile = null,
 } = {}) {
-  const keywordEvidence = buildKeywordEvidence(keywordRows);
+  const profile = normalizeRelevanceProfile(relevanceProfile);
+  const configured = relevanceConfigured(profile);
+  const exclusions = { dataforseo_rows: 0, gsc_query_page_rows: 0, examples: [] };
+  const excluded = (query, source) => {
+    const result = classifyRelevance(query, profile);
+    if (result.status !== "excluded") return false;
+    exclusions[source] += 1;
+    if (exclusions.examples.length < 20) exclusions.examples.push({query, source, matched_terms: result.exclusion_matches});
+    return true;
+  };
+  const keptKeywords = (Array.isArray(keywordRows) ? keywordRows : []).filter(row => !excluded(row?.keyword, "dataforseo_rows"));
+  const keptGscQueries = (Array.isArray(gscQueryPageRows) ? gscQueryPageRows : []).filter(row => !excluded(row?.primary_key ?? row?.query, "gsc_query_page_rows"));
+  const keywordEvidence = buildKeywordEvidence(keptKeywords, profile);
   const gscPageEvidence = buildGscPageEvidence(gscPageRows);
-  const gscQueryPageEvidence = buildGscQueryPageEvidence(gscQueryPageRows, keywordEvidence);
+  const gscQueryPageEvidence = buildGscQueryPageEvidence(keptGscQueries, keywordEvidence, profile);
   const pageMap = new Map();
   const providerPageUrls = new Set();
 
@@ -469,13 +491,14 @@ export function buildOrganicOpportunities({
     target,
     ready: Boolean(sources.organic_keywords || sources.top_pages || sources.gsc_pages),
     sources,
+    relevance: {version: RELEVANCE_VERSION, configured, profile, exclusions, note: "Explicit excluded query rows are omitted; page aggregates remain unchanged. Unknown is not irrelevant. Matches are not conversion evidence."},
     formula: {
       version: ORGANIC_OPPORTUNITY_VERSION,
       priority_score: "base_score + gsc_reality_points, capped at 100; without GSC, score remains the v0.1 base score",
       risk_points: "min(35, lost_keywords*10 + declining_keywords*2)",
       quick_win_points: "sum(position 4-20 keyword demand points × rank weight × KD modifier), capped at 35",
       traffic_points: "0-20 from current estimated page traffic bands",
-      business_intent_points: "2.5 per commercial/transactional quick win, capped at 10",
+      business_intent_points: "2.5 per commercial/transactional quick win, capped at 10; if product terms are configured, only matched queries qualify",
       gsc_reality_points: "0-20 from strongest GSC signal; provisional position-aware CTR screening and comparable click change",
       ctr_screen: "Provisional rank floors 10% / 5% / 3% / 1.5% for positions 1-2 / >2-4 / >4-7 / >7-10; >=100 impressions and Wilson upper bound below floor; not an industry benchmark.",
       confidence: "Page-specific evidence coverage, not probability; scope and business relevance unverified.",

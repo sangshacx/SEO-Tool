@@ -70,7 +70,7 @@ test("GSC page reality is an additive adjustment and never changes the no-GSC ba
       change:{clicks_percent:-50},
     }],
   });
-  assert.equal(base.formula.version,"organic-opportunity-v0.5");
+  assert.equal(base.formula.version,"organic-opportunity-v0.6");
   assert.equal(base.opportunities[0].components.gsc_reality_points,0);
   assert.equal(base.opportunities[0].priority_score,base.opportunities[0].components.base_score);
   assert.ok(combined.opportunities[0].components.gsc_reality_points>0);
@@ -352,4 +352,25 @@ test("CTR recommendation cites the flagged query", () => {
   });
   assert.equal(data.opportunities[0].action.code,"ctr_opportunity");
   assert.equal(data.next_best_action.query,"low ctr");
+});
+
+test("Explicit exclusion removes query evidence without deleting page aggregates; unknown stays eligible",()=>{
+  const url="https://example.com/p/";
+  const result=buildOrganicOpportunities({sources:{organic_keywords:{available:true},gsc_pages:{available:true}},
+    relevanceProfile:{product_terms:["waterproof membrane","SBS"],buyer_terms:["supplier"],exclude_terms:["betonn.sbs"]},
+    keywordRows:[
+      {keyword:"betonn.sbs -beton888",ranking_url:url,position:5,search_volume:5000,intent:{primary:"commercial"}},
+      {keyword:"SBS waterproof membrane supplier",ranking_url:url,position:8,search_volume:300,intent:{primary:"commercial"}},
+      {keyword:"new material",ranking_url:url,position:10,search_volume:100,intent:{primary:"commercial"}}],
+    gscQueryPageRows:[{primary_key:"betonn.sbs -beton888",secondary_key:url,position:1,impressions:1000,clicks:0}],
+    gscPageRows:[{primary_key:url,position:12,impressions:2000,clicks:40}]});
+  assert.equal(result.relevance.exclusions.dataforseo_rows,1);
+  assert.equal(result.relevance.exclusions.gsc_query_page_rows,1);
+  const page=result.opportunities[0];
+  assert.equal(page.metrics.gsc_impressions,2000);
+  assert.equal(page.metrics.commercial_quick_wins,1);
+  assert.equal(page.quick_win_keywords.length,2);
+  assert.equal(page.quick_win_keywords.find(x=>x.keyword==="new material").relevance.status,"unknown");
+  assert.equal(page.quick_win_keywords.find(x=>x.keyword.includes("supplier")).relevance.status,"matched");
+  assert.notEqual(result.next_best_action.query,"betonn.sbs -beton888");
 });

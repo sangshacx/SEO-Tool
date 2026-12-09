@@ -191,7 +191,7 @@ test("Opportunity API joins stored GSC Query+Page rows with same-page DataForSEO
   assert.equal(payload.meta.actual_cost_usd,0);
   assert.equal(payload.meta.provider_requests,0);
   assert.equal(calls,0);
-  assert.equal(payload.data.formula.version,"organic-opportunity-v0.5");
+  assert.equal(payload.data.formula.version,"organic-opportunity-v0.6");
   assert.equal(payload.data.sources.gsc_pages.available,true);
   assert.equal(payload.data.sources.gsc_pages.query_page_rows,1);
   assert.ok(Array.isArray(payload.data.action_queue));

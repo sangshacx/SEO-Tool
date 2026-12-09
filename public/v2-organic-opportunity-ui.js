@@ -34,6 +34,15 @@ export function organicOpportunityPanelMarkup() {
         <button type="button" data-v2-organic-opportunities-run>Recalculate · $0</button>
       </div>
 
+      <details class="v2-organic-opportunity-note" data-v2-relevance-settings>
+        <summary>Business Relevance · 按网站配置</summary>
+        <p>每行一个词或短语，最多80条，每条120字符。排除词仅过滤关键词证据，不删除数据。未匹配词仍可研究。配置保存在当前浏览器，按域名隔离。</p>
+        <label>产品 / 主题词<textarea data-v2-relevance="product_terms" rows="3" placeholder="waterproof membrane"></textarea></label>
+        <label>采购 / 转化意图词<textarea data-v2-relevance="buyer_terms" rows="3" placeholder="supplier"></textarea></label>
+        <label>明确排除词<textarea data-v2-relevance="exclude_terms" rows="3" placeholder="betonn.sbs"></textarea></label>
+        <button type="button" data-v2-relevance-save>Save &amp; Recalculate · $0</button>
+        <p data-v2-relevance-status aria-live="polite"></p>
+      </details>
       <div class="v2-organic-opportunity-sources">
         <article data-v2-opportunity-source="organic_keywords"><span>Organic Keywords</span><b>Not loaded</b><small>用于 4–20 位 Quick Wins、KD、Volume、Intent</small><button type="button" data-v2-opportunity-go="keywords">Open Organic Keywords</button></article>
         <article data-v2-opportunity-source="top_pages"><span>Top Pages</span><b>Not loaded</b><small>用于页面 Traffic、Top 10、Up/Down/Lost 风险</small><button type="button" data-v2-opportunity-go="pages">Open Top Pages</button></article>
@@ -200,6 +209,25 @@ export function mountOrganicOpportunityTab({
     gsc_generative_ai: section.querySelector('[data-v2-opportunity-source="gsc_generative_ai"]'),
   };
   let loadedForKey = null;
+  const relevanceFields = ["product_terms","buyer_terms","exclude_terms"];
+  const relevanceStatus = section.querySelector("[data-v2-relevance-status]");
+  const relevanceSave = section.querySelector("[data-v2-relevance-save]");
+  const relevanceInputs = Object.fromEntries(relevanceFields.map(key=>[key,section.querySelector('[data-v2-relevance="'+key+'"]')]));
+  let relevanceDomain = "";
+  const relevanceKey = domain => "seo-tool:relevance:v1:"+domain;
+  const readRelevance = domain => {
+    try {
+      const stored = JSON.parse(globalThis.localStorage.getItem(relevanceKey(domain))||"{}");
+      return Object.fromEntries(relevanceFields.map(key=>[key,Array.isArray(stored[key])?stored[key]:[]]));
+    } catch { return Object.fromEntries(relevanceFields.map(key=>[key,[]])); }
+  };
+  const syncRelevanceInputs = domain => {
+    if (relevanceDomain===domain) return;
+    relevanceDomain=domain;
+    const profile=readRelevance(domain);
+    for (const key of relevanceFields) if(relevanceInputs[key]) relevanceInputs[key].value=profile[key].join("\n");
+    if(relevanceStatus) relevanceStatus.textContent=domain?"Editing: "+domain:"Select a website";
+  };
 
   const scopeKey = () => {
     const market = context?.get?.();
@@ -681,6 +709,7 @@ export function mountOrganicOpportunityTab({
     renderWorkflowOutcomes(data);
     renderAiPromptOutcomes(data);
     renderRows(data);
+    if(relevanceStatus && data?.relevance){const x=data.relevance.exclusions; relevanceStatus.textContent=(data.relevance.configured?"Configured":"Not configured")+" · Excluded source rows: DFS "+(x?.dataforseo_rows??0)+" / GSC "+(x?.gsc_query_page_rows??0)+(x?.examples?.length?" · Examples: "+x.examples.map(row=>row.query).join("; "):"");}
     const missing=data?.missing_sources??[];
     meta.textContent=[
       "Opportunity Engine "+(data?.formula?.version??"v0.1"),
@@ -702,16 +731,20 @@ export function mountOrganicOpportunityTab({
     const market=context?.get?.();
     const domain=hostname(target.value);
     if(!domain||!market?.location_code||!market?.language_code)return;
+    syncRelevanceInputs(domain);
+    const relevanceProfile=readRelevance(domain);
+    const requestedKey=scopeKey();
     run.disabled=true;setStatus?.("正在从现有 Organic 缓存计算 Opportunity Center，本次费用 $0…","info");
     try{
       const response=await fetchImpl(OPPORTUNITY_ENDPOINT,{
         method:"POST",
         headers:{"content-type":"application/json",accept:"application/json"},
-        body:JSON.stringify({target:domain,location_code:market.location_code,language_code:market.language_code}),
+        body:JSON.stringify({target:domain,location_code:market.location_code,language_code:market.language_code,...(relevanceFields.some(key=>relevanceProfile[key].length)?{relevance_profile:relevanceProfile}:{})}),
       });
       const payload=await response.json().catch(()=>({}));
       if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Opportunity Center 计算失败");
-      loadedForKey=scopeKey();render(payload.data);activateTab?.(section,"opportunities");
+      if(requestedKey!==scopeKey())return;
+      loadedForKey=requestedKey;render(payload.data);activateTab?.(section,"opportunities");
       setStatus?.(
         payload.data?.ready
           ? "Opportunity Center 已重算：只读取缓存，本次费用 $0。"
@@ -722,6 +755,17 @@ export function mountOrganicOpportunityTab({
     finally{run.disabled=false;}
   };
 
+  relevanceSave?.addEventListener("click",()=>{
+    const domain=hostname(target.value);
+    if(!domain||domain!==relevanceDomain){syncRelevanceInputs(domain);return;}
+    const profile=Object.fromEntries(relevanceFields.map(key=>[key,(relevanceInputs[key]?.value??"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean)]));
+    if(relevanceFields.some(key=>profile[key].length>80||profile[key].some(x=>x.length>120||!/[\p{L}\p{N}]/u.test(x)))){
+      if(relevanceStatus)relevanceStatus.textContent="Invalid phrases: up to 80 per field, 120 characters each.";return;
+    }
+    try{globalThis.localStorage.setItem(relevanceKey(domain),JSON.stringify(profile));}
+    catch{if(relevanceStatus)relevanceStatus.textContent="Browser storage unavailable; settings were not saved.";return;}
+    loadedForKey=null;load();
+  },{signal});
   run.addEventListener("click",load,{signal});
   opportunityTab?.addEventListener("click",()=>{
     activateTab?.(section,"opportunities");
@@ -831,7 +875,7 @@ export function mountOrganicOpportunityTab({
     researchKeyword(nextBestResearch.dataset.v2OpportunityKeyword);
   },{signal});
 
-  const reset=()=>{loadedForKey=null;};
+  const reset=()=>{loadedForKey=null;syncRelevanceInputs(hostname(target.value));};
   target.addEventListener("input",reset,{signal});
   const unsubscribe=context?.subscribe?.(reset)??(()=>{});
   return ()=>unsubscribe();

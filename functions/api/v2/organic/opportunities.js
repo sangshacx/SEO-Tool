@@ -1,5 +1,6 @@
 import { organicKeywordsCacheCandidates } from "../../../../src/v2/organic/organic-keywords-cache.js";
 import { organicPagesCacheCandidates } from "../../../../src/v2/organic/organic-pages-cache.js";
+import { normalizeRelevanceProfile, classifyRelevance } from "../../../../src/v2/intelligence/site-relevance.js";
 import { buildOrganicOpportunities } from "../../../../src/v2/intelligence/organic-opportunities.js";
 import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
 import { normalizeRelevantPagesDomain } from "../../../../src/v2/providers/dataforseo-relevant-pages.js";
@@ -57,6 +58,9 @@ export async function onRequestPost({ request, env }) {
     return json({ ok: false, error: { code: "VALIDATION_ERROR", field: "target", message: "Enter a valid root domain." } }, 400);
   }
 
+  let relevanceProfile;
+  try { relevanceProfile = normalizeRelevanceProfile(body?.relevance_profile); }
+  catch { return json({ok:false,error:{code:"INVALID_RELEVANCE_PROFILE",message:"Each relevance field accepts up to 80 phrases of 120 characters."}},400); }
   let locationCode;
   let languageCode;
   try { ({ locationCode, languageCode } = normalizeMarketRequest(body)); }
@@ -276,13 +280,14 @@ export async function onRequestPost({ request, env }) {
     gscPageRows: gscRows,
     gscQueryPageRows,
     sources,
+    relevanceProfile,
   });
   const rawData = mergeGscGenerativeAiActions(
     mergeAiPromptRecoveryActions(
       mergeAiVisibilityActions(
         mergeCannibalizationActions(
           baseData,
-          gscCannibalizationStored?.rows ?? [],
+          (gscCannibalizationStored?.rows ?? []).filter(row => classifyRelevance(row.query, relevanceProfile).status !== "excluded"),
           { limit: 25 },
         ),
         aiVisibilityEvidence.map((item) => item.action).filter(Boolean),
