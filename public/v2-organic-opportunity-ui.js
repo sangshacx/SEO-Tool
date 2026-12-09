@@ -3,6 +3,7 @@ import {readPublicWpEvidence,importPublicWpRecords,buildWpBrief} from "./v2-wp-e
 const OPPORTUNITY_ENDPOINT = "/api/v2/organic/opportunities";
 const PAGE_EVIDENCE_ENDPOINT = "/api/v2/organic/page-evidence";
 const TECHNICAL_EVIDENCE_ENDPOINT="/api/v2/organic/technical-evidence";
+const GA4_COMMERCIAL_ENDPOINT="/api/v2/organic/ga4-commercial";
 const WORKFLOW_ENDPOINT = "/api/v2/organic/action-workflow";
 
 function finite(value) {
@@ -90,6 +91,18 @@ export function organicOpportunityPanelMarkup() {
           <p data-v2-tech-status aria-live="polite"></p><pre data-v2-tech-report style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
         </div>
         <pre data-v2-page-evidence-report style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+      </details>
+      <details class="v2-organic-opportunity-note" data-v2-ga4-commercial>
+        <summary>GA4 Commercial Evidence · 自然搜索商业表现</summary>
+        <p>只读单站 GA4 媒体资源，分析 Organic Search 会话。配置真实询盘关键事件后才显示事件会话率；不归因到具体搜索词。未纳入综合评分。</p>
+        <label>Report <select data-v2-ga4-view><option value="landing_page">Landing pages</option><option value="country">Countries</option></select></label>
+        <label>Window <select data-v2-ga4-days><option value="28">28 days</option><option value="90">90 days</option></select></label>
+        <label>Landing page path (optional, exact)<input data-v2-ga4-path placeholder="/product/" maxlength="1000"></label>
+        <button type="button" data-v2-ga4-use-page>Use recommended page path</button>
+        <button type="button" data-v2-ga4-cache>Read cached GA4</button>
+        <button type="button" data-v2-ga4-run>Run one GA4 report</button>
+        <p data-v2-ga4-status aria-live="polite"></p>
+        <div class="v2-organic-table-shell"><table class="v2-organic-table"><thead><tr><th>Landing page / country</th><th>Sessions</th><th>Engaged sessions</th><th>Engagement rate</th><th>Key event session rate</th><th>Evidence</th></tr></thead><tbody data-v2-ga4-rows></tbody></table></div>
       </details>
       <div class="v2-organic-opportunity-metrics">
         <article><span>Pages Reviewed</span><b data-v2-opportunity-count="total">—</b></article>
@@ -283,6 +296,9 @@ export function mountOrganicOpportunityTab({
   const evidenceReport=section.querySelector("[data-v2-page-evidence-report]");
   const wpJson=section.querySelector("[data-v2-wp-evidence-json]"),wpStatus=section.querySelector("[data-v2-wp-evidence-status]"),wpReport=section.querySelector("[data-v2-wp-evidence-report]");
   const techKind=section.querySelector("[data-v2-tech-kind]"),techDevice=section.querySelector("[data-v2-tech-device]"),techStatus=section.querySelector("[data-v2-tech-status]"),techReport=section.querySelector("[data-v2-tech-report]");
+  const ga4View=section.querySelector("[data-v2-ga4-view]"),ga4Days=section.querySelector("[data-v2-ga4-days]"),ga4Path=section.querySelector("[data-v2-ga4-path]"),ga4Status=section.querySelector("[data-v2-ga4-status]"),ga4Rows=section.querySelector("[data-v2-ga4-rows]");
+  let ga4Request=0;
+  const clearGa4=()=>{ga4Request++;if(ga4Status)ga4Status.textContent="";ga4Rows?.replaceChildren();};
   let evidenceRequest=0;
   const clearEvidence=()=>{evidenceRequest++;if(evidenceStatus)evidenceStatus.textContent="";evidenceRows?.replaceChildren();if(evidenceReport)evidenceReport.textContent="";if(wpStatus)wpStatus.textContent="";if(wpReport)wpReport.textContent="";if(techStatus)techStatus.textContent="";if(techReport)techReport.textContent="";};
   const scopeKey = () => {
@@ -905,6 +921,27 @@ export function mountOrganicOpportunityTab({
   for(const n of [techKind,techDevice])n?.addEventListener("change",clearEvidence,{signal});
   section.querySelector("[data-v2-tech-cache]")?.addEventListener("click",()=>runTechnical(false),{signal});
   section.querySelector("[data-v2-tech-run]")?.addEventListener("click",()=>runTechnical(true),{signal});
+  const runGa4=async(allow)=>{
+    clearGa4();const id=ga4Request,domain=hostname(target.value),view=ga4View?.value,days=Number(ga4Days?.value),path=ga4Path?.value?.trim();
+    if(ga4Status)ga4Status.textContent=allow?"Reading cache or requesting one GA4 report…":"Reading cache only…";
+    try{
+      const response=await fetchImpl(GA4_COMMERCIAL_ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({target:domain,view,days,...(path?{path}:{}),allow_google_request:allow})});
+      const p=await response.json();if(id!==ga4Request)return;
+      if(!response.ok||!p.ok)throw Error((p.error?.code??"")+" · "+(p.error?.message??"Unavailable"));
+      const d=p.data,q=d.quality??{};
+      if(ga4Status)ga4Status.textContent=[p.meta?.source,p.meta?.checked_at,d.key_event?"Key event: "+d.key_event:null,d.window?.property_timezone,"Rows: "+(d.row_count??0),...Object.entries(q).filter(([,v])=>v).map(([k])=>k),d.note].filter(Boolean).join(" · ");
+      const pct=n=>typeof n==="number"?(100*n).toFixed(2)+"%":"—";
+      for(const r of d.rows??[]){
+        const tr=document.createElement("tr");for(const value of [r.label,r.sessions??"—",r.engaged_sessions??"—",pct(r.engagement_rate),pct(r.key_event_session_rate),r.review]){const td=document.createElement("td");td.textContent=value;tr.append(td);}ga4Rows?.append(tr);
+      }
+    }catch(error){if(id===ga4Request&&ga4Status)ga4Status.textContent=error.message;}
+  };
+  for(const n of [ga4View,ga4Days,ga4Path])n?.addEventListener("input",clearGa4,{signal});
+  section.querySelector("[data-v2-ga4-use-page]")?.addEventListener("click",()=>{
+    clearGa4();try{const url=new URL(nextBestOpenPage.dataset.v2OpportunityPage);if(hostname(url.href)!==hostname(target.value))throw Error();if(ga4Path)ga4Path.value=url.pathname;}catch{if(ga4Status)ga4Status.textContent="No recommended URL on the selected site.";}
+  },{signal});
+  section.querySelector("[data-v2-ga4-cache]")?.addEventListener("click",()=>runGa4(false),{signal});
+  section.querySelector("[data-v2-ga4-run]")?.addEventListener("click",()=>runGa4(true),{signal});
   run.addEventListener("click",load,{signal});
   opportunityTab?.addEventListener("click",()=>{
     activateTab?.(section,"opportunities");
@@ -1014,7 +1051,7 @@ export function mountOrganicOpportunityTab({
     researchKeyword(nextBestResearch.dataset.v2OpportunityKeyword);
   },{signal});
 
-  const reset=()=>{loadedForKey=null;syncRelevanceInputs(hostname(target.value));clearEvidence();for(const node of [evidenceUrl,evidenceKeyword,evidenceHtml,evidenceOtherUrl,evidenceOtherHtml,wpJson])if(node)node.value="";};
+  const reset=()=>{clearGa4();if(ga4Path)ga4Path.value="";loadedForKey=null;syncRelevanceInputs(hostname(target.value));clearEvidence();for(const node of [evidenceUrl,evidenceKeyword,evidenceHtml,evidenceOtherUrl,evidenceOtherHtml,wpJson])if(node)node.value="";};
   target.addEventListener("input",reset,{signal});
   const unsubscribe=context?.subscribe?.(reset)??(()=>{});
   return ()=>unsubscribe();
