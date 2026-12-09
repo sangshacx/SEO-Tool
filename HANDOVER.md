@@ -5,6 +5,8 @@
 - 上一轮 [Cloudflare 只读预检](https://github.com/sangshacx/SEO-Tool/actions/runs/48302313436) 的日志确认生产分支为 `main`、生产与预览的 D1 和 KV 绑定各自不同、预览 D1 与迁移配置相符。
 - 独立分支可运行只读预检及预览就绪检查。预设检查部署分支为 `audit/opportunities-v05`，也可通过工作流输入指定其他既有预览分支。
 - 就绪检查会单独报告目标部署、匿名访问拒绝、当前 Access 策略、认证缓存路径和预览迁移账本。迁移账本查询只执行固定的 `SELECT`。
+- [本轮实时配置预检](https://github.com/sangshacx/SEO-Tool/actions/runs/48314181764)通过。生产分支为 `main`，D1/KV 绑定隔离，预览迁移目标匹配。
+- [现有预览就绪检查](https://github.com/sangshacx/SEO-Tool/actions/runs/48314181465)定位到 `audit/opportunities-v05` 的 `d07618c` 部署。预览 D1 账本已应用 31 项，无缺失或额外迁移。分支别名与部署直链的 UI、站点 API 共四次匿名探测均为 403。当前响应缺少可归因于 Access 的标识，Access API 未返回匹配的全主机通配应用，CI 也未配置 Access 服务令牌。需要在 Cloudflare 控制台核对实际策略，并用现有获准账号复验缓存路由。
 
 ## 2026-12-09：Backlink Gap 浏览器回归与迁移验证
 

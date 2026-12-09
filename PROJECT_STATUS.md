@@ -69,7 +69,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 - 当前基线 full-regression job `148297555955`：Linux/Node 22，692 tests、692 pass、0 fail。
 - full-acceptance 的失败来自固定旧 SHA `994505c` 的 baseline-comparison：627 tests、621 pass、6 fail；它不是当前 head 回归失败。本分支已把旧基线改为 advisory，当前回归仍保持阻断。
 - 历史 browser-evidence job `148297555456` 的页码断言已修复。最新隔离 GitHub browser evidence 通过并上传三个视口的截图。当前代码 Linux Node 回归 695/695 通过。运行链接见 `HANDOVER.md`。
-- 只读 Cloudflare preflight 与 Opportunities integration regression 在当前基线成功。
+- 当前独立分支的实时 Cloudflare 预检已确认 `main` 和生产/预览 D1、KV 隔离。现有预览的 31 项迁移账本完整。Access 就绪检查受阻，详情见 `HANDOVER.md`，含对应运行记录。
 - 实际桌面浏览器已验证开发预览可加载 Overview 和 Backlinks；缓存分析显示 1 命中、1 缺失、健康度 65、实际费用 0 美元。移动端完整流程尚未完成，不应宣称通过。
 
 ## 当前限制
