@@ -1,4 +1,4 @@
-name: Opportunities V1.4 approved preview migration and coverage
+name: Backlink research approved preview migration and coverage
 on:
   push:
     branches: [audit/opportunities-v05]

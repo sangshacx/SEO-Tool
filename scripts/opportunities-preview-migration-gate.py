@@ -32,8 +32,8 @@ def rows(sql):
     assert len(r)==1 and r[0]["success"] is True
     return r[0]["results"]
 expected={x.name for x in pathlib.Path("migrations").glob("*.sql")}
-pending_allowed={"0026_seo_site_relevance_profiles.sql","0027_gsc_sync_guard.sql"}
-assert len(expected)==27 and pending_allowed<=expected
+pending_allowed={"0028_backlink_prospect_research.sql"}
+assert len(expected)==28 and pending_allowed<=expected
 actual={r["name"] for r in rows("SELECT name FROM d1_migrations ORDER BY name")}
 assert not actual-expected and expected-pending_allowed<=actual
 if phase=="before":
@@ -53,9 +53,9 @@ if phase=="before":
     print("Verified preview-only D1/KV isolation; anonymous preview denied; pending: "+", ".join(sorted(expected-actual)))
 elif phase=="after":
     assert actual==expected,"Migration ledger incomplete"
-    tables={r["name"] for r in rows("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('seo_site_relevance_profiles','gsc_sync_leases','gsc_sync_request_attempts','gsc_query_page_market_daily','seo_opportunity_score_snapshots')")}
-    assert tables=={"seo_site_relevance_profiles","gsc_sync_leases","gsc_sync_request_attempts","gsc_query_page_market_daily","seo_opportunity_score_snapshots"}
-    print("PASS: 27/27 tracked migrations applied; all five required tables present. Production database was not queried or migrated.")
+    tables={r["name"] for r in rows("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('seo_site_relevance_profiles','gsc_sync_leases','gsc_sync_request_attempts','gsc_query_page_market_daily','seo_opportunity_score_snapshots','backlink_prospect_research')")}
+    assert tables=={"seo_site_relevance_profiles","gsc_sync_leases","gsc_sync_request_attempts","gsc_query_page_market_daily","seo_opportunity_score_snapshots","backlink_prospect_research"}
+    print("PASS: 28/28 tracked migrations applied; all six required tables present. Production database was not queried or migrated.")
 
 else:
     # Read-only aggregates for the selected public site; never query tokens or raw keywords.
