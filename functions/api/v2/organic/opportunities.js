@@ -1,6 +1,8 @@
 import { organicKeywordsCacheCandidates } from "../../../../src/v2/organic/organic-keywords-cache.js";
 import { organicPagesCacheCandidates } from "../../../../src/v2/organic/organic-pages-cache.js";
 import { partitionRecommendationEvidence, RECOMMENDATION_POLICY_VERSION } from "../../../../src/v2/intelligence/recommendation-scope.js";
+import { readSiteRelevance } from "../../../../src/v2/storage/site-relevance-profile.js";
+import { gscCountryForLocation, matchedCountryEvidence } from "../../../../src/v2/intelligence/country-evidence.js";
 import { normalizeRelevanceProfile, classifyRelevance } from "../../../../src/v2/intelligence/site-relevance.js";
 import { readHistoricalCtrBaseline, buildCtrBaseline } from "../../../../src/v2/intelligence/historical-ctr.js";
 import { normalizeGscMarketScope, readGscMarketDiagnostics } from "../../../../src/v2/storage/gsc-market-diagnostics.js";
@@ -88,6 +90,8 @@ export async function onRequestPost({ request, env }) {
     }, 409);
   }
 
+  let savedRelevance=null,relevanceStorage="unavailable";
+  try{savedRelevance=await readSiteRelevance(env.DB,managed.id);relevanceStorage="d1";if(!Object.hasOwn(body,"relevance_profile"))relevanceProfile=savedRelevance.profile;}catch{}
   const [keywords, pages] = await Promise.all([
     readBest(env.CACHE, organicKeywordsCacheCandidates({
       target: domain,
@@ -292,18 +296,22 @@ export async function onRequestPost({ request, env }) {
   }
   const input={keywordRows:keywords?.data?.items??[],pageRows:pages?.data?.items??[],gscPageRows:gscRows,gscQueryPageRows,overlapRows:gscCannibalizationStored?.rows??[]};
   const scoped=recommendationScope==="legacy_mixed"?null:partitionRecommendationEvidence({scope:recommendationScope,language:languageCode,profile:relevanceProfile,...input});
-  const scoringSources=scoped?{...sources,organic_keywords:recommendationScope==="market"?sources.organic_keywords:null,top_pages:recommendationScope==="market"?sources.top_pages:null,gsc_pages:recommendationScope==="global_gsc"?sources.gsc_pages:null}:sources;
+  const country=recommendationScope==="market"?gscCountryForLocation(locationCode):null;
+  let countryEvidence={country,available:false,reason:"not_market_scope",matched_rows:0,rows:[],baseline:null};
+  if(recommendationScope==="market"){let diagnostic=null;try{const mapping=await getGscSiteMapping(env.DB,domain);if(country&&mapping?.property)diagnostic=await readGscMarketDiagnostics(env.DB,{siteId:managed.id,property:mapping.property,scope:{country,device:null}});}catch{}
+    countryEvidence=matchedCountryEvidence({diagnostic,keywordRows:(scoped?.keywordRows??[]).filter(x=>classifyRelevance(x.keyword,relevanceProfile).status!=="excluded"),country});}
+  const scoringSources=scoped?{...sources,organic_keywords:recommendationScope==="market"?sources.organic_keywords:null,top_pages:recommendationScope==="market"?sources.top_pages:null,gsc_pages:recommendationScope==="global_gsc"?sources.gsc_pages:countryEvidence.available?{available:true,scope:"country_exact_keyword_page",country,coverage:countryEvidence.coverage}:null}:sources;
   const baseData = buildOrganicOpportunities({
     target: domain,
     keywordRows: scoped?.keywordRows??input.keywordRows,
     pageRows: scoped?.pageRows??input.pageRows,
     gscPageRows: scoped?.gscPageRows??input.gscPageRows,
-    gscQueryPageRows: scoped?.gscQueryPageRows??input.gscQueryPageRows,
+    gscQueryPageRows: recommendationScope==="market"?countryEvidence.rows:scoped?.gscQueryPageRows??input.gscQueryPageRows,
     sources:scoringSources,
     relevanceProfile,
-    ctrBaseline:recommendationScope==="market"?null:ctrBaseline,
+    ctrBaseline:recommendationScope==="market"?countryEvidence.baseline:ctrBaseline,
   });
-  if(scoped){baseData.formula={...baseData.formula,version:baseData.formula.version+"+"+RECOMMENDATION_POLICY_VERSION+"-"+recommendationScope};baseData.recommendation_scope=recommendationScope;baseData.formula.priority_score=recommendationScope==="market"?"DataForSEO base score only (0–100); no global GSC adjustment":"GSC-only evidence score (0–20); architecture review uses a separate triage scale";}
+  if(scoped){baseData.formula={...baseData.formula,version:baseData.formula.version+"+"+RECOMMENDATION_POLICY_VERSION+"-"+recommendationScope+(recommendationScope==="market"?"+country-match-v1":"")};baseData.recommendation_scope=recommendationScope;baseData.formula.priority_score=recommendationScope==="market"?"DataForSEO base + up to 20 from exact matched country GSC query/page; no global fallback; capped at 100":"GSC-only evidence score (0–20); architecture review uses a separate triage scale";}
   const rawData = scoped ? mergeCannibalizationActions(baseData,scoped.overlapRows,{limit:25}) : mergeGscGenerativeAiActions(
     mergeAiPromptRecoveryActions(
       mergeAiVisibilityActions(
@@ -346,11 +354,15 @@ export async function onRequestPost({ request, env }) {
   }
   const data = applyDecisionWorkflow(rawData, workflowRows, new Date());
   data.sources=sources; // source availability is distinct from score inputs
-  data.ctr_baseline=ctrBaseline;
+  const {rows:countryRows,baseline:countryBaseline,...countryMeta}=countryEvidence;
+  data.country_evidence=countryMeta;
+  data.relevance_storage={source:relevanceStorage,revision:savedRelevance?.revision??null,updated_at:savedRelevance?.updated_at??null,profile:savedRelevance?.profile??null,override:Object.hasOwn(body,"relevance_profile")};
+  if(recommendationScope==="market")data.disclaimer="Selected DataForSEO market plus only fresh, 28-day uncapped country-specific GSC query/page matches. GSC query language is not verified. Scores are uncalibrated triage."
+  data.ctr_baseline=recommendationScope==="market"?countryBaseline:ctrBaseline;
   data.recommendation_scope=recommendationScope;
   data.scope_review=scoped?{version:RECOMMENDATION_POLICY_VERSION,count:scoped.review_count,rows:scoped.review,note:"Held for review, not proven irrelevant. URL locale is only a hint. Page-level aggregate signals may still include unrelated queries. AI signals remain in their separate workspace."}:null;
   if(body?.capture_score_snapshot===true){try{data.score_snapshot=await saveScoreSnapshot(env.DB,{siteId:managed.id,locationCode,languageCode,data:baseData,relevanceProfile});}catch{data.score_snapshot={error:"Snapshot storage unavailable; migration required."};}}
-  data.analysis_scope = {recommendations:recommendationScope,dataforseo:{location_code:locationCode,language_code:languageCode},gsc:{scope:"property_global",country:null,device:null,language:null,joint_dimensions_available:true},note:recommendationScope==="market"?"Selected-market recommendations use DataForSEO only; GSC country/device remains a separate diagnostic.":recommendationScope==="global_gsc"?"Recommendations use site-wide GSC only; selected DataForSEO market does not constrain these results.":"Legacy mixed view; selected market applies to DataForSEO only."};
+  data.analysis_scope = {recommendations:recommendationScope,dataforseo:{location_code:locationCode,language_code:languageCode},gsc:{scope:"property_global",country:null,device:null,language:null,joint_dimensions_available:true},note:recommendationScope==="market"?(countryEvidence.available?"Current market: DataForSEO + matching "+country+" GSC query/page evidence; GSC language unknown.":"Current market: DataForSEO only; country GSC not eligible ("+countryEvidence.reason+"). No global fallback."):recommendationScope==="global_gsc"?"Recommendations use site-wide GSC only; selected DataForSEO market does not constrain these results.":"Legacy mixed view; selected market applies to DataForSEO only."};
   if(gscMarketScope){
     try {
       const mapping=await getGscSiteMapping(env.DB,domain);

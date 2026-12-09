@@ -1,6 +1,7 @@
 import {inspectPastedHtml,comparePageEvidence} from "./v2-page-evidence.js";
 import {readPublicWpEvidence,importPublicWpRecords,buildWpBrief} from "./v2-wp-evidence.js";
 const OPPORTUNITY_ENDPOINT = "/api/v2/organic/opportunities";
+const RELEVANCE_ENDPOINT="/api/v2/organic/relevance-profile";
 const PAGE_EVIDENCE_ENDPOINT = "/api/v2/organic/page-evidence";
 const TECHNICAL_EVIDENCE_ENDPOINT="/api/v2/organic/technical-evidence";
 const GA4_COMMERCIAL_ENDPOINT="/api/v2/organic/ga4-commercial";
@@ -43,7 +44,7 @@ export function organicOpportunityPanelMarkup() {
       <div class="v2-opportunity-scope-control"><label>推荐范围 <select data-v2-recommendation-scope><option value="market">当前市场 · DataForSEO</option><option value="global_gsc">全站 GSC · 所有市场</option></select></label><p data-v2-recommendation-scope-note aria-live="polite">当前市场仅使用匹配国家及语言的缓存，不混入全站 GSC。</p></div>
       <details class="v2-organic-opportunity-note" data-v2-relevance-settings>
         <summary>Business Relevance · 按网站配置</summary>
-        <p>每行一个词或短语，最多80条，每条120字符。排除词仅过滤关键词证据，不删除数据。未匹配词仍可研究。配置保存在当前浏览器，按域名隔离。</p>
+        <p>每行一个词或短语，最多80条，每条120字符。排除词仅过滤关键词证据，不删除数据。未匹配词仍可研究。配置保存到网站独立数据库；旧浏览器配置可手动保存导入，已有服务器配置优先。</p>
         <label>产品 / 主题词<textarea data-v2-relevance="product_terms" rows="3" placeholder="waterproof membrane"></textarea></label>
         <label>采购 / 转化意图词<textarea data-v2-relevance="buyer_terms" rows="3" placeholder="supplier"></textarea></label>
         <label>明确排除词<textarea data-v2-relevance="exclude_terms" rows="3" placeholder="betonn.sbs"></textarea></label>
@@ -270,7 +271,7 @@ export function mountOrganicOpportunityTab({
   const relevanceStatus = section.querySelector("[data-v2-relevance-status]");
   const relevanceSave = section.querySelector("[data-v2-relevance-save]");
   const relevanceInputs = Object.fromEntries(relevanceFields.map(key=>[key,section.querySelector('[data-v2-relevance="'+key+'"]')]));
-  let relevanceDomain = "";
+  let relevanceDomain = "",relevanceRevision=null,relevanceDirty=false,relevanceSaving=false;
   const relevanceKey = domain => "seo-tool:relevance:v1:"+domain;
   const readRelevance = domain => {
     try {
@@ -280,7 +281,7 @@ export function mountOrganicOpportunityTab({
   };
   const syncRelevanceInputs = domain => {
     if (relevanceDomain===domain) return;
-    relevanceDomain=domain;
+    relevanceDomain=domain;relevanceRevision=null;relevanceDirty=false;
     const profile=readRelevance(domain);
     for (const key of relevanceFields) if(relevanceInputs[key]) relevanceInputs[key].value=profile[key].join("\n");
     if(relevanceStatus) relevanceStatus.textContent=domain?"Editing: "+domain:"Select a website";
@@ -784,7 +785,7 @@ export function mountOrganicOpportunityTab({
   const render = (data) => {
     renderSources(data);
     const formulaNode=section.querySelector("[data-v2-score-scope-formula]");
-    if(formulaNode)formulaNode.textContent=data?.recommendation_scope==="global_gsc"?"全站 GSC：GSC Reality 证据分（最多20）；关键词竞争审核采用独立评分，不可与市场分数直接比较。":"当前市场：DataForSEO 基础分（最多100）；不追加全站 GSC 分数。没有 GSC 时保持原基础分。";
+    if(formulaNode)formulaNode.textContent=data?.recommendation_scope==="global_gsc"?"全站 GSC：GSC Reality 证据分（最多20）；关键词竞争审核采用独立评分，不可与市场分数直接比较。":"当前市场：DataForSEO 基础分 + 合格国家级 GSC 证据（最多20），总分最高100。"+(data?.country_evidence?.available?" 已匹配 "+data.country_evidence.matched_rows+" 条 "+data.country_evidence.country+" 关键词页面记录。":" 当前无合格国家级证据。")+" 没有 GSC 时保持原基础分。";
     const scopeNote=section.querySelector("[data-v2-recommendation-scope-note]");
     if(scopeNote)scopeNote.textContent=data?.analysis_scope?.note??"当前市场只使用 DataForSEO 缓存。";
     const reviewSummary=section.querySelector("[data-v2-scope-review-summary]"),reviewRows=section.querySelector("[data-v2-scope-review-rows]");
@@ -798,7 +799,8 @@ export function mountOrganicOpportunityTab({
     renderWorkflowOutcomes(data);
     renderAiPromptOutcomes(data);
     renderRows(data);
-    if(relevanceStatus && data?.relevance){const x=data.relevance.exclusions; relevanceStatus.textContent=(data.relevance.configured?"Configured":"Not configured")+" · Excluded source rows: DFS "+(x?.dataforseo_rows??0)+" / GSC "+(x?.gsc_query_page_rows??0)+(x?.examples?.length?" · Examples: "+x.examples.map(row=>row.query).join("; "):"");}
+    if(data?.relevance_storage?.source==="d1"&& !relevanceDirty){const s=data.relevance_storage;relevanceRevision=s.revision;if(s.revision>0&&s.profile){for(const k of relevanceFields)if(relevanceInputs[k])relevanceInputs[k].value=(s.profile[k]??[]).join("\n");}}
+    if(relevanceStatus && data?.relevance){const x=data.relevance.exclusions; relevanceStatus.textContent=(data.relevance_storage?.source==="d1"?"数据库配置 · revision "+data.relevance_storage.revision:"数据库配置不可用（需迁移0026）")+" · "+(data.relevance.configured?"已配置":"未配置")+" · Excluded source rows: DFS "+(x?.dataforseo_rows??0)+" / GSC "+(x?.gsc_query_page_rows??0)+(x?.examples?.length?" · Examples: "+x.examples.map(row=>row.query).join("; "):"");}
     const baselineNode=section.querySelector("[data-v2-ctr-baseline]");
     if(baselineNode){
       const b=data?.ctr_baseline;
@@ -852,7 +854,7 @@ export function mountOrganicOpportunityTab({
       const response=await fetchImpl(OPPORTUNITY_ENDPOINT,{
         method:"POST",
         headers:{"content-type":"application/json",accept:"application/json"},
-        body:JSON.stringify({target:domain,location_code:market.location_code,language_code:market.language_code,recommendation_scope:recommendationScope(),...(gscMarketScope()?{gsc_market_scope:gscMarketScope()}:{}),...(relevanceFields.some(key=>relevanceProfile[key].length)?{relevance_profile:relevanceProfile}:{})}),
+        body:JSON.stringify({target:domain,location_code:market.location_code,language_code:market.language_code,recommendation_scope:recommendationScope(),...(gscMarketScope()?{gsc_market_scope:gscMarketScope()}:{}),}),
       });
       const payload=await response.json().catch(()=>({}));
       if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Opportunity Center 计算失败");
@@ -868,16 +870,20 @@ export function mountOrganicOpportunityTab({
     finally{run.disabled=false;}
   };
 
-  relevanceSave?.addEventListener("click",()=>{
+  for(const input of Object.values(relevanceInputs))input?.addEventListener("input",()=>{relevanceDirty=true;},{signal});
+  relevanceSave?.addEventListener("click",async()=>{
     const domain=hostname(target.value);
     if(!domain||domain!==relevanceDomain){syncRelevanceInputs(domain);return;}
     const profile=Object.fromEntries(relevanceFields.map(key=>[key,(relevanceInputs[key]?.value??"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean)]));
     if(relevanceFields.some(key=>profile[key].length>80||profile[key].some(x=>x.length>120||!/[\p{L}\p{N}]/u.test(x)))){
       if(relevanceStatus)relevanceStatus.textContent="Invalid phrases: up to 80 per field, 120 characters each.";return;
     }
-    try{globalThis.localStorage.setItem(relevanceKey(domain),JSON.stringify(profile));}
-    catch{if(relevanceStatus)relevanceStatus.textContent="Browser storage unavailable; settings were not saved.";return;}
-    loadedForKey=null;load();
+    if(relevanceSaving)return;
+    if(relevanceRevision===null){if(relevanceStatus)relevanceStatus.textContent="请先重算读取数据库版本；未保存。";return;}
+    relevanceSaving=true;relevanceSave.disabled=true;
+    try{const r=await fetchImpl(RELEVANCE_ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({target:domain,profile,expected_revision:relevanceRevision})});const p=await r.json();if(!r.ok||!p.ok)throw Error(p.error?.message??"保存失败");if(domain!==hostname(target.value))return;relevanceRevision=p.data.revision;relevanceDirty=false;try{globalThis.localStorage.removeItem(relevanceKey(domain));}catch{}loadedForKey=null;await load();}
+    catch(e){if(domain===hostname(target.value)&&relevanceStatus)relevanceStatus.textContent=e.message+"（未覆盖数据库）";}
+    finally{relevanceSaving=false;relevanceSave.disabled=false;}
   },{signal});
   section.querySelector("[data-v2-next-best-evidence]")?.addEventListener("click",()=>{
     clearEvidence();if(evidenceUrl)evidenceUrl.value=nextBestOpenPage.dataset.v2OpportunityPage||"";
@@ -976,7 +982,7 @@ export function mountOrganicOpportunityTab({
     if(!domain||!market?.location_code||!market?.language_code){if(valStatus)valStatus.textContent="Select site and market.";return;}
     if(valStatus)valStatus.textContent="Computing and saving immutable daily score snapshot…";
     try{
-      const r=await fetchImpl(OPPORTUNITY_ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({target:domain,location_code:market.location_code,language_code:market.language_code,recommendation_scope:recommendationScope(),relevance_profile:readRelevance(domain),capture_score_snapshot:true})});
+      const r=await fetchImpl(OPPORTUNITY_ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({target:domain,location_code:market.location_code,language_code:market.language_code,recommendation_scope:recommendationScope(),capture_score_snapshot:true})});
       const p=await r.json();if(id!==valRequest)return;if(!r.ok||!p.ok||p.data?.score_snapshot?.error)throw Error(p.data?.score_snapshot?.error??p.error?.message??"Capture unavailable.");
       const x=p.data.score_snapshot;if(valStatus)valStatus.textContent="Saved "+x.captured+" new score records · "+x.day+" · "+x.version+" (same-day duplicates preserved).";
     }catch(e){if(id===valRequest&&valStatus)valStatus.textContent=e.message;}
