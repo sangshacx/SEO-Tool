@@ -140,13 +140,13 @@ jobs:
                           finish:(index,prefix)=>{
                               const target=pending[index].request.target;
                               pending[index].resolve(new Response(JSON.stringify({
-                                  ok:true,data:{target,depth:500,
+                                  ok:true,data:{target,depth:500,total_count:600,generated_at:'2026-12-09T08:30:00Z',
                                       items:Array.from({length:51},(_,i)=>({keyword:prefix+i,position:10,url:'https://'+target+'/'+prefix+i,relative_url:'/'+prefix+i})),
                                       competitors:[{domain:prefix+'competitor.example'}],
                                       change_summary:{aggregate:{new:32}},
                                       change_window:{previous_updated_at:'2026-12-01T00:00:00Z',last_updated_at:'2026-12-08T00:00:00Z'}
                                   },
-                                  meta:{cached:true,actual_cost_usd:0}
+                                  meta:{cached:true,cached_from_depth:1000,actual_cost_usd:0}
                               })));
                           }
                       };
@@ -167,12 +167,36 @@ jobs:
                   assert organic.locator("[data-v2-organic-keyword]").count()==50
                   organic.locator("[data-v2-organic-next]").click()
                   assert organic.locator("[data-v2-organic-keyword]").all_text_contents()==["italia-50"]
+                  export_page=organic.locator('[data-v2-organic-export="current_page"]')
+                  export_all=organic.locator('[data-v2-organic-export="all_loaded_matches"]')
+                  def download_keywords(button):
+                      with page.expect_download() as csv_file:
+                          button.click()
+                      with csv_file.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                          return csv_file.value.suggested_filename, list(csv.DictReader(stream))
+                  filename, exported=download_keywords(export_page)
+                  assert filename=="organic-keywords-page-2.csv"
+                  assert [r["Keyword"] for r in exported]==["italia-50"]
+                  assert exported[0]["Market"]=="Italy" and exported[0]["Language Code"]=="it"
+                  assert exported[0]["Source"]=="dataforseo_cache" and exported[0]["Cache Source Depth"]=="1000"
+                  assert exported[0]["Snapshot Captured At"]=="2026-12-09T08:30:00Z"
+                  assert exported[0]["Loaded Rows"]=="51" and exported[0]["Provider Total"]=="600"
+                  assert exported[0]["Page"]=="2" and exported[0]["Export Scope"]=="current_page"
+                  filename, exported=download_keywords(export_all)
+                  assert filename=="organic-keywords-loaded-matches.csv"
+                  assert len(exported)==51 and exported[0]["Page"]=="" and exported[-1]["Keyword"]=="italia-50"
                   organic.locator('[data-v2-organic-filter="query"]').fill("italia-49")
                   assert organic.locator("[data-v2-organic-keyword]").all_text_contents()==["italia-49"]
+                  _, exported=download_keywords(export_all)
+                  assert [r["Keyword"] for r in exported]==["italia-49"]
+                  organic.locator('[data-v2-organic-filter="query"]').fill("no-matches")
+                  assert export_page.is_disabled() and export_all.is_disabled()
+                  organic.locator('[data-v2-organic-filter="query"]').fill("italia-49")
                   assert len(page.evaluate("window.organicFixture.calls()"))==2
                   page.screenshot(path=f"/tmp/organic-{width}.png",full_page=True)
                   organic.locator("[data-v2-organic-target]").fill("other.example")
                   assert organic.locator("[data-v2-organic-keyword]").count()==0
+                  assert export_page.is_disabled() and export_all.is_disabled()
                   for offset,(tab,row) in enumerate([
                       ("pages", ".v2-organic-page-url"),
                       ("changes", ".v2-organic-change-keyword"),

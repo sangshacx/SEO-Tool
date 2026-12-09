@@ -6,6 +6,8 @@
 
 ### Added
 
+- Organic Keywords 支持导出当前页或全部已加载的筛选结果。CSV 每行携带市场、来源、采集时间和样本范围，导出不触发外部请求。
+
 - 新增 `AGENTS.md`、`PROJECT_STATUS.md`、`ROADMAP.md`、`HANDOVER.md`，建立持续交接、安全与验证规范。
 - 新增 Opportunities CI 契约测试，锁定旧基线 advisory、当前回归 blocking，以及浏览器失败诊断要求。
 

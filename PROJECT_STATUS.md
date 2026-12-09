@@ -38,7 +38,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 | 模块 | 代码状态 | 本阶段证据与缺口 |
 |---|---|---|
 | SEO Overview | 已实现 | 桌面预览已加载 D1/KV 快照并显示来源、市场、语言和时间；趋势仅一个快照时明确不可用 |
-| Organic Keywords | 已实现 | 已修复范围切换迟到响应与页面 URL 缓存键冲突。预览 D1 确认美国英语、意大利语各有 1 条可用自然搜索快照。预览 KV 只读 API 返回 401，逐关键词对账和 CSV 仍待完成。 |
+| Organic Keywords | 已实现 | 缓存键与迟到响应已修复。当前页和全部已加载匹配项 CSV 通过隔离浏览器下载验证。预览 D1 确认两市场有快照，KV 返回 401，逐关键词对账待完成。 |
 | Keyword Research | 已实现 | ideas/overview/SERP weakness/competitors 端点存在；付费实时路径未触发 |
 | Keyword Mapping | 已实现 | 缓存优先页面映射已在基线提交；需浏览器导出与冲突处理验收 |
 | Topical Map | 部分实现 | cluster/content mapping 能力存在；候选主题与实际页面数已区分，仍需完整交互验收 |

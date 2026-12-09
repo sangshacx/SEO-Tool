@@ -26,6 +26,10 @@
 .v2-organic-changes-table td[data-movement="improved"],.v2-organic-changes-table td[data-movement="up"]{color:#79d1b0}.v2-organic-changes-table td[data-movement="declined"],.v2-organic-changes-table td[data-movement="down"],.v2-organic-changes-table td[data-movement="lost"]{color:#de8fa1}.v2-organic-changes-table td[data-movement="new"]{color:#8eb8ed}
 @media(max-width:680px){.v2-organic-change-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+.v2-organic-export{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #172d49;color:#93aac9;font-size:11px}
+.v2-organic-export button{min-height:34px;padding:0 10px;border:1px solid #31547d;border-radius:7px;background:#173966;color:#dbe9ff;font-size:11px}
+.v2-organic-export button:disabled{opacity:.5;cursor:not-allowed}
+
 .v2-organic-competitor-note{padding:10px 14px;border-bottom:1px solid #172d49;background:#0a1727;color:#738cab;font-size:11px}
 .v2-organic-competitor-filters{display:grid;grid-template-columns:minmax(260px,1fr) 180px 160px;gap:8px;padding:10px 12px;border-bottom:1px solid #172d49;background:#0d1d32}.v2-organic-competitor-filters input,.v2-organic-competitor-filters select{min-height:36px;border:1px solid #233d5d;border-radius:8px;background:#0a1728;color:#dce8f8;font-size:11px}
 .v2-organic-competitors-table{min-width:1320px}.v2-organic-competitor-domain{padding:0;border:0;background:none;color:#9fc2f7;font-weight:800;text-align:left}.v2-organic-competitor-domain:hover{text-decoration:underline;filter:none}

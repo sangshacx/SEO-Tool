@@ -4,6 +4,7 @@ import { classifyOrganicPositionChange } from "../src/v2/organic/organic-positio
 import { mountOrganicHistoryTab, organicHistoryPanelMarkup } from "./v2-organic-history-ui.js";
 import { mountOrganicOpportunityTab, organicOpportunityPanelMarkup } from "./v2-organic-opportunity-ui.js";
 import { mountGscPerformanceTab, gscPerformancePanelMarkup } from "./v2-gsc-intelligence-ui.js";
+import { organicKeywordCsv } from "./v2-organic-keywords-export.js";
 
 const ENDPOINT = "/api/v2/organic/keywords";
 const PAGES_ENDPOINT = "/api/v2/organic/pages";
@@ -185,6 +186,11 @@ export function createOrganicIntelligenceWorkspace(documentLike = document) {
         <select data-v2-organic-filter="action"><option value="">All actions</option><option value="protect">Protect</option><option value="quick_win">Quick Win</option><option value="recover">Recover</option><option value="reclaim">Reclaim</option><option value="improve">Improve</option><option value="monitor">Monitor</option><option value="study_winner">Study Winner</option><option value="study_gain">Study Gain</option><option value="competitor_weakness">Competitor Weakness</option><option value="gap_opportunity">Gap Opportunity</option><option value="study">Study</option></select>
       </div>
       <div class="v2-organic-filterbar"><button type="button" data-v2-organic-translate disabled>翻译当前页关键词</button><span data-v2-organic-translate-status aria-live="polite">按需将当前页关键词发送至 Globalso，原始指标不变。需独立服务授权。</span></div>
+      <div class="v2-organic-export">
+        <button type="button" data-v2-organic-export="current_page" disabled>导出当前页 CSV</button>
+        <button type="button" data-v2-organic-export="all_loaded_matches" disabled>导出全部已加载匹配项 CSV</button>
+        <span>导出仅使用已加载的数据，不会追加查询。</span>
+      </div>
       <div class="v2-organic-table-shell">
         <table class="v2-organic-table"><thead><tr><th>Keyword</th><th>Intent</th><th>Position</th><th>Movement</th><th>Traffic</th><th>Volume</th><th>KD</th><th>CPC</th><th>Ranking URL</th><th>SERP Features</th><th>Action</th></tr></thead>
           <tbody data-v2-organic-body><tr><td colspan="11" class="v2-organic-empty">尚未加载关键词。</td></tr></tbody>
@@ -324,6 +330,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   const next = section.querySelector("[data-v2-organic-next]");
   const pageLabel = section.querySelector("[data-v2-organic-page]");
   const countLabel = section.querySelector("[data-v2-organic-count]");
+  const exportButtons = [...section.querySelectorAll("[data-v2-organic-export]")];
   const modeBadge = section.querySelector("[data-v2-organic-mode]");
   const pagesRun = section.querySelector("[data-v2-organic-pages-run]");
   const pagesBody = section.querySelector("[data-v2-organic-pages-body]");
@@ -360,7 +367,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   let reportScopeKey;
   let reportGeneration = 0;
   let keywordRequestPending = false;
-  let keywordResultLoaded = false;
+  let keywordSnapshot = null;
   const keywordScopeLabel = section.querySelector("[data-v2-organic-keywords-scope]");
   const pendingReports = new Set();
   const loadedReports = new Set();
@@ -381,6 +388,8 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   };
 
   const currentMode = () => organicTargetMode(target.value, context?.get?.()?.domain);
+  const filteredKeywordRows = () => filterOrganicKeywordRows(rows, filtersFrom(section), currentMode());
+  const currentPageRows = (filtered) => filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const syncMode = () => {
     const mode = currentMode();
     modeBadge.textContent = mode === "own" ? "OWN SITE" : "COMPETITOR RESEARCH";
@@ -390,15 +399,15 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
 
   const renderTable = () => {
     const mode = syncMode();
-    const filtered = filterOrganicKeywordRows(rows, filtersFrom(section), mode);
+    const filtered = filteredKeywordRows();
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     if (page > totalPages) page = totalPages;
-    const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    const visible = currentPageRows(filtered);
     body.replaceChildren();
     if (!visible.length) {
       const row = document.createElement("tr"), cell = document.createElement("td");
       cell.colSpan = 11; cell.className = "v2-organic-empty";
-      cell.textContent = rows.length ? "当前筛选条件下没有关键词。" : keywordResultLoaded ? "本次查询未返回关键词。" : "尚未加载关键词。";
+      cell.textContent = rows.length ? "当前筛选条件下没有关键词。" : keywordSnapshot ? "本次查询未返回关键词。" : "尚未加载关键词。";
       row.append(cell); body.append(row);
     } else {
       visible.forEach((item) => {
@@ -422,6 +431,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
     countLabel.textContent = filtered.length + " / " + rows.length + " rows";
     pageLabel.textContent = "Page " + page + " / " + totalPages;
     previous.disabled = page <= 1; next.disabled = page >= totalPages;
+    for (const button of exportButtons) button.disabled = !keywordSnapshot || !visible.length;
     if(translateButton)translateButton.disabled=translationBusy||!translationLanguage||!visible.some(x=>typeof x.keyword==="string"&&x.keyword.trim());
   };
 
@@ -565,9 +575,9 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
       reportScopeKey = key;
       reportGeneration++;
       allowPaid.checked = false;
-      const invalidated = keywordResultLoaded || keywordRequestPending || loadedReports.size || pendingReports.size;
-      if (keywordResultLoaded || keywordRequestPending) {
-        keywordResultLoaded = false;
+      const invalidated = keywordSnapshot || keywordRequestPending || loadedReports.size || pendingReports.size;
+      if (keywordSnapshot || keywordRequestPending) {
+        keywordSnapshot = null;
         rows = [];
         page = 1;
         translationGeneration++;
@@ -657,7 +667,15 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "Organic Keywords 查询失败");
       translationGeneration++;translatedRows.clear();translationLanguage=market.language_code; if(translateStatus)translateStatus.textContent="源语言按本次查询市场选择："+translationLanguage+"。点击发送当前页关键词给 Globalso（可能有外部服务费用，需授权）。";
       rows = Array.isArray(payload.data?.items) ? payload.data.items : [];
-      keywordResultLoaded = true;
+      keywordSnapshot = {
+        target: payload.data?.target || request.target,
+        market,
+        source: payload.meta?.cached === true ? "dataforseo_cache" : payload.meta?.cached === false ? "dataforseo_live" : null,
+        capturedAt: payload.data?.generated_at ?? payload.meta?.cached_at,
+        depth: request.depth,
+        cacheDepth: payload.meta?.cached === true ? payload.meta.cached_from_depth : null,
+        providerTotal: payload.data?.total_count,
+      };
       page = 1;
       renderOverview(payload.data, payload.meta, market);
       renderTable();
@@ -749,9 +767,29 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   pagesPrevious.addEventListener("click",()=>{if(pagesPage>1){pagesPage-=1;renderPages();}},{signal});
   pagesNext.addEventListener("click",()=>{pagesPage+=1;renderPages();},{signal});
   pagesBody.addEventListener("click",(event)=>{const button=event.target.closest("[data-v2-organic-page-url]");if(!button)return;target.value=button.dataset.v2OrganicPageUrl;targetDirty=true;syncMode();activateTab(section,"keywords");load();},{signal});
+  for (const button of exportButtons) button.addEventListener("click", () => {
+    syncReportScope();
+    if (!keywordSnapshot) return;
+    const scope = button.dataset.v2OrganicExport;
+    const filtered = filteredKeywordRows();
+    const currentPage = scope === "current_page";
+    const exported = currentPage ? currentPageRows(filtered) : filtered;
+    if (!exported.length) return;
+    const csv = organicKeywordCsv(exported, {
+      ...keywordSnapshot, scope, page: currentPage ? page : null,
+      loadedCount: rows.length, matchCount: filtered.length,
+    });
+    const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
+    const link = section.ownerDocument.createElement("a");
+    link.href = url;
+    link.download = currentPage ? `organic-keywords-page-${page}.csv` : "organic-keywords-loaded-matches.csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, { signal });
+
   translateButton?.addEventListener("click",async()=>{
     if(translationBusy||!translationLanguage)return;
-    const texts=[...new Set(filterOrganicKeywordRows(rows,filtersFrom(section),currentMode()).slice((page-1)*PAGE_SIZE,page*PAGE_SIZE).map(x=>x.keyword).filter(x=>typeof x==="string"&&x.trim()))];
+    const texts=[...new Set(currentPageRows(filteredKeywordRows()).map(x=>x.keyword).filter(x=>typeof x==="string"&&x.trim()))];
     if(!texts.length)return;
     const gen=translationGeneration,language=translationLanguage;translationBusy=true;renderTable();
     try{if(translateStatus)translateStatus.textContent="正在请求翻译…";const r=await fetchImpl("/api/v2/translation",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({texts,source_language:language,allow_provider_request:true})});const p=await r.json();if(gen!==translationGeneration||signal.aborted)return;if(!r.ok||!p.ok)throw Error(p.error?.message??"翻译失败");for(const x of p.data.translations??[])if(texts.includes(x.text)&&typeof x.translation==="string")translatedRows.set(x.text,x.translation);if(translateStatus)translateStatus.textContent=(p.meta.cached?"缓存命中":"请求 "+p.meta.provider_requests+" 次")+" · 提交字符 "+p.meta.submitted_characters+" · 翻译仅供阅读";
