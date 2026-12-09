@@ -49,6 +49,9 @@ jobs:
                   assert wp["brief"]["internal_link_candidates"][0]["already_observed_in_body"]
                   assert wp["rejected"] and len(wp["calls"])==4
                   assert all(c["o"]["credentials"]=="omit" and c["o"]["redirect"]=="error" for c in wp["calls"])
+                  outreach=page.evaluate("""async()=>{const m=await import('/v2-backlink-research.js');const panel=document.createElement('div');document.body.append(panel);let calls=[];const fetcher=async(u,o)=>{calls.push(u);if(u.includes('prospect-research'))return new Response(JSON.stringify({ok:true,data:{revision:0,research:{channel:'directory',cost:'unknown'},screening:{state:'needs_research',reasons:[]}}}));if(u.includes('outreach-events'))return new Response(JSON.stringify({ok:true,data:{rows:[],totals:{},stop_contact:true}}));return new Response(JSON.stringify({ok:false,error:{message:'Mock only'}}),{status:503})};await m.openResearch({own_domain:'own.com',referring_domain:'directory.com'},panel,fetcher);const groups=panel.querySelectorAll('details').length;const before=panel.querySelectorAll('button');const make=[...before].find(b=>b.textContent.includes('生成英文草稿'));const initiallyDisabled=make.disabled;const refresh=[...before].find(b=>b.textContent==='读取联系记录');refresh.click();await new Promise(r=>setTimeout(r,40));const stopped=make.disabled;const scope=panel.querySelector('h3').textContent;m.closeResearch(panel);return {groups,initiallyDisabled,stopped,scope,closed:panel.hidden,calls}}""")
+                  assert outreach["groups"]==3 and outreach["initiallyDisabled"] and outreach["stopped"] and outreach["closed"]
+                  assert "own.com" in outreach["scope"] and len(outreach["calls"])==2
                   assert not errors,errors
                   page.screenshot(path=f"/tmp/evidence-{width}.png",full_page=True)
                   page.close()

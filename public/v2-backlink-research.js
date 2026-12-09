@@ -11,7 +11,7 @@ export async function openResearch(item,panel,fetchImpl=fetch){
  const res=await fetchImpl("/api/v2/backlinks/prospect-research?"+q),payload=await res.json();if(id!==generation)return;if(!res.ok||!payload.ok)throw Error(payload.error?.message??"读取失败");
  const d=payload.data;let revision=d.revision;
  panel.replaceChildren();
- const heading=document.createElement("h3");heading.textContent=source+" · 外链开发研究";
+ const heading=document.createElement("h3");heading.textContent=source+" · 外链开发研究（"+own+"）";
  const notice=document.createElement("p");notice.textContent="以下为人工记录，不代表平台同意投稿、免费发布或已获得外链。付费推广须按 Google 规则标记 sponsored 或 nofollow。";
  const hint=document.createElement("p");hint.textContent=d.homepage_hints?.length?"缓存首页文字线索："+d.homepage_hints.map(x=>x.phrase).join(" · ")+"（未验证入口）":"暂无缓存首页渠道线索。可先使用相关性检查，再打开实际网站核查。";
  const screen=document.createElement("p");const showScreen=s=>{screen.textContent="免费机会筛选："+(s?.state??"needs_research")+" · "+(s?.reasons??[]).join("；")+"（人工核查，不保证获得链接）";};showScreen(d.screening);
@@ -29,7 +29,8 @@ export async function openResearch(item,panel,fetchImpl=fetch){
  tools.append(guidance,report);
  const close=document.createElement("button");close.type="button";close.textContent="关闭研究记录";close.addEventListener("click",()=>{generation++;panel.hidden=true;panel.replaceChildren();});
  const outreach=document.createElement("section");mountOutreachWorkspace({panel:outreach,item,research:d.research,fetchImpl,isCurrent:()=>id===generation});
- panel.append(heading,notice,hint,screen,form,tools,outreach,close);panel.scrollIntoView({block:"nearest"});
+ const group=(title,node,open=false)=>{const section=document.createElement("details"),summary=document.createElement("summary");summary.textContent=title;section.open=open;section.append(summary,node);return section;};
+ panel.append(heading,notice,hint,screen,group("1. 人工研究与条款证据",form,true),group("2. 公开页面检查与链接历史",tools,true),group("3. 联系草稿及人工进度",outreach),close);panel.scrollIntoView({block:"nearest"});
  }catch(e){if(id===generation)panel.textContent=e.message??"读取失败";}
 }
 export function closeResearch(panel){generation++;if(panel){panel.hidden=true;panel.replaceChildren();}}

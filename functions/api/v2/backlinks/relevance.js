@@ -1,3 +1,5 @@
+import {requireGscAccess} from "../../../../src/v2/gsc/http.js";
+import {publicUrl} from "../../../../src/v2/intelligence/backlink-public-evidence.js";
 import {
   assessBacklinkOutreach,
   classifyWebsiteRelevance,
@@ -60,19 +62,9 @@ export function relevanceCacheKey(domain) {
   return `v2:backlink-relevance-evidence:v1:${domain}`;
 }
 
-function isSafePublicUrl(value) {
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-  const domain = normalizeBacklinkDomain(url.hostname);
-  return url.protocol === "https:"
-    && isValidBacklinkDomain(domain)
-    && domain !== "localhost"
-    && !/^\d+(?:\.\d+){3}$/.test(url.hostname)
-    && !url.hostname.includes(":");
+function isSafePublicUrl(value,domain) {
+  const url=publicUrl(value,domain);
+  return Boolean(url&&!new URL(url).search);
 }
 
 async function boundedResponseText(response) {
@@ -122,7 +114,7 @@ function extractEvidence(domain, html) {
 export async function fetchPublicSiteEvidence(inputDomain, fetchImpl = fetch) {
   const domain = normalizeBacklinkDomain(inputDomain);
   let currentUrl = `https://${domain}/`;
-  if (!isSafePublicUrl(currentUrl)) throw new Error("Unsafe public website URL");
+  if (!isSafePublicUrl(currentUrl,domain)) throw new Error("Unsafe public website URL");
 
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
     const response = await fetchImpl(currentUrl, {
@@ -133,16 +125,19 @@ export async function fetchPublicSiteEvidence(inputDomain, fetchImpl = fetch) {
     });
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location");
+      await response.body?.cancel().catch(()=>{});
       if (!location || redirect === MAX_REDIRECTS) throw new Error("Public website redirect limit exceeded");
       const nextUrl = new URL(location, currentUrl).toString();
-      if (!isSafePublicUrl(nextUrl)) throw new Error("Unsafe public website redirect");
+      if (!isSafePublicUrl(nextUrl,domain)) throw new Error("Unsafe public website redirect");
       currentUrl = nextUrl;
       continue;
     }
     if (!response.ok) throw new Error(`Public website returned HTTP ${response.status}`);
     const contentType = response.headers.get("content-type") ?? "";
     if (!/text\/html|application\/xhtml\+xml/i.test(contentType)) throw new Error("Public website did not return HTML");
-    return extractEvidence(domain, await boundedResponseText(response));
+    const html=await boundedResponseText(response);
+    if(!html.trim()||/cf-chl-|challenge-platform|verify you are human|captcha/i.test(html.slice(0,16000)))throw Error("Public page challenge or empty response");
+    return {...extractEvidence(domain,html),source_url:currentUrl};
   }
   throw new Error("Public website redirect limit exceeded");
 }
@@ -158,6 +153,7 @@ function normalizedTopics(value) {
 }
 
 export async function onRequestPost({ request, env, data = {} }) {
+  const denied=requireGscAccess(request);if(denied)return denied;
   const startedAt = Date.now();
   if (!env?.CACHE) return error("BINDING_MISSING", "Preview cache binding is not configured.", 503);
   let body;
@@ -192,6 +188,7 @@ export async function onRequestPost({ request, env, data = {} }) {
       return { domain, cached: false, relevance: classifyWebsiteRelevance({ domain, unavailable_reason: "cache_unavailable" }, topics) };
     }
     if (!evidence) {
+      if(new URL(request.url).hostname!=="audit-opportunities-v05.seo-tool-dme.pages.dev"&&data.testPreview!==true)return {domain,cached:false,relevance:classifyWebsiteRelevance({domain,unavailable_reason:"live_preview_only"},topics)};
       try {
         evidence = await fetchPublicSiteEvidence(domain, fetchImpl);
       } catch (fetchError) {
