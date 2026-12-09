@@ -40,6 +40,17 @@ test("Organic Intelligence exposes Latest Position Changes with explicit cost gu
   assert.match(organic, /LIVE_REQUEST_CONFIRMATION_REQUIRED/);
 });
 
+test("secondary Organic Intelligence tabs automatically check caches without consenting to paid requests", () => {
+  assert.match(organic, /activateTab\(section, tabId\);\s*loadReport\(tabId\);/);
+  assert.match(organic, /const loadReport = async \(tabId, manual = false\)/);
+  assert.match(organic, /const allowLiveRequest = manual && allowPaid\.checked/);
+  assert.match(organic, /allow_live_request: allowLiveRequest/);
+  for (const report of ["pages", "changes", "competitors"]) {
+    assert.ok(organic.includes('data-v2-organic-report-status="' + report + '" role="status"'));
+    assert.ok(organic.includes('loadReport("' + report + '", true)'));
+  }
+});
+
 
 test("Organic Intelligence exposes competitor discovery and handoffs to Site Explorer and Keyword Gap", () => {
   assert.match(organic, /\/api\/v2\/organic\/competitors/);
