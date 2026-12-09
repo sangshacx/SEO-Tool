@@ -135,11 +135,20 @@ jobs:
                       mountOrganicIntelligence({root,context,fetchImpl:(url,{body})=>new Promise(resolve=>pending.push({url,request:JSON.parse(body),resolve}))});
                       window.organicFixture={
                           switchToItaly:()=>context.set(market(2380,'Italy','it','Italian')),
+                          switchToUs:()=>context.set(market(2840,'United States','en','English')),
                           calls:()=>pending.map(({url,request})=>({url,request})),
-                          finish:(index,prefix)=>pending[index].resolve(new Response(JSON.stringify({
-                              ok:true,data:{target:'own.example',depth:500,items:Array.from({length:51},(_,i)=>({keyword:prefix+i,position:10}))},
-                              meta:{cached:true,actual_cost_usd:0}
-                          })))
+                          finish:(index,prefix)=>{
+                              const target=pending[index].request.target;
+                              pending[index].resolve(new Response(JSON.stringify({
+                                  ok:true,data:{target,depth:500,
+                                      items:Array.from({length:51},(_,i)=>({keyword:prefix+i,position:10,url:'https://'+target+'/'+prefix+i,relative_url:'/'+prefix+i})),
+                                      competitors:[{domain:prefix+'competitor.example'}],
+                                      change_summary:{aggregate:{new:32}},
+                                      change_window:{previous_updated_at:'2026-12-01T00:00:00Z',last_updated_at:'2026-12-08T00:00:00Z'}
+                                  },
+                                  meta:{cached:true,actual_cost_usd:0}
+                              })));
+                          }
                       };
                   }"""
                   page.evaluate("(" + await_scope + ")()")
@@ -164,6 +173,37 @@ jobs:
                   page.screenshot(path=f"/tmp/organic-{width}.png",full_page=True)
                   organic.locator("[data-v2-organic-target]").fill("other.example")
                   assert organic.locator("[data-v2-organic-keyword]").count()==0
+                  for offset,(tab,row) in enumerate([
+                      ("pages", ".v2-organic-page-url"),
+                      ("changes", ".v2-organic-change-keyword"),
+                      ("competitors", "[data-v2-organic-competitor-domain]"),
+                  ]):
+                      index=2+offset*2
+                      organic.locator(f'[data-v2-organic-tab="{tab}"]').click()
+                      action=organic.locator(f"[data-v2-organic-{tab}-run]")
+                      consent=organic.locator("[data-v2-organic-allow-paid]")
+                      if tab=="pages":
+                          consent.check()
+                      action.click()
+                      assert not consent.is_checked()
+                      page.evaluate("window.organicFixture.switchToUs()")
+                      page.evaluate(f"window.organicFixture.finish({index}, 'stale-')")
+                      action.click()
+                      assert organic.locator(row).count()==0
+                      page.evaluate(f"window.organicFixture.finish({index+1}, 'fresh-')")
+                      organic.locator(row).first.wait_for()
+                      assert "United States · English" in organic.locator(f"[data-v2-organic-{tab}-scope]").text_content()
+                      if tab=="changes":
+                          assert organic.locator('[data-v2-change-count="new"]').text_content()=="32"
+                          assert "Provider update:" in organic.locator("[data-v2-organic-change-window]").text_content()
+                      calls=page.evaluate("window.organicFixture.calls()")
+                      assert [c["request"]["language_code"] for c in calls[index:index+2]]==["it","en"]
+                      assert [c["request"]["allow_live_request"] for c in calls[index:index+2]]==[tab=="pages",False]
+                      page.evaluate("window.organicFixture.switchToItaly()")
+                      assert organic.locator(row).count()==0
+                      if tab=="changes":
+                          assert "Provider update:" not in organic.locator("[data-v2-organic-change-window]").text_content()
+                          assert organic.locator('[data-v2-change-count="new"]').text_content()=="—"
                   page.locator("#organic-test").evaluate("(root)=>root.remove()")
                   page.locator(".v2-app-shell").evaluate("(shell)=>shell.hidden=false")
                   assert not errors,errors

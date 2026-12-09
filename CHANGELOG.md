@@ -18,6 +18,8 @@
 
 ### Fixed
 
+- Top Pages、Position Changes 和 Organic Competitors 丢弃切换范围前的迟到响应，清理旧表格与排名变化统计，并在每次提交时消费一次付费确认。
+
 - Organic Keywords 和 Position Changes 的页面级缓存键保留 URL 路径及查询参数大小写。历史缓存必须核对其中记录的完整目标后才会复用。
 
 - Organic Keywords 在切换目标、市场、语言或查询深度时清空旧结果，丢弃之前范围的迟到响应，并显示结果对应的市场、语言和数据来源。

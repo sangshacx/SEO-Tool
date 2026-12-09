@@ -17,7 +17,8 @@ test("V2 shell creates and mounts Organic Intelligence after market context is r
 
 test("Organic Intelligence uses the dedicated API and explicit live-request confirmation", () => {
   assert.match(organic, /\/api\/v2\/organic\/keywords/);
-  assert.match(organic, /allow_live_request:allowPaid\.checked/);
+  assert.match(organic, /const allowLive = allowPaid\.checked;\s*allowPaid\.checked = false;/);
+  assert.match(organic, /allow_live_request:\s*allowLive/);
   assert.match(organic, /LIVE_REQUEST_CONFIRMATION_REQUIRED/);
   assert.match(organic, /Organic Keywords 已读取：缓存命中，本次费用 \$0/);
 });

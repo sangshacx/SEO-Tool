@@ -197,6 +197,7 @@ export function createOrganicIntelligenceWorkspace(documentLike = document) {
         <div><b>Top Pages</b><span>按 Organic Traffic 查看最重要的页面；点击关键词数量可直接进入该页面的 Organic Keywords。</span></div>
         <button type="button" data-v2-organic-pages-run>Load Top Pages</button>
       </div>
+      <p class="v2-organic-summary" data-v2-organic-pages-scope></p>
       <div class="v2-organic-pages-filters">
         <input type="search" placeholder="Filter URL" data-v2-organic-pages-filter="query">
         <select data-v2-organic-pages-filter="action">
@@ -226,6 +227,7 @@ export function createOrganicIntelligenceWorkspace(documentLike = document) {
         <div><b>Latest Position Changes</b><span data-v2-organic-change-window>相对于 DataForSEO 上一次数据库更新，不代表固定 7/30/90 天。</span></div>
         <button type="button" data-v2-organic-changes-run>Load Position Changes</button>
       </div>
+      <p class="v2-organic-summary" data-v2-organic-changes-scope></p>
       <div class="v2-organic-change-cards">
         <button type="button" data-v2-change-card="new"><span>New</span><b data-v2-change-count="new">—</b></button>
         <button type="button" data-v2-change-card="improved"><span>Improved</span><b data-v2-change-count="improved">—</b></button>
@@ -250,6 +252,7 @@ export function createOrganicIntelligenceWorkspace(documentLike = document) {
         <div><b>Organic Competitors</b><span>基于共同进入 Google Top 20 的关键词发现 SEO 竞争对手，并排除大型通用平台。</span></div>
         <button type="button" data-v2-organic-competitors-run>Discover Competitors</button>
       </div>
+      <p class="v2-organic-summary" data-v2-organic-competitors-scope></p>
       <div class="v2-organic-competitor-note">Keyword Similarity = Shared Keywords / √(Your Keywords × Competitor Keywords)。这是透明的关键词重叠指标，不代表商业竞争强度。</div>
       <div class="v2-organic-competitor-filters">
         <input type="search" placeholder="Filter domain" data-v2-organic-competitors-filter="query">
@@ -354,11 +357,28 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   let changesPage = 1;
   let competitorsPage = 1;
   let targetDirty = false;
-  let keywordScopeKey;
-  let keywordGeneration = 0;
+  let reportScopeKey;
+  let reportGeneration = 0;
   let keywordRequestPending = false;
   let keywordResultLoaded = false;
   const keywordScopeLabel = section.querySelector("[data-v2-organic-keywords-scope]");
+  const pendingReports = new Set();
+  const loadedReports = new Set();
+  const reportLabels = Object.fromEntries(["pages", "changes", "competitors"].map(
+    (name) => [name, section.querySelector(`[data-v2-organic-${name}-scope]`)],
+  ));
+  const defaultChangeWindow = changeWindow.textContent;
+  const renderChangeSummary = (data) => {
+    const summary = data?.change_summary?.aggregate ?? {};
+    for (const key of ["new", "improved", "declined", "lost"]) {
+      section.querySelector(`[data-v2-change-count="${key}"]`).textContent = number(summary[key]);
+    }
+    const from = data?.change_window?.previous_updated_at;
+    const to = data?.change_window?.last_updated_at;
+    changeWindow.textContent = from && to
+      ? "Provider update: " + new Date(from).toLocaleDateString("zh-CN") + " → " + new Date(to).toLocaleDateString("zh-CN")
+      : defaultChangeWindow;
+  };
 
   const currentMode = () => organicTargetMode(target.value, context?.get?.()?.domain);
   const syncMode = () => {
@@ -415,7 +435,9 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
     pagesBody.replaceChildren();
     if (!visible.length) {
       const row = document.createElement("tr"), cell = document.createElement("td");
-      cell.colSpan = 11; cell.className = "v2-organic-empty"; cell.textContent = pageRows.length ? "当前筛选条件下没有页面。" : "尚未加载 Top Pages。"; row.append(cell); pagesBody.append(row);
+      cell.colSpan = 11; cell.className = "v2-organic-empty";
+      cell.textContent = pageRows.length ? "当前筛选条件下没有页面。" : loadedReports.has("pages") ? "本次查询未返回页面。" : "尚未加载 Top Pages。";
+      row.append(cell); pagesBody.append(row);
     } else {
       visible.forEach((item) => {
         const row = document.createElement("tr");
@@ -446,7 +468,9 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
     changesBody.replaceChildren();
     if (!visible.length) {
       const row = document.createElement("tr"), cell = document.createElement("td");
-      cell.colSpan = 9; cell.className = "v2-organic-empty"; cell.textContent = changeRows.length ? "当前筛选条件下没有排名变化。" : "尚未加载 Position Changes。"; row.append(cell); changesBody.append(row);
+      cell.colSpan = 9; cell.className = "v2-organic-empty";
+      cell.textContent = changeRows.length ? "当前筛选条件下没有排名变化。" : loadedReports.has("changes") ? "本次查询未返回排名变化。" : "尚未加载 Position Changes。";
+      row.append(cell); changesBody.append(row);
     } else {
       visible.forEach((item) => {
         const row = document.createElement("tr"), classification = item.change?.code ? item.change : classifyOrganicPositionChange(item);
@@ -482,7 +506,9 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
     competitorsBody.replaceChildren();
     if (!visible.length) {
       const row = document.createElement("tr"), cell = document.createElement("td");
-      cell.colSpan = 10; cell.className = "v2-organic-empty"; cell.textContent = competitorRows.length ? "当前筛选条件下没有竞争对手。" : "尚未发现 Organic Competitors。"; row.append(cell); competitorsBody.append(row);
+      cell.colSpan = 10; cell.className = "v2-organic-empty";
+      cell.textContent = competitorRows.length ? "当前筛选条件下没有竞争对手。" : loadedReports.has("competitors") ? "本次查询未返回竞争对手。" : "尚未发现 Organic Competitors。";
+      row.append(cell); competitorsBody.append(row);
     } else {
       visible.forEach((item) => {
         const row = document.createElement("tr");
@@ -509,12 +535,16 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
     competitorsPrevious.disabled = competitorsPage <= 1; competitorsNext.disabled = competitorsPage >= totalPages;
   };
 
+  const reportScopeText = (targetValue, market, meta) => {
+    const source = meta?.cached === true ? "DataForSEO · 7-day cache" : meta?.cached === false ? "DataForSEO live" : "数据来源未确认";
+    return [targetValue, market.location_name || market.location_code, market.language_name || market.language_code, source].filter(Boolean).join(" · ");
+  };
+
   const renderOverview = (data, meta, market) => {
     const organic = data?.organic ?? {}, positions = organic.positions ?? {};
     const values = { keywords:number(organic.ranked_keywords), traffic:number(organic.estimated_monthly_traffic), value:money(organic.estimated_paid_traffic_cost_usd), top3:number(positions.top_3), top10:number(positions.top_10), top20:number(positions.top_20) };
     Object.entries(values).forEach(([key,value]) => { const element = section.querySelector('[data-v2-organic-metric="' + key + '"]'); if (element) element.textContent = value; });
-    const source = meta?.cached === true ? "DataForSEO · 7-day cache" : meta?.cached === false ? "DataForSEO live" : "数据来源未确认";
-    const scope = data ? [data.target, market.location_name || market.location_code, market.language_name || market.language_code, source].filter(Boolean).join(" · ") : "尚未加载关键词。";
+    const scope = data ? reportScopeText(data.target, market, meta) : "尚未加载关键词。";
     keywordScopeLabel.textContent = scope;
     const update = data?.update_window?.last_updated_at ? " · SERP updated " + new Date(data.update_window.last_updated_at).toLocaleDateString("zh-CN") : "";
     section.querySelector("[data-v2-organic-summary]").textContent = data
@@ -522,7 +552,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
       : "尚未加载 Organic Intelligence。";
   };
 
-  const syncKeywordScope = () => {
+  const syncReportScope = () => {
     const market = context?.get?.();
     const request = {
       target: target.value.trim(),
@@ -531,10 +561,11 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
       language_code: market?.language_code,
     };
     const key = JSON.stringify([market?.domain, request]);
-    if (key !== keywordScopeKey) {
-      keywordScopeKey = key;
-      keywordGeneration++;
+    if (key !== reportScopeKey) {
+      reportScopeKey = key;
+      reportGeneration++;
       allowPaid.checked = false;
+      const invalidated = keywordResultLoaded || keywordRequestPending || loadedReports.size || pendingReports.size;
       if (keywordResultLoaded || keywordRequestPending) {
         keywordResultLoaded = false;
         rows = [];
@@ -545,68 +576,73 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
         if (translateStatus) translateStatus.textContent = "请先加载当前市场的关键词。";
         renderOverview(null);
         renderTable();
-        setStatus(section, "关键词查询范围已改变，请重新分析。若之前授权实时查询，请核对费用记录。", "info");
       }
+      if (loadedReports.size) {
+        loadedReports.clear();
+        pageRows = [];
+        changeRows = [];
+        competitorRows = [];
+        pagesPage = changesPage = competitorsPage = 1;
+        for (const label of Object.values(reportLabels)) label.textContent = "";
+        renderChangeSummary();
+        renderPages();
+        renderChanges();
+        renderCompetitors();
+      }
+      if (invalidated) setStatus(section, "查询范围已改变，请重新加载报表。若之前授权实时查询，请核对费用记录。", "info");
     }
     return { market, request };
   };
 
-  const loadCompetitors = async () => {
-    const market = context?.get?.();
-    const domain = hostnameForTarget(target.value);
-    if (!market?.location_code || !market?.language_code || !domain) return;
-    competitorsRun.disabled = true; setStatus(section, "正在检查 Organic Competitors 的 7 天缓存…", "info");
+  const loadReport = async ({ tab, label, endpoint, button, domainOnly, includeDepth, render }) => {
+    const { market, request } = syncReportScope();
+    const reportTarget = domainOnly ? hostnameForTarget(request.target) : request.target;
+    if (pendingReports.has(tab) || !request.location_code || !request.language_code || !reportTarget) return;
+    const generation = reportGeneration;
+    const allowLive = allowPaid.checked;
+    allowPaid.checked = false;
+    pendingReports.add(tab);
+    button.disabled = true;
+    setStatus(section, `正在检查 ${label} 的兼容缓存…`, "info");
     try {
-      const response = await fetchImpl(COMPETITORS_ENDPOINT, { method:"POST", headers:{"content-type":"application/json",accept:"application/json"}, body:JSON.stringify({ target:domain, location_code:market.location_code, language_code:market.language_code, allow_live_request:allowPaid.checked }) });
+      const response = await fetchImpl(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({
+          target: reportTarget,
+          location_code: request.location_code,
+          language_code: request.language_code,
+          ...(includeDepth ? { depth: request.depth } : {}),
+          allow_live_request: allowLive,
+        }),
+      });
       const payload = await response.json().catch(() => ({}));
-      if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") { setStatus(section, "当前域名没有 Organic Competitors 缓存。勾选“允许本次付费请求”后再次发现，才会调用 DataForSEO。", "warning"); return; }
-      if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "Organic Competitors 查询失败");
-      competitorRows = Array.isArray(payload.data?.competitors) ? payload.data.competitors : []; competitorsPage = 1; allowPaid.checked = false; renderCompetitors(); activateTab(section,"competitors");
-      setStatus(section, payload.meta?.cached ? "Organic Competitors 已读取：缓存命中，本次费用 $0。" : "Organic Competitors 已更新：实际 API 费用已记录，结果缓存 7 天。", "success");
-    } catch (error) { setStatus(section,error?.message || "Organic Competitors 查询失败","error"); }
-    finally { competitorsRun.disabled = false; }
-  };
-
-  const loadChanges = async () => {
-    const market = context?.get?.();
-    if (!market?.location_code || !market?.language_code || !target.value.trim()) return;
-    changesRun.disabled = true; setStatus(section, "正在检查 Position Changes 的兼容 7 天缓存…", "info");
-    try {
-      const response = await fetchImpl(CHANGES_ENDPOINT, { method:"POST", headers:{"content-type":"application/json",accept:"application/json"}, body:JSON.stringify({ target:target.value.trim(), depth:Number(depth.value), location_code:market.location_code, language_code:market.language_code, allow_live_request:allowPaid.checked }) });
-      const payload = await response.json().catch(() => ({}));
-      if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") { setStatus(section, "当前目标没有兼容 Position Changes 缓存。勾选“允许本次付费请求”后再次加载，才会调用 DataForSEO。", "warning"); return; }
-      if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "Position Changes 查询失败");
-      changeRows = Array.isArray(payload.data?.items) ? payload.data.items : []; changesPage = 1; allowPaid.checked = false;
-      const summary = payload.data?.change_summary?.aggregate ?? {};
-      ["new","improved","declined","lost"].forEach((key) => { const node = section.querySelector('[data-v2-change-count="' + key + '"]'); if (node) node.textContent = number(summary[key]); });
-      const from = payload.data?.change_window?.previous_updated_at, to = payload.data?.change_window?.last_updated_at;
-      changeWindow.textContent = from && to ? "Provider update: " + new Date(from).toLocaleDateString("zh-CN") + " → " + new Date(to).toLocaleDateString("zh-CN") : "Latest provider update window · 固定时间范围不可用";
-      renderChanges(); activateTab(section,"changes");
-      setStatus(section, payload.meta?.cached ? "Position Changes 已读取：缓存命中，本次费用 $0。" : "Position Changes 已更新：实际 API 费用已记录，结果缓存 7 天。", "success");
-    } catch (error) { setStatus(section,error?.message || "Position Changes 查询失败","error"); }
-    finally { changesRun.disabled = false; }
-  };
-
-  const loadPages = async () => {
-    const market = context?.get?.();
-    const domain = hostnameForTarget(target.value);
-    if (!market?.location_code || !market?.language_code || !domain) return;
-    pagesRun.disabled = true; setStatus(section, "正在检查 Top Pages 的兼容 7 天缓存…", "info");
-    try {
-      const response = await fetchImpl(PAGES_ENDPOINT, { method:"POST", headers:{"content-type":"application/json",accept:"application/json"}, body:JSON.stringify({ target:domain, depth:Number(depth.value), location_code:market.location_code, language_code:market.language_code, allow_live_request:allowPaid.checked }) });
-      const payload = await response.json().catch(() => ({}));
-      if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") { setStatus(section, "当前域名没有兼容 Top Pages 缓存。勾选“允许本次付费请求”后再次加载，才会调用 DataForSEO。", "warning"); return; }
-      if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "Top Pages 查询失败");
-      pageRows = Array.isArray(payload.data?.items) ? payload.data.items : []; pagesPage = 1; allowPaid.checked = false; renderPages(); activateTab(section,"pages");
-      setStatus(section, payload.meta?.cached ? "Top Pages 已读取：缓存命中，本次费用 $0。" : "Top Pages 已更新：实际 API 费用已记录，结果缓存 7 天。", "success");
-    } catch (error) { setStatus(section,error?.message || "Top Pages 查询失败","error"); }
-    finally { pagesRun.disabled = false; }
+      if (signal.aborted) return;
+      syncReportScope();
+      if (generation !== reportGeneration) return;
+      if (response.status === 409 && payload.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") {
+        setStatus(section, `当前目标没有兼容的 ${label} 缓存。勾选“允许本次付费请求”后再次加载，才会调用 DataForSEO。`, "warning");
+        return;
+      }
+      if (!response.ok || !payload.ok) throw new Error(payload.error?.message || `${label} 查询失败`);
+      loadedReports.add(tab);
+      reportLabels[tab].textContent = reportScopeText(reportTarget, market, payload.meta);
+      render(payload.data);
+      activateTab(section, tab);
+      setStatus(section, payload.meta?.cached ? `${label} 已读取：缓存命中，本次费用 $0。`
+        : `${label} 已更新。实际 API 费用：${money(payload.meta?.actual_cost_usd)}。`, "success");
+    } catch (error) {
+      if (!signal.aborted && generation === reportGeneration) setStatus(section, error?.message || `${label} 查询失败`, "error");
+    } finally {
+      pendingReports.delete(tab);
+      button.disabled = false;
+    }
   };
 
   const load = async () => {
-    const { market, request } = syncKeywordScope();
+    const { market, request } = syncReportScope();
     if (keywordRequestPending || !request.location_code || !request.language_code || !request.target) return;
-    const generation = keywordGeneration;
+    const generation = reportGeneration;
     const allowLive = allowPaid.checked;
     allowPaid.checked = false;
     keywordRequestPending = true;
@@ -614,8 +650,9 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
     try {
       const response = await fetchImpl(ENDPOINT, { method:"POST", headers:{"content-type":"application/json",accept:"application/json"}, body:JSON.stringify({ ...request, allow_live_request:allowLive }) });
       const payload = await response.json().catch(() => ({}));
-      syncKeywordScope();
-      if (signal.aborted || generation !== keywordGeneration) return;
+      if (signal.aborted) return;
+      syncReportScope();
+      if (generation !== reportGeneration) return;
       if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") { setStatus(section, "当前目标没有兼容缓存。勾选“允许本次付费请求”后再次分析，才会调用 DataForSEO。", "warning"); return; }
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "Organic Keywords 查询失败");
       translationGeneration++;translatedRows.clear();translationLanguage=market.language_code; if(translateStatus)translateStatus.textContent="源语言按本次查询市场选择："+translationLanguage+"。点击发送当前页关键词给 Globalso（可能有外部服务费用，需授权）。";
@@ -627,7 +664,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
       activateTab(section, "keywords");
       setStatus(section, payload.meta?.cached ? "Organic Keywords 已读取：缓存命中，本次费用 $0。" : "Organic Keywords 已更新：实际 API 费用已记录，结果缓存 7 天。", "success");
     } catch (error) {
-      if (!signal.aborted && generation === keywordGeneration) setStatus(section, error?.message || "Organic Keywords 查询失败", "error");
+      if (!signal.aborted && generation === reportGeneration) setStatus(section, error?.message || "Organic Keywords 查询失败", "error");
     } finally {
       keywordRequestPending = false;
       run.disabled = false;
@@ -666,14 +703,21 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   });
 
   form.addEventListener("submit",(event)=>{event.preventDefault();load();},{signal});
-  target.addEventListener("input",()=>{targetDirty=true;syncMode();syncKeywordScope();},{signal});
-  depth.addEventListener("change",syncKeywordScope,{signal});
+  target.addEventListener("input",()=>{targetDirty=true;syncMode();syncReportScope();},{signal});
+  depth.addEventListener("change",syncReportScope,{signal});
   section.querySelectorAll("[data-v2-organic-tab]").forEach((button)=>button.addEventListener("click",()=>activateTab(section,button.dataset.v2OrganicTab),{signal}));
   section.querySelectorAll("[data-v2-organic-filter]").forEach((field)=>field.addEventListener(field.tagName==="INPUT"?"input":"change",()=>{page=1;renderTable();},{signal}));
   section.querySelectorAll("[data-v2-organic-pages-filter]").forEach((field)=>field.addEventListener(field.tagName==="INPUT"?"input":"change",()=>{pagesPage=1;renderPages();},{signal}));
   section.querySelectorAll("[data-v2-organic-changes-filter]").forEach((field)=>field.addEventListener(field.tagName==="INPUT"?"input":"change",()=>{changesPage=1;renderChanges();},{signal}));
   section.querySelectorAll("[data-v2-organic-competitors-filter]").forEach((field)=>field.addEventListener(field.tagName==="INPUT"?"input":"change",()=>{competitorsPage=1;renderCompetitors();},{signal}));
-  competitorsRun.addEventListener("click",loadCompetitors,{signal});
+  competitorsRun.addEventListener("click", () => loadReport({
+    tab: "competitors", label: "Organic Competitors", endpoint: COMPETITORS_ENDPOINT, button: competitorsRun, domainOnly: true,
+    render(data) {
+      competitorRows = Array.isArray(data?.competitors) ? data.competitors : [];
+      competitorsPage = 1;
+      renderCompetitors();
+    },
+  }), { signal });
   competitorsPrevious.addEventListener("click",()=>{if(competitorsPage>1){competitorsPage-=1;renderCompetitors();}},{signal});
   competitorsNext.addEventListener("click",()=>{competitorsPage+=1;renderCompetitors();},{signal});
   competitorsBody.addEventListener("click",(event)=>{
@@ -683,10 +727,25 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
     if(gap){const input=root.querySelector("#gapCompetitorDomain");if(input)input.value=gap.dataset.v2CompetitorGap;const gapTab=root.querySelector('[data-v2-competitor-tab="gap"]');gapTab?.click?.();if(locationLike)locationLike.hash="competitors";}
   },{signal});
   section.querySelectorAll("[data-v2-change-card]").forEach((button)=>button.addEventListener("click",()=>{const select=section.querySelector('[data-v2-organic-changes-filter="change"]');if(select){select.value=select.value===button.dataset.v2ChangeCard?"":button.dataset.v2ChangeCard;changesPage=1;renderChanges();}},{signal}));
-  changesRun.addEventListener("click",loadChanges,{signal});
+  changesRun.addEventListener("click", () => loadReport({
+    tab: "changes", label: "Position Changes", endpoint: CHANGES_ENDPOINT, button: changesRun, includeDepth: true,
+    render(data) {
+      changeRows = Array.isArray(data?.items) ? data.items : [];
+      changesPage = 1;
+      renderChangeSummary(data);
+      renderChanges();
+    },
+  }), { signal });
   changesPrevious.addEventListener("click",()=>{if(changesPage>1){changesPage-=1;renderChanges();}},{signal});
   changesNext.addEventListener("click",()=>{changesPage+=1;renderChanges();},{signal});
-  pagesRun.addEventListener("click",loadPages,{signal});
+  pagesRun.addEventListener("click", () => loadReport({
+    tab: "pages", label: "Top Pages", endpoint: PAGES_ENDPOINT, button: pagesRun, domainOnly: true, includeDepth: true,
+    render(data) {
+      pageRows = Array.isArray(data?.items) ? data.items : [];
+      pagesPage = 1;
+      renderPages();
+    },
+  }), { signal });
   pagesPrevious.addEventListener("click",()=>{if(pagesPage>1){pagesPage-=1;renderPages();}},{signal});
   pagesNext.addEventListener("click",()=>{pagesPage+=1;renderPages();},{signal});
   pagesBody.addEventListener("click",(event)=>{const button=event.target.closest("[data-v2-organic-page-url]");if(!button)return;target.value=button.dataset.v2OrganicPageUrl;targetDirty=true;syncMode();activateTab(section,"keywords");load();},{signal});
@@ -702,8 +761,8 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   next.addEventListener("click",()=>{page+=1;renderTable();},{signal});
   body.addEventListener("click",(event)=>{const button=event.target.closest("[data-v2-organic-keyword]");if(!button)return;const input=root.querySelector("#keyword");if(input){input.value=button.dataset.v2OrganicKeyword;input.dispatchEvent(new Event("input",{bubbles:true}));}if(locationLike)locationLike.hash="keywords";},{signal});
 
-  const unsubscribe = context?.subscribe?.((market)=>{if(!targetDirty || !target.value.trim()){target.value=market?.domain || "";targetDirty=false;}syncMode();syncKeywordScope();}) ?? (()=>{});
-  syncKeywordScope();
+  const unsubscribe = context?.subscribe?.((market)=>{if(!targetDirty || !target.value.trim()){target.value=market?.domain || "";targetDirty=false;}syncMode();syncReportScope();}) ?? (()=>{});
+  syncReportScope();
   renderTable();
   renderPages();
   renderChanges();

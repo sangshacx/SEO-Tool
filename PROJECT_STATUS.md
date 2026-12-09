@@ -42,11 +42,11 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 | Keyword Research | 已实现 | ideas/overview/SERP weakness/competitors 端点存在；付费实时路径未触发 |
 | Keyword Mapping | 已实现 | 缓存优先页面映射已在基线提交；需浏览器导出与冲突处理验收 |
 | Topical Map | 部分实现 | cluster/content mapping 能力存在；候选主题与实际页面数已区分，仍需完整交互验收 |
-| Top Pages | 已实现 | organic pages/page evidence 存在；需大数据分页排序验证 |
-| Position Changes | 已实现 | changes/history 及 UI 模块存在；需真实历史窗口对账 |
+| Top Pages | 已实现 | 查询范围切换与旧响应清理通过隔离浏览器验证；需大数据分页排序与真实数据对账 |
+| Position Changes | 已实现 | 查询范围切换会同时清理旧表格、计数与时间窗口；真实历史窗口仍需对账 |
 | Backlinks | 已实现 | 桌面预览缓存分析为 0 美元。Backlink Gap 跨页保留筛选及排序、仅导出可见行，已在三种视口用隔离数据验证。真实预览移动端验收仍受 Access 核验限制。 |
 | Referring Domains | 已实现 | 独立端点和测试存在；需与提供商样本对账 |
-| Competitor Analysis | 已实现 | competitor snapshot/organic competitors/UI 存在；需多国家多语言对账 |
+| Competitor Analysis | 已实现 | Organic Competitors 已验证切换市场时清理旧结果；其它竞品模块及多市场真实数据仍需对账 |
 | Keyword Gap | 已实现 | 独立 API/UI，尚待真实数据分页验收 |
 | Opportunities | 已实现、持续优化 | 当前分支主功能；Linux 当前代码 692/692，baseline job 设计问题已修复为 advisory |
 | Google Search Console | 已实现 | OAuth、属性、映射、同步、intelligence 端点存在；不能在无用户授权下做生产连接验证 |
