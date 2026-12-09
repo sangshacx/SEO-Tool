@@ -17,4 +17,20 @@ jobs:
       - name: Full repository regression (no provider credentials)
         run: node --import ./tests/no-network-preload.mjs --test tests/*.test.mjs
       - name: Parse all JS modules
+        if: always()
         run: find functions src public -name '*.js' -print0 | xargs -0 -n1 node --check
+  baseline-comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 994505ccc9c2cbadcfd1c5d4217e7a85598c8f72
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compare unchanged V3 baseline with network guard
+        run: |
+          printf '%s\n' 'globalThis.fetch=async()=>{throw new Error("Integration test blocked unmocked network fetch");};' > /tmp/seo-no-network.mjs
+          node --import /tmp/seo-no-network.mjs --test tests/*.test.mjs
