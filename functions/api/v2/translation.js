@@ -1,6 +1,6 @@
-import {requireGscAccess,gscJson} from "../../../../src/v2/gsc/http.js";
-import {readBoundedJson} from "../../../../src/v2/providers/bounded-json.js";
-import {normalizeTranslationInput,globalsoTranslate,TRANSLATION_LIMITS as L} from "../../../../src/v2/providers/globalso-translate.js";
+import {requireGscAccess,gscJson} from "../../../src/v2/gsc/http.js";
+import {readBoundedJson} from "../../../src/v2/providers/bounded-json.js";
+import {normalizeTranslationInput,globalsoTranslate,TRANSLATION_LIMITS as L} from "../../../src/v2/providers/globalso-translate.js";
 const preview="https://audit-opportunities-v05.seo-tool-dme.pages.dev";
 const fail=(code,message,status,extra={})=>gscJson({ok:false,error:{code,message},meta:{...extra}},status);
 function config(request,env){
