@@ -1,4 +1,5 @@
 import {inspectPastedHtml,comparePageEvidence} from "./v2-page-evidence.js";
+import {readPublicWpEvidence,importPublicWpRecords,buildWpBrief} from "./v2-wp-evidence.js";
 const OPPORTUNITY_ENDPOINT = "/api/v2/organic/opportunities";
 const PAGE_EVIDENCE_ENDPOINT = "/api/v2/organic/page-evidence";
 const WORKFLOW_ENDPOINT = "/api/v2/organic/action-workflow";
@@ -79,6 +80,7 @@ export function organicOpportunityPanelMarkup() {
         <label>Comparison URL (optional)<input type="url" data-v2-page-evidence-other-url></label>
         <label>Comparison page HTML (optional, competitor or localized variant)<textarea data-v2-page-evidence-other-html rows="5" maxlength="500000"></textarea></label>
         <button type="button" data-v2-page-evidence-inspect>Inspect pasted HTML · $0</button>
+        <div><b>WordPress Evidence · 公开内容（只读）</b><p>显式读取当前网站公开 REST API（无密码、无 Cookie）；跨域受限时导入公开页面 JSON。只读取 pages/posts，不读取后台草稿或 WooCommerce 私有数据。</p><button type="button" data-v2-wp-evidence-read>Read public WordPress · $0 SEO API</button><label>Published REST records JSON (optional)<textarea data-v2-wp-evidence-json rows="4" maxlength="2000000"></textarea></label><button type="button" data-v2-wp-evidence-import>Analyze imported records</button><p data-v2-wp-evidence-status aria-live="polite"></p><pre data-v2-wp-evidence-report style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></div>
         <pre data-v2-page-evidence-report style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
       </details>
       <div class="v2-organic-opportunity-metrics">
@@ -271,8 +273,9 @@ export function mountOrganicOpportunityTab({
   const evidenceOtherUrl=section.querySelector("[data-v2-page-evidence-other-url]");
   const evidenceOtherHtml=section.querySelector("[data-v2-page-evidence-other-html]");
   const evidenceReport=section.querySelector("[data-v2-page-evidence-report]");
+  const wpJson=section.querySelector("[data-v2-wp-evidence-json]"),wpStatus=section.querySelector("[data-v2-wp-evidence-status]"),wpReport=section.querySelector("[data-v2-wp-evidence-report]");
   let evidenceRequest=0;
-  const clearEvidence=()=>{evidenceRequest++;if(evidenceStatus)evidenceStatus.textContent="";evidenceRows?.replaceChildren();if(evidenceReport)evidenceReport.textContent="";};
+  const clearEvidence=()=>{evidenceRequest++;if(evidenceStatus)evidenceStatus.textContent="";evidenceRows?.replaceChildren();if(evidenceReport)evidenceReport.textContent="";if(wpStatus)wpStatus.textContent="";if(wpReport)wpReport.textContent="";};
   const scopeKey = () => {
     const market = context?.get?.();
     return [hostname(target.value), market?.location_code, market?.language_code,JSON.stringify(gscMarketScope())].join(":");
@@ -837,7 +840,7 @@ export function mountOrganicOpportunityTab({
   section.querySelector("[data-v2-next-best-evidence]")?.addEventListener("click",()=>{
     clearEvidence();if(evidenceUrl)evidenceUrl.value=nextBestOpenPage.dataset.v2OpportunityPage||"";
     if(evidenceKeyword)evidenceKeyword.value=nextBestResearch.dataset.v2OpportunityKeyword||"";
-    for(const node of [evidenceHtml,evidenceOtherHtml,evidenceOtherUrl])if(node)node.value="";
+    for(const node of [evidenceHtml,evidenceOtherHtml,evidenceOtherUrl,wpJson])if(node)node.value="";
     if(evidencePanel){evidencePanel.open=true;evidencePanel.scrollIntoView?.({block:"nearest"});}
   },{signal});
   for(const node of [evidenceUrl,evidenceKeyword,evidenceHtml,evidenceOtherUrl,evidenceOtherHtml])node?.addEventListener("input",clearEvidence,{signal});
@@ -863,6 +866,21 @@ export function mountOrganicOpportunityTab({
       const other=evidenceOtherHtml?.value?.trim()?inspectPastedHtml(evidenceOtherHtml.value,evidenceOtherUrl?.value):null;
       evidenceReport.textContent=JSON.stringify({own,...(other?{comparison:comparePageEvidence(own,other),other}: {})},null,2);
     }catch(error){evidenceReport.textContent=error.message||"HTML inspection failed.";}
+  },{signal});
+  wpJson?.addEventListener("input",clearEvidence,{signal});
+  section.querySelector("[data-v2-wp-evidence-read]")?.addEventListener("click",async()=>{
+    clearEvidence();const id=evidenceRequest,domain=hostname(target.value),page=evidenceUrl?.value,keyword=evidenceKeyword?.value;
+    if(wpStatus)wpStatus.textContent="Reading public REST, no credentials…";
+    try{const result=await readPublicWpEvidence({domain,page,keyword});if(id!==evidenceRequest)return;
+      const report=buildWpBrief({domain,page,keyword,...result});if(wpReport)wpReport.textContent=JSON.stringify(report,null,2);
+      if(wpStatus)wpStatus.textContent="Published body retrieved; verify front-end rendering separately.";
+    }catch(error){if(id===evidenceRequest&&wpStatus)wpStatus.textContent=error.message||"Public REST unavailable.";}
+  },{signal});
+  section.querySelector("[data-v2-wp-evidence-import]")?.addEventListener("click",()=>{
+    clearEvidence();const domain=hostname(target.value),page=evidenceUrl?.value,keyword=evidenceKeyword?.value;
+    try{const records=importPublicWpRecords(wpJson?.value,domain);const report=buildWpBrief({domain,page,keyword,records});
+      if(wpReport)wpReport.textContent=JSON.stringify(report,null,2);if(wpStatus)wpStatus.textContent="Imported published records inspected locally.";
+    }catch(error){if(wpStatus)wpStatus.textContent=error.message||"Import failed.";}
   },{signal});
   run.addEventListener("click",load,{signal});
   opportunityTab?.addEventListener("click",()=>{
@@ -973,7 +991,7 @@ export function mountOrganicOpportunityTab({
     researchKeyword(nextBestResearch.dataset.v2OpportunityKeyword);
   },{signal});
 
-  const reset=()=>{loadedForKey=null;syncRelevanceInputs(hostname(target.value));clearEvidence();for(const node of [evidenceUrl,evidenceKeyword,evidenceHtml,evidenceOtherUrl,evidenceOtherHtml])if(node)node.value="";};
+  const reset=()=>{loadedForKey=null;syncRelevanceInputs(hostname(target.value));clearEvidence();for(const node of [evidenceUrl,evidenceKeyword,evidenceHtml,evidenceOtherUrl,evidenceOtherHtml,wpJson])if(node)node.value="";};
   target.addEventListener("input",reset,{signal});
   const unsubscribe=context?.subscribe?.(reset)??(()=>{});
   return ()=>unsubscribe();

@@ -42,6 +42,13 @@ jobs:
                   assert result["c"]["reciprocal"][0]["return_link_observed"]
                   assert not result["executed"]
                   assert not any("should-not-load" in u for u in external)
+                  wp=page.evaluate("""async()=>{const m=await import('/v2-wp-evidence.js');const base='https://example.com',page=base+'/gearbox/';const own={id:1,status:'publish',link:page,title:{rendered:'Gearbox'},content:{rendered:'<h2>Specs</h2><img src="/a.jpg"><img alt=""><a href="/gearbox-guide/">Guide</a>'}};const rival={id:2,status:'publish',link:base+'/gearbox-guide/',title:{rendered:'Gearbox guide'}};const other={id:3,status:'draft',link:base+'/gearbox-draft/',title:{rendered:'Gearbox draft'}};const records=m.importPublicWpRecords(JSON.stringify([own,rival,other]),'example.com');let calls=[];const fetcher=async(u,o)=>{calls.push({u,o:{credentials:o.credentials,redirect:o.redirect}});return new Response(JSON.stringify(u.includes('slug=')?(u.includes('/pages?')?[own]:[]):[rival]),{status:200})};const r=await m.readPublicWpEvidence({domain:'example.com',page,keyword:'gearbox',fetcher});const brief=m.buildWpBrief({domain:'example.com',page,keyword:'gearbox',...r});let rejected=false;try{await m.readPublicWpEvidence({domain:'example.com',page:'https://example.com.evil.test/p',keyword:'gearbox',fetcher})}catch{rejected=true}return {brief,import_count:records.length,calls,rejected}}""")
+                  assert wp["import_count"]==2
+                  assert wp["brief"]["body_images"]["missing_alt"]==1
+                  assert wp["brief"]["body_images"]["empty_alt"]==1
+                  assert wp["brief"]["internal_link_candidates"][0]["already_observed_in_body"]
+                  assert wp["rejected"] and len(wp["calls"])==4
+                  assert all(c["o"]["credentials"]=="omit" and c["o"]["redirect"]=="error" for c in wp["calls"])
                   assert not errors,errors
                   page.screenshot(path=f"/tmp/evidence-{width}.png",full_page=True)
                   page.close()

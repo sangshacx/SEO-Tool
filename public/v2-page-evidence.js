@@ -23,6 +23,8 @@ export function inspectPastedHtml(html,pageUrl,doc=globalThis.document){
    const u=webUrl(raw,base);if(!u||u.hostname!==page.hostname)continue;u.hash="";
    internal.add(u.href);internalAnchors++;if(!compact(a.textContent)&&!a.querySelector("img[alt]:not([alt=''])"))emptyAnchors++;
  }
+ const imgs=[...root.querySelectorAll("img")];
+ const images={total:imgs.length,missing_alt:imgs.filter(x=>!x.hasAttribute("alt")).length,empty_alt:imgs.filter(x=>x.hasAttribute("alt")&&!compact(x.getAttribute("alt"))).length,observations:imgs.slice(0,50).map(x=>({src:compact(x.getAttribute("src")).slice(0,500),alt:x.hasAttribute("alt")?compact(x.getAttribute("alt")).slice(0,300):null}))};
  const titles=[...root.querySelectorAll("title")].map(x=>compact(x.textContent)).filter(Boolean);
  const descriptions=[...root.querySelectorAll("meta[name]")].filter(x=>key(x.getAttribute("name"))==="description").map(x=>compact(x.getAttribute("content")));
  const robots=[...root.querySelectorAll("meta[name]")].filter(x=>["robots","googlebot"].includes(key(x.getAttribute("name")))).map(x=>({name:key(x.getAttribute("name")),content:compact(x.getAttribute("content"))}));
@@ -40,7 +42,7 @@ export function inspectPastedHtml(html,pageUrl,doc=globalThis.document){
  if(alternates.some(x=>!x.url||!x.lang))flags.push("Review empty/invalid hreflang link.");
  if(alternates.some((x,i)=>alternates.slice(0,i).some(y=>y.lang===x.lang&&y.url!==x.url)))flags.push("Conflicting URLs for the same hreflang code.");
  if(emptyAnchors)flags.push("Review internal links with no observed text or image alt.");
- return {source:"user_supplied_html",page:page.href,title:titles,descriptions,headings:headings.slice(0,150),heading_count:headings.length,canonicals,alternates,robots,internal_link_count:internal.size,internal_anchor_count:internalAnchors,internal_links:[...internal].slice(0,100),flags,
+ return {source:"user_supplied_html",page:page.href,title:titles,descriptions,headings:headings.slice(0,150),heading_count:headings.length,images,canonicals,alternates,robots,internal_link_count:internal.size,internal_anchor_count:internalAnchors,internal_links:[...internal].slice(0,100),flags,
   limits:"Only pasted static markup; no HTTP status, headers, robots.txt, sitemap, rendered visibility, page speed or Google index status verified. Same hostname links only."};
 }
 export function comparePageEvidence(own,rival){

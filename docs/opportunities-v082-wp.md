@@ -1,0 +1,3 @@
+# V0.8.2 WordPress evidence
+
+Explicit browser-only public REST GET (pages/posts; selected HTTPS root/www, no cookies, no redirects, bounded responses), or local published REST JSON import. Exact URL matching, published records only; no connector credentials or backend network requests. Content fragment inspection includes image ALT, headings, body links and title-token directory suggestions; no inferred head tags, semantic gaps or actual conversion value. REST may be disabled or CORS-blocked; WooCommerce, private endpoints, connector integration, full rendered crawl, PageSpeed, URL Inspection and real-site preview remain pending. No live changes.
