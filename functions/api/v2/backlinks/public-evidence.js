@@ -3,6 +3,7 @@ import {readBoundedJson} from "../../../../src/v2/providers/bounded-json.js";
 import {isValidBacklinkDomain,normalizeBacklinkDomain} from "../../../../src/v2/backlinks/domain.js";
 import {publicUrl,assessAnchors,parseStaticAnchors,readPublicHtml} from "../../../../src/v2/intelligence/backlink-public-evidence.js";
 import {feeEvidence,parseFeeBlocks} from "../../../../src/v2/intelligence/backlink-fee-evidence.js";
+import {saveLinkObservation} from "../../../../src/v2/intelligence/backlink-link-monitor.js";
 const fail=(code,message,status)=>gscJson({ok:false,error:{code,message},meta:{actual_cost_usd:0,provider_requests:0}},status);
 const reply=(data,cached,webRequests)=>gscJson({ok:true,data,meta:{cached,web_requests:webRequests,actual_cost_usd:0,provider_requests:0}});
 export async function onRequestPost({request,env,data={}}){
@@ -25,6 +26,7 @@ export async function onRequestPost({request,env,data={}}){
  if(b.allow_public_fetch!==true)return reply({status:"no_cache",rows:[],page_url:pageUrl,target_url:target},false,0);
  // Live fetch restricted to this audited Pages preview; production release requires separate review.
  if(new URL(request.url).hostname!=="audit-opportunities-v05.seo-tool-dme.pages.dev"&&data.testPreview!==true)return fail("PREVIEW_ONLY","Live public checks only on verified preview alias.",403);
+ if(mode==="verify"){try{await env.DB.prepare("SELECT id FROM backlink_link_observations LIMIT 1").first();}catch{return fail("HISTORY_UNAVAILABLE","Apply migration 0030 before live link checks.",503);}}
  const result=await readPublicHtml(pageUrl,data.fetchImpl??fetch);
  let evidence;
  if(result.status==="html"){
@@ -34,6 +36,7 @@ export async function onRequestPost({request,env,data={}}){
   }catch{evidence={status:"unavailable",reason:"parse_failed",rows:[]};}
  }else evidence={status:"unavailable",reason:result.reason,rows:[]};
  const record={...evidence,page_url:pageUrl,target_url:target,http_status:result.http_status??null,checked_at:new Date().toISOString(),note:"One static public HTML page; no JavaScript rendering, no submission, no permission/cost guarantee, no automatic lost-link decision."};
+ if(mode==="verify"){try{await saveLinkObservation(env.DB,p.id,record);record.history_saved=true;}catch{record.history_saved=false;}}
  // Cache successful observations for 24h; transient failures for 5 minutes.
  try{await env.CACHE.put(key,JSON.stringify(record),{expirationTtl:record.status==="unavailable"?300:86400});}catch{}
  return reply(record,false,1);
