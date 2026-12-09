@@ -35,6 +35,8 @@ const cache = {
     return response.json();
   },
 };
+const iso = (value) => typeof value === "string" && Number.isFinite(Date.parse(value))
+  ? new Date(value).toISOString() : null;
 
 for (const market of markets) {
   try {
@@ -44,8 +46,6 @@ for (const market of markets) {
       continue;
     }
     const { items, update_window: updates } = snapshot.data;
-    const iso = (value) => typeof value === "string" && Number.isFinite(Date.parse(value))
-      ? new Date(value).toISOString() : null;
     console.log(JSON.stringify({
       ...market, state: "cache_hit", sample_rows: items.length, source_depth: snapshot.cachedFromDepth,
       cached_at: iso(snapshot.cachedAt), newest_serp_update_in_source: iso(updates?.last_updated_at),
@@ -59,4 +59,48 @@ for (const market of markets) {
     const httpStatus = /^HTTP (\d{3})$/.exec(error?.message ?? "")?.[1];
     console.log(JSON.stringify({ ...market, state: "read_unavailable", http_status: httpStatus ? Number(httpStatus) : null }));
   }
+}
+
+const migrationConfig = JSON.parse(await readFile(new URL("../wrangler.migrations.jsonc", import.meta.url), "utf8"));
+const d1Id = (environment) => {
+  const binding = project.deployment_configs[environment]?.d1_databases?.DB;
+  return typeof binding === "string" ? binding : binding?.database_id || binding?.id;
+};
+const previewDb = d1Id("preview");
+const productionDb = d1Id("production");
+if (!previewDb || !productionDb || previewDb === productionDb
+    || previewDb !== migrationConfig.d1_databases[0]?.database_id) {
+  throw new Error("Preview history audit requires the verified migration database.");
+}
+
+try {
+  const sql = `SELECT location_code, language_code, COUNT(*) AS snapshots,
+      MAX(captured_at) AS latest_capture
+    FROM site_dashboard_snapshots
+    WHERE site_domain = ?
+      AND ((location_code = ? AND language_code = ?) OR (location_code = ? AND language_code = ?))
+      AND json_extract(modules_json, '$.organic.availability') = 'available'
+    GROUP BY location_code, language_code`;
+  const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(account)
+    + "/d1/database/" + encodeURIComponent(previewDb) + "/query", {
+    // D1's query protocol uses POST. The statement is a fixed, parameterized SELECT.
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ sql, params: [target, ...markets.flatMap(({locationCode, languageCode}) => [locationCode, languageCode])] }),
+    redirect: "error",
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  const payload = await response.json();
+  const query = payload.result?.[0];
+  if (payload.success !== true || query?.success !== true || !Array.isArray(query.results)) throw new Error("D1 query unavailable");
+  for (const market of markets) {
+    const row = query.results.find((r) => r.location_code === market.locationCode && r.language_code === market.languageCode);
+    console.log(JSON.stringify({
+      ...market, state: "d1_history_read", snapshots: row?.snapshots ?? 0, latest_capture: iso(row?.latest_capture),
+    }));
+  }
+} catch (error) {
+  const httpStatus = /^HTTP (\d{3})$/.exec(error?.message ?? "")?.[1];
+  console.log(JSON.stringify({ state: "d1_history_unavailable", http_status: httpStatus ? Number(httpStatus) : null }));
 }
