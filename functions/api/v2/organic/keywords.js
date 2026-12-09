@@ -5,9 +5,8 @@ import {
   normalizeRankedKeywordsTarget,
 } from "../../../../src/v2/providers/dataforseo-ranked-keywords.js";
 import {
-  organicKeywordsCacheCandidates,
   buildOrganicKeywordsCacheKey,
-  projectOrganicKeywordsDepth,
+  readOrganicKeywordsCache,
 } from "../../../../src/v2/organic/organic-keywords-cache.js";
 import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
 import { recordApiUsage } from "../../../../src/v2/storage/keyword-overview.js";
@@ -40,20 +39,6 @@ async function logUsage(env, values) {
       error: error instanceof Error ? error.message : String(error),
     }));
   }
-}
-
-async function readHierarchicalCache(cache, input) {
-  for (const candidate of organicKeywordsCacheCandidates(input)) {
-    const entry = await cache.get(candidate.key, "json");
-    if (!entry) continue;
-    const data = entry && typeof entry === "object" && Object.hasOwn(entry, "data") ? entry.data : entry;
-    return {
-      data: projectOrganicKeywordsDepth(data, input.depth),
-      cachedAt: entry?.cached_at ?? data?.generated_at ?? null,
-      cachedFromDepth: candidate.depth,
-    };
-  }
-  return null;
 }
 
 export async function onRequestPost({ request, env }) {
@@ -108,7 +93,7 @@ export async function onRequestPost({ request, env }) {
     historicalSerpMode: "live",
     depth,
   };
-  const cached = await readHierarchicalCache(env.CACHE, cacheInput);
+  const cached = await readOrganicKeywordsCache(env.CACHE, cacheInput);
   if (cached) {
     await logUsage(env, {
       requestId,

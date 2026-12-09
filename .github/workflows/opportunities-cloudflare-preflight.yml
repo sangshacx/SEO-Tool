@@ -52,3 +52,6 @@ jobs:
               sys.exit(1)
           print("Read-only configuration checks passed; Access coverage and preview deployment still require verification.")
           PY
+          if [ "$GITHUB_REF" = "refs/heads/codex/v3-audit-handover" ]; then
+            node scripts/audit-organic-keyword-preview.mjs "$tmp"
+          fi

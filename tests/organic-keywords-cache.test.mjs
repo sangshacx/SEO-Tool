@@ -53,3 +53,10 @@ test("depth projection keeps aggregate totals while trimming only returned rows"
   assert.equal(projected.returned_count, 100);
   assert.equal(projected.items.length, 100);
 });
+
+test("page cache identity preserves path and query case but normalizes the host", () => {
+  const key = (target) => buildOrganicKeywordsCacheKey({ target, locationCode: 2840, languageCode: "en" });
+  assert.equal(key("https://EXAMPLE.com/Products?sku=AbC#details"), key("https://example.com/Products?sku=AbC"));
+  assert.notEqual(key("https://example.com/Products?sku=AbC"), key("https://example.com/products?sku=AbC"));
+  assert.notEqual(key("https://example.com/Products?sku=AbC"), key("https://example.com/Products?sku=abc"));
+});

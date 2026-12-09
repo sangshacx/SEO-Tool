@@ -18,7 +18,7 @@ export function buildOrganicKeywordsCacheKey({
     "organic-keywords",
     "v1",
     normalized.target_type,
-    encode(normalized.target.toLowerCase()),
+    encode(normalized.target),
     Number(locationCode),
     String(languageCode).toLowerCase(),
     historicalSerpMode,
@@ -47,4 +47,30 @@ export function projectOrganicKeywordsDepth(data, depth) {
     returned_count: items.length,
     items,
   };
+}
+
+export async function readOrganicKeywordsCache(cache, input) {
+  const normalized = normalizeRankedKeywordsTarget(input.target);
+  const candidates = organicKeywordsCacheCandidates(input);
+  for (const { key, depth } of candidates) {
+    const keys = [key];
+    if (normalized.target_type === "url") {
+      const oldKey = buildOrganicKeywordsCacheKey({ ...input, target: normalized.target.toLowerCase(), depth });
+      if (oldKey !== key) keys.push(oldKey);
+    }
+    for (const candidate of keys) {
+      const entry = await cache.get(candidate, "json");
+      const data = entry && Object.hasOwn(entry, "data") ? entry.data : entry;
+      if (!Array.isArray(data?.items)) continue;
+      // Older page caches folded the entire URL to lowercase. Verify the stored URL even
+      // for a lowercase request, since another page may have populated that key.
+      if (normalized.target_type === "url" && data.target !== normalized.target) continue;
+      return {
+        data: projectOrganicKeywordsDepth(data, input.depth),
+        cachedAt: entry?.cached_at ?? data.generated_at ?? null,
+        cachedFromDepth: depth,
+      };
+    }
+  }
+  return null;
 }

@@ -1,5 +1,12 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-09：自然关键词缓存键与预览样本核查
+
+- 修复 Organic Keywords 和 Position Changes 将完整 URL 转小写而造成的缓存碰撞。保留原有域名键。对旧页面键只复用存储目标完全一致的记录，错配以缓存未命中处理。
+- 两组新增回归覆盖路径与查询参数大小写、旧缓存兼容和跨市场错配。断网 Node 全量测试 698/698。
+- 独立分支的 Cloudflare 预检从验证通过的预览 KV 只读检查美国英语与意大利语样本。日志仅记录缓存状态、指标覆盖数量和时间，不输出关键词或数据库标识。该检查用于确认样本可用性，原始上游数据仍需独立对账。
+- [DataForSEO Ranked Keywords 字段说明](https://docs.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live/)确认自然排名使用分组位置，搜索量为月均估计值，CPC 及估算流量价值为美元。关键词指标更新时间与 SERP 更新时间分别保存。
+
 ## 2026-12-09：Organic Keywords 查询范围与用户侧预览验证
 
 - 项目所有者确认使用获准账号访问 `audit/opportunities-v05` 预览并看到 SEO Overview。另一次匿名请求返回 302 并跳往 Cloudflare Access 登录域名。此证据只覆盖该分支入口；通配策略和获准缓存路由的独立端到端核查仍待完成。
