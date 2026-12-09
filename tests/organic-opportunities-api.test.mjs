@@ -104,7 +104,7 @@ test("Opportunity Center fuses stored GSC pages at zero provider cost", async (c
   assert.equal(payload.data.sources.gsc_pages.latest_date,"2026-09-16");
   assert.equal(payload.data.opportunities[0].evidence.gsc_pages,true);
   assert.ok(payload.data.opportunities[0].components.gsc_reality_points>0);
-  assert.equal(payload.data.opportunities[0].action.code,"ctr_opportunity");
+  assert.equal(payload.data.opportunities[0].action.code,"optimize");
   assert.equal(payload.meta.source,"cache_d1_only");
   assert.equal(payload.meta.actual_cost_usd,0);
   assert.equal(payload.meta.provider_requests,0);
@@ -191,17 +191,17 @@ test("Opportunity API joins stored GSC Query+Page rows with same-page DataForSEO
   assert.equal(payload.meta.actual_cost_usd,0);
   assert.equal(payload.meta.provider_requests,0);
   assert.equal(calls,0);
-  assert.equal(payload.data.formula.version,"organic-opportunity-v0.4");
+  assert.equal(payload.data.formula.version,"organic-opportunity-v0.5");
   assert.equal(payload.data.sources.gsc_pages.available,true);
   assert.equal(payload.data.sources.gsc_pages.query_page_rows,1);
   assert.ok(Array.isArray(payload.data.action_queue));
   assert.equal(payload.data.action_queue[0].page,"https://example.com/page/");
-  assert.equal(payload.data.action_queue[0].action,"ctr_opportunity");
+  assert.equal(payload.data.action_queue[0].action,"optimize");
   assert.equal(payload.data.next_best_action.page,"https://example.com/page/");
 
   const page=payload.data.opportunities.find((row)=>row.url==="https://example.com/page/");
   assert.ok(page);
-  assert.equal(page.action.code,"ctr_opportunity");
+  assert.equal(page.action.code,"optimize");
   assert.equal(page.metrics.gsc_query_opportunities,1);
   assert.equal(page.gsc_query_opportunities[0].keyword,"waterproof membrane supplier");
   assert.equal(page.gsc_query_opportunities[0].provider_match,true);

@@ -37,7 +37,7 @@ export function organicOpportunityPanelMarkup() {
       <div class="v2-organic-opportunity-sources">
         <article data-v2-opportunity-source="organic_keywords"><span>Organic Keywords</span><b>Not loaded</b><small>用于 4–20 位 Quick Wins、KD、Volume、Intent</small><button type="button" data-v2-opportunity-go="keywords">Open Organic Keywords</button></article>
         <article data-v2-opportunity-source="top_pages"><span>Top Pages</span><b>Not loaded</b><small>用于页面 Traffic、Top 10、Up/Down/Lost 风险</small><button type="button" data-v2-opportunity-go="pages">Open Top Pages</button></article>
-        <article data-v2-opportunity-source="gsc_pages"><span>GSC Performance</span><b>Optional</b><small>用于真实 Impressions、CTR、Position 与 Clicks 变化</small><button type="button" data-v2-opportunity-go="gsc">Open GSC Performance</button></article>
+        <article data-v2-opportunity-source="gsc_pages"><span>GSC Performance</span><b>Optional</b><small>全站范围（非所选市场）；CTR 为暂定排名筛选规则，涨跌须完整可比周期</small><button type="button" data-v2-opportunity-go="gsc">Open GSC Performance</button></article>
         <article data-v2-opportunity-source="ai_visibility"><span>AI History</span><b>Optional</b><small>用于 Google AI Overview / ChatGPT 的 stored New/Lost mention recovery 信号</small><button type="button" data-v2-opportunity-ai-visibility>Open AI Visibility</button></article>
         <article data-v2-opportunity-source="ai_prompt_tracker"><span>Prompt Tracker</span><b>Optional</b><small>用于 Saved Prompt 的 repeated mention / citation loss 信号</small><button type="button" data-v2-opportunity-ai-visibility>Open Prompt Tracker</button></article>
         <article data-v2-opportunity-source="gsc_generative_ai"><span>GSC Generative</span><b>Optional</b><small>Property-global first-party filtered searchAppearance trend；不等于当前市场</small><button type="button" data-v2-opportunity-ai-visibility>Open First-party AI View</button></article>
@@ -411,6 +411,7 @@ export function mountOrganicOpportunityTab({
               :"DataForSEO cache";
       const score=document.createElement("td");score.textContent=num(item.priority_score);
       const confidence=document.createElement("td");confidence.textContent=item.confidence||"—";
+      confidence.title=item.confidence_reason||"Evidence coverage, not probability";
       const workflow=document.createElement("td");workflow.className="v2-workflow-cell";workflow.append(workflowBadge(item),workflowControls(item));
       const why=document.createElement("td");why.className="v2-action-queue-why";why.textContent=item.why_now||"—";why.title=item.why_now||"";
       const next=document.createElement("td"),actions=document.createElement("div");actions.className="v2-organic-competitor-actions";
@@ -644,6 +645,7 @@ export function mountOrganicOpportunityTab({
           ? "Clicks "+num(item.metrics?.gsc_clicks)+" · Imp "+num(item.metrics?.gsc_impressions)+" · Pos "+num(item.metrics?.gsc_position)
           : "Query signals "+num(item.metrics?.gsc_query_opportunities);
         const details=[];
+        if(item.ctr_screen)details.push("Provisional CTR floor "+(item.ctr_screen.floor*100).toFixed(1)+"% · Wilson upper "+(item.ctr_screen.upper*100).toFixed(2)+"% · review only");
         if(hasPageMetrics)details.push("Page CTR "+(finite(item.metrics?.gsc_ctr)===null?"—":(item.metrics.gsc_ctr*100).toFixed(2)+"%")+" · Clicks change "+num(item.metrics?.gsc_clicks_change_percent)+"%");
         if(item.gsc_query_opportunities?.length)details.push(...item.gsc_query_opportunities.slice(0,5).map((kw)=>kw.keyword+" · imp "+(kw.impressions??"—")+" · pos "+(kw.position??"—")+" · DFS match "+(kw.provider_match?"yes":"no")));
         gsc.title=details.join("\n");
@@ -653,6 +655,7 @@ export function mountOrganicOpportunityTab({
       const breakdown=document.createElement("td");breakdown.className="v2-opportunity-breakdown";
       breakdown.textContent="Base "+num(item.components?.base_score)+" · Risk "+num(item.components?.risk_points)+" · QW "+num(item.components?.quick_win_points)+" · Traffic "+num(item.components?.traffic_points)+" · Intent "+num(item.components?.business_intent_points)+" · GSC +"+num(item.components?.gsc_reality_points);
       const confidence=document.createElement("td");confidence.textContent=item.confidence||"—";
+      confidence.title=item.confidence_reason||"Evidence coverage, not probability";
       const workflow=document.createElement("td");workflow.className="v2-workflow-cell";workflow.append(workflowBadge(item));
       if((item.action?.code||"monitor")!=="monitor")workflow.append(workflowControls(item));
 

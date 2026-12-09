@@ -1,4 +1,4 @@
-export const ORGANIC_OPPORTUNITY_VERSION = "organic-opportunity-v0.4";
+export const ORGANIC_OPPORTUNITY_VERSION = "organic-opportunity-v0.5";
 
 function finite(value) {
   if (value === null || value === undefined || value === "") return null;
@@ -60,18 +60,35 @@ function percentChange(current, previous) {
   return Math.round(((now - before) / Math.abs(before)) * 10000) / 100;
 }
 
+// Provisional screening floors, not industry benchmarks. Wilson is a sample-size guard.
+export function ctrScreen(row = {}) {
+  const position = finite(row.position), impressions = finite(row.impressions), clicks = finite(row.clicks);
+  if (position === null || position < 1 || position > 10 || impressions === null ||
+      impressions < 100 || clicks === null || clicks < 0 || clicks > impressions) return null;
+  const floor = position <= 2 ? 0.10 : position <= 4 ? 0.05 : position <= 7 ? 0.03 : 0.015;
+  const ctr = clicks / impressions, z = 1.96, z2 = z * z;
+  const upper = (ctr + z2 / (2 * impressions) + z * Math.sqrt(
+    (ctr * (1 - ctr) + z2 / (4 * impressions)) / impressions
+  )) / (1 + z2 / impressions);
+  return { method: "provisional-position-floor-wilson-v1", floor, ctr, upper, flag: upper < floor };
+}
+function clickChange(row = {}) {
+  if (!row) return null;
+  if (row.change && Object.hasOwn(row.change, "clicks_percent")) return finite(row.change.clicks_percent);
+  return percentChange(row.clicks, row.previous_clicks);
+}
 function gscRealityPoints(row = {}) {
   if (!row) return 0;
   const impressions = finite(row.impressions) ?? 0;
   const position = finite(row.position);
   const clicks = finite(row.clicks) ?? 0;
   const ctr = impressions > 0 ? clicks / impressions : finite(row.ctr) ?? 0;
-  const clicksChange = row.change?.clicks_percent ?? percentChange(clicks, row.previous_clicks);
+  const clicksChange = clickChange(row);
 
   let points = impressions >= 1000 ? 8 : impressions >= 300 ? 6 : impressions >= 100 ? 4 : impressions >= 30 ? 2 : 0;
   if (position !== null && position >= 4 && position <= 15) points += 6;
   else if (position !== null && position > 15 && position <= 30) points += 3;
-  if (position !== null && position <= 10 && impressions >= 100 && ctr < 0.03) points += 4;
+  if (ctrScreen(row)?.flag === true) points += 4;
   if (clicksChange !== null && clicksChange <= -20 && impressions >= 50) points += 7;
   else if (clicksChange !== null && clicksChange >= 20 && impressions >= 50) points += 2;
   return Math.min(20, Math.round(points * 100) / 100);
@@ -92,12 +109,12 @@ function isGscQueryOpportunity(row = {}) {
   const clicks = finite(row.clicks) ?? 0;
   const position = finite(row.position);
   const ctr = impressions > 0 ? clicks / impressions : finite(row.ctr) ?? 0;
-  const clicksChange = row.change?.clicks_percent ?? percentChange(clicks, row.previous_clicks);
+  const clicksChange = clickChange(row);
   return Boolean(
     impressions >= 30 &&
     (
       (position !== null && position >= 4 && position <= 20) ||
-      (position !== null && position <= 10 && impressions >= 100 && ctr < 0.03) ||
+      (ctrScreen(row)?.flag === true) ||
       (clicksChange !== null && clicksChange <= -20 && impressions >= 50)
     )
   );
@@ -120,9 +137,10 @@ function buildGscQueryPageEvidence(rows = [], keywordEvidence = new Map()) {
       impressions,
       ctr: impressions > 0 ? clicks / impressions : finite(row.ctr),
       position: finite(row.position),
-      clicks_change_percent: row.change?.clicks_percent ?? percentChange(clicks, row.previous_clicks),
+      clicks_change_percent: clickChange(row),
       action: row.action ?? null,
       gsc_points: gscRealityPoints(row),
+      ctr_screen: ctrScreen(row),
       search_volume: finite(provider?.search_volume),
       keyword_difficulty: finite(provider?.keyword_difficulty),
       provider_position: finite(provider?.position),
@@ -200,7 +218,7 @@ function actionFor({ lost, down, up, quickWinCount, top10, keywords, traffic, gs
   const gscClicks = finite(gsc?.clicks) ?? 0;
   const gscPosition = finite(gsc?.position);
   const gscCtr = gscImpressions > 0 ? gscClicks / gscImpressions : finite(gsc?.ctr) ?? 0;
-  const gscClicksChange = gsc?.change?.clicks_percent ?? percentChange(gscClicks, gsc?.previous_clicks);
+  const gscClicksChange = clickChange(gsc);
   if (gscClicksChange !== null && gscClicksChange <= -20 && gscImpressions >= 50) {
     return { code: "recover", label: "Recover", reason: "Stored GSC clicks are down at least 20% while the page still has meaningful impressions." };
   }
@@ -208,10 +226,10 @@ function actionFor({ lost, down, up, quickWinCount, top10, keywords, traffic, gs
     return { code: "recover", label: "Recover", reason: "At least one high-impression Query+Page combination has a meaningful stored GSC click decline." };
   }
   if (
-    (gscPosition !== null && gscPosition <= 10 && gscImpressions >= 100 && gscCtr < 0.03) ||
+    (ctrScreen(gsc ?? {})?.flag === true) ||
     gscQueryCtrOpportunityCount > 0
   ) {
-    return { code: "ctr_opportunity", label: "Improve CTR", reason: gscQueryCtrOpportunityCount > 0 ? "At least one high-impression Top-10 Query+Page combination has stored GSC CTR below 3%." : "Stored GSC data shows Top-10 visibility and meaningful impressions but CTR below 3%." };
+    return { code: "ctr_opportunity", label: "Improve CTR", reason: gscQueryCtrOpportunityCount > 0 ? "At least one Query+Page CTR is below a provisional position-specific screening floor after a sample-size guard; review SERP and intent." : "Stored page-level CTR is below a provisional position-specific screening floor after a sample-size guard; review individual queries." };
   }
   if (quickWinCount > 0 || gscQueryOpportunityCount > 0 || (gscPosition !== null && gscPosition >= 4 && gscPosition <= 15 && gscImpressions >= 50)) {
     return { code: "optimize", label: "Optimize", reason: quickWinCount > 0 ? "The page has cached keywords already ranking in positions 4–20." : "Real GSC impressions show the page is already within striking distance at positions 4–15." };
@@ -230,8 +248,9 @@ function nextBestActionFor({ url, action, gscQueries = [], quickWinKeywords = []
     (finite(row?.clicks_change_percent) ?? 0) <= -20 &&
     (finite(row?.impressions) ?? 0) >= 50
   );
-  const gscQuery = recoveryQuery ?? gscQueries[0] ?? null;
-  const providerQuery = quickWinKeywords[0] ?? null;
+  const ctrQuery = gscQueries.find((row) => row.ctr_screen?.flag === true);
+  const gscQuery = action?.code === "recover" ? recoveryQuery ?? null : action?.code === "ctr_opportunity" ? ctrQuery ?? null : action?.code === "optimize" ? gscQueries.find((row) => row.position >= 4 && row.position <= 20) ?? null : null;
+  const providerQuery = action?.code === "optimize" ? quickWinKeywords[0] ?? null : null;
   const selected = gscQuery ?? providerQuery ?? null;
   const source = gscQuery ? "gsc_query_page" : providerQuery ? "dataforseo_cache" : null;
 
@@ -244,6 +263,7 @@ function nextBestActionFor({ url, action, gscQueries = [], quickWinKeywords = []
     keyword_difficulty: finite(selected.keyword_difficulty),
     intent: selected.intent ?? null,
     provider_match: selected.provider_match ?? null,
+    ctr_screen: selected.ctr_screen ?? null,
   } : null;
 
   const evidenceParts = [];
@@ -305,11 +325,13 @@ export function buildOrganicOpportunities({
   const gscPageEvidence = buildGscPageEvidence(gscPageRows);
   const gscQueryPageEvidence = buildGscQueryPageEvidence(gscQueryPageRows, keywordEvidence);
   const pageMap = new Map();
+  const providerPageUrls = new Set();
 
   for (const page of Array.isArray(pageRows) ? pageRows : []) {
     const url = canonicalUrl(page?.url);
     if (!url) continue;
     pageMap.set(url, { ...page, url });
+    providerPageUrls.add(url);
   }
   for (const [url] of keywordEvidence) {
     if (!pageMap.has(url)) pageMap.set(url, { url, relative_url: null });
@@ -355,7 +377,7 @@ export function buildOrganicOpportunities({
       const impressions = finite(row.impressions) ?? 0;
       const position = finite(row.position);
       const ctr = finite(row.ctr);
-      return position !== null && position <= 10 && impressions >= 100 && ctr !== null && ctr < 0.03;
+      return row.ctr_screen?.flag === true;
     }).length;
     const action = actionFor({
       lost,
@@ -370,15 +392,17 @@ export function buildOrganicOpportunities({
       gscQueryRecoveryCount,
       gscQueryCtrOpportunityCount,
     });
-    const evidenceCount =
-      Number(Boolean(sources.organic_keywords)) +
-      Number(Boolean(sources.top_pages)) +
-      Number(Boolean(sources.gsc_pages && (gsc || gscQueries.length)));
-    const confidence = evidenceCount >= 2
-      ? "high"
-      : evidenceCount === 1 && (gsc || keyword.sampled_keywords >= 3 || pageKeywords !== null)
-        ? "medium"
-        : "low";
+    const pageEvidence = {
+      top_pages: Boolean(sources.top_pages && providerPageUrls.has(url)),
+      organic_keywords: Boolean(sources.organic_keywords && keyword.sampled_keywords),
+      gsc_pages: Boolean(sources.gsc_pages && (gsc || gscQueries.length)),
+    };
+    // Two provider endpoints are not independent; GSC and DFS have different market scopes.
+    const confidence = pageEvidence.gsc_pages || pageEvidence.top_pages ||
+      (pageEvidence.organic_keywords && keyword.sampled_keywords >= 3) ? "medium" : "low";
+    const confidenceReason = confidence === "medium"
+      ? "Page-specific evidence exists; market scope and business relevance are unverified."
+      : "Limited page-specific evidence; validate before acting.";
 
     const nextBestAction = nextBestActionFor({
       url,
@@ -394,6 +418,7 @@ export function buildOrganicOpportunities({
       action,
       priority_score: score,
       confidence,
+      confidence_reason: confidenceReason,
       next_best_action: nextBestAction,
       components: {
         risk_points: risk,
@@ -417,18 +442,15 @@ export function buildOrganicOpportunities({
         gsc_impressions: finite(gsc?.impressions),
         gsc_ctr: gsc ? ((finite(gsc.impressions) ?? 0) > 0 ? (finite(gsc.clicks) ?? 0) / finite(gsc.impressions) : finite(gsc.ctr)) : null,
         gsc_position: finite(gsc?.position),
-        gsc_clicks_change_percent: gsc?.change?.clicks_percent ?? (gsc ? percentChange(gsc.clicks, gsc.previous_clicks) : null),
+        gsc_clicks_change_percent: clickChange(gsc),
         gsc_query_opportunities: gscQueries.length,
         gsc_query_recoveries: gscQueryRecoveryCount,
         gsc_query_ctr_opportunities: gscQueryCtrOpportunityCount,
       },
       quick_win_keywords: keyword.quick_win_keywords,
       gsc_query_opportunities: gscQueries,
-      evidence: {
-        top_pages: Boolean(sources.top_pages && page.url),
-        organic_keywords: Boolean(sources.organic_keywords && keyword.sampled_keywords),
-        gsc_pages: Boolean(sources.gsc_pages && (gsc || gscQueries.length)),
-      },
+      evidence: pageEvidence,
+      ctr_screen: ctrScreen(gsc ?? {}),
     });
   }
 
@@ -454,7 +476,9 @@ export function buildOrganicOpportunities({
       quick_win_points: "sum(position 4-20 keyword demand points × rank weight × KD modifier), capped at 35",
       traffic_points: "0-20 from current estimated page traffic bands",
       business_intent_points: "2.5 per commercial/transactional quick win, capped at 10",
-      gsc_reality_points: "0-20 from the strongest stored page or Query+Page GSC signal: impressions, striking-distance position, low CTR, and click change",
+      gsc_reality_points: "0-20 from strongest GSC signal; provisional position-aware CTR screening and comparable click change",
+      ctr_screen: "Provisional rank floors 10% / 5% / 3% / 1.5% for positions 1-2 / >2-4 / >4-7 / >7-10; >=100 impressions and Wilson upper bound below floor; not an industry benchmark.",
+      confidence: "Page-specific evidence coverage, not probability; scope and business relevance unverified.",
     },
     summary: {
       total_pages: opportunities.length,
@@ -465,6 +489,6 @@ export function buildOrganicOpportunities({
     action_queue: actionQueue,
     opportunities,
     generated_at: new Date().toISOString(),
-    disclaimer: "Opportunity priority is a transparent rule-based workflow score from cached DataForSEO evidence plus stored GSC evidence when available. It is not a ranking probability or revenue forecast.",
+    disclaimer: "Opportunity priority is a transparent rule-based workflow score from cached DataForSEO evidence plus stored GSC evidence when available. GSC is property-global and DataForSEO is selected-market data. Scores and CTR floors are uncalibrated triage rules, not ranking probabilities, causal diagnoses or revenue forecasts.",
   };
 }

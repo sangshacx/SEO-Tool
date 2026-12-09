@@ -114,12 +114,10 @@ export async function onRequestPost({ request, env }) {
         limit: 50,
       }),
     ]);
-    const pageComparisonAvailable =
-      Number(gscStored?.coverage?.current_days ?? 0) > 0 &&
-      Number(gscStored?.coverage?.previous_days ?? 0) > 0;
-    const queryPageComparisonAvailable =
-      Number(gscQueryPageStored?.coverage?.current_days ?? 0) > 0 &&
-      Number(gscQueryPageStored?.coverage?.previous_days ?? 0) > 0;
+    const completeComparison = (coverage) => Number(coverage?.current_days ?? 0) === 28 &&
+      Number(coverage?.previous_days ?? 0) === 28;
+    const pageComparisonAvailable = completeComparison(gscStored?.coverage);
+    const queryPageComparisonAvailable = completeComparison(gscQueryPageStored?.coverage);
     gscRows = enrichGscIntelligenceRows(gscStored?.rows ?? [], {
       view: "pages",
       comparisonAvailable: pageComparisonAvailable,
@@ -240,6 +238,8 @@ export async function onRequestPost({ request, env }) {
     top_pages: pages ? { available: true, depth: pages.depth, cached_at: pages.cached_at } : null,
     gsc_pages: (gscStored?.latest_date || gscQueryPageStored?.latest_date) ? {
       available: true,
+      scope: "property_global",
+      comparison_required_days: 28,
       latest_date: gscStored?.latest_date ?? gscQueryPageStored?.latest_date ?? null,
       coverage: gscStored?.coverage ?? gscQueryPageStored?.coverage ?? null,
       stored_rows: gscRows.length,

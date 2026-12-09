@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildOrganicOpportunities, keywordQuickWinPoints } from "../src/v2/intelligence/organic-opportunities.js";
+import { buildOrganicOpportunities, keywordQuickWinPoints, ctrScreen } from "../src/v2/intelligence/organic-opportunities.js";
 
 test("Quick Win points only reward cached rankings in positions 4-20", () => {
   assert.equal(keywordQuickWinPoints({position:3,search_volume:1000,keyword_difficulty:20}),0);
@@ -70,7 +70,7 @@ test("GSC page reality is an additive adjustment and never changes the no-GSC ba
       change:{clicks_percent:-50},
     }],
   });
-  assert.equal(base.formula.version,"organic-opportunity-v0.4");
+  assert.equal(base.formula.version,"organic-opportunity-v0.5");
   assert.equal(base.opportunities[0].components.gsc_reality_points,0);
   assert.equal(base.opportunities[0].priority_score,base.opportunities[0].components.base_score);
   assert.ok(combined.opportunities[0].components.gsc_reality_points>0);
@@ -78,7 +78,7 @@ test("GSC page reality is an additive adjustment and never changes the no-GSC ba
   assert.equal(combined.opportunities[0].action.code,"recover");
   assert.equal(combined.opportunities[0].evidence.gsc_pages,true);
   assert.equal(combined.opportunities[0].metrics.gsc_impressions,500);
-  assert.equal(combined.opportunities[0].confidence,"high");
+  assert.equal(combined.opportunities[0].confidence,"medium");
 });
 
 
@@ -242,7 +242,7 @@ test("specific GSC low-CTR Top-10 evidence outranks generic Optimize when no rec
   assert.equal(page.next_best_action.action,"ctr_opportunity");
   assert.equal(page.next_best_action.query,"ctr target");
   assert.equal(page.next_best_action.query_source,"gsc_query_page");
-  assert.match(page.next_best_action.why_now,/CTR below 3%/);
+  assert.match(page.next_best_action.why_now,/provisional position-specific/);
 });
 
 
@@ -307,4 +307,49 @@ test("Next Best Action uses the first actionable queue item rather than a higher
   assert.equal(data.next_best_action.page,"https://example.com/recover/");
   assert.equal(data.next_best_action.action,"recover");
   assert.equal(data.next_best_action.rank,1);
+});
+
+test("CTR screening is position-aware and sample-size guarded", () => {
+  assert.equal(ctrScreen({position:1,impressions:1000,clicks:40}).flag,true);
+  assert.equal(ctrScreen({position:10,impressions:1000,clicks:25}).flag,false);
+  assert.equal(ctrScreen({position:10,impressions:100,clicks:0}).flag,false);
+  assert.equal(ctrScreen({position:5,impressions:99,clicks:0}),null);
+  assert.equal(ctrScreen({position:0,impressions:1000,clicks:0}),null);
+  assert.equal(ctrScreen({position:5,impressions:1000,clicks:1001}),null);
+});
+test("Unrelated caches cannot inflate page-specific evidence", () => {
+  const data=buildOrganicOpportunities({
+    sources:{organic_keywords:{available:true},top_pages:{available:true}},
+    pageRows:[{url:"https://example.com/other/",organic_keywords:5}],
+    keywordRows:[{ranking_url:"https://example.com/one/",keyword:"term",position:8,search_volume:100}],
+  });
+  const item=data.opportunities.find(row=>row.url==="https://example.com/one/");
+  assert.equal(item.evidence.top_pages,false);
+  assert.equal(item.evidence.organic_keywords,true);
+  assert.equal(item.confidence,"low");
+});
+test("Incomplete GSC comparisons cannot fall back to partial totals", () => {
+  const data=buildOrganicOpportunities({
+    sources:{gsc_pages:{available:true}},
+    gscPageRows:[{primary_key:"https://example.com/p/",clicks:2,previous_clicks:100,
+      impressions:500,position:12,change:{clicks_percent:null}}],
+    gscQueryPageRows:[{primary_key:"query",secondary_key:"https://example.com/p/",clicks:2,
+      previous_clicks:100,impressions:500,position:12,change:{clicks_percent:null}}],
+  });
+  const item=data.opportunities[0];
+  assert.equal(item.action.code,"optimize");
+  assert.equal(item.metrics.gsc_clicks_change_percent,null);
+  assert.equal(item.metrics.gsc_query_recoveries,0);
+  assert.equal(item.gsc_query_opportunities[0].clicks_change_percent,null);
+});
+test("CTR recommendation cites the flagged query", () => {
+  const data=buildOrganicOpportunities({
+    sources:{gsc_pages:{available:true}},
+    gscQueryPageRows:[
+      {primary_key:"healthy",secondary_key:"https://example.com/p/",clicks:200,impressions:2000,position:5},
+      {primary_key:"low ctr",secondary_key:"https://example.com/p/",clicks:10,impressions:1000,position:1},
+    ],
+  });
+  assert.equal(data.opportunities[0].action.code,"ctr_opportunity");
+  assert.equal(data.next_best_action.query,"low ctr");
 });
