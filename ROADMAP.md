@@ -4,7 +4,7 @@
 
 ## P0：发布可信度与数据安全
 
-- 推送独立审计分支并重跑 full-regression、browser evidence、preview preflight。
+- 独立审计分支的 full-regression 和 browser evidence 已通过。后续完成 Cloudflare preview preflight。
 - 完成桌面与移动端关键路径：导航、分页、筛选、排序、图表、导出、空态和错误态。
 - 对 D1/KV/live/GSC/fixture 建立统一来源、时间、市场、语言、置信度/限制展示契约。
 - 31 个迁移已在全新内存 SQLite 顺序通过。继续核查 Cloudflare 预览与生产的实际绑定隔离。

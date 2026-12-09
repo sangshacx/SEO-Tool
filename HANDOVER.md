@@ -5,7 +5,9 @@
 - 超时原因是断言未包含总页数。三页样本实际渲染为「第 1 / 3 页」等格式。已更新工作流断言和契约测试，并改为点击机会清单中的真实控件。
 - 本地 Chrome 158 使用静态页面和隔离 API 样本，覆盖 390×844、768×1024、1440×900。三组均通过缓存首页、下一页缺失保留当前结果、确认仅授权当前页、后续页回到缓存优先、上一页缺失等流程。没有页面 JavaScript 异常或整页横向溢出。
 - 使用 Node SQLite 内存数据库，开启外键检查后顺序执行 31 个迁移，`PRAGMA integrity_check` 为 `ok`，`PRAGMA foreign_key_check` 返回 0 行。此记录覆盖全新数据库。
-- 独立分支加入两个隔离工作流的 push 触发范围。等待 GitHub Runner 确认完整 browser evidence 和 full acceptance。
+- GitHub 连接器发布的 `70199e35dc7982daad44e1fab26a4d8aa96d7063` 与本地 `86622edf1760e91f1113897310539160ccff7d70` 的 Git 文件树完全一致。连接器将两次本地提交整合为一个远程提交，后续在能连接 GitHub 的环境中需先核对历史再同步。
+- [GitHub 全量验收](https://github.com/sangshacx/SEO-Tool/actions/runs/48311413229)通过。Linux Node 22 当前代码 695/695，旧基线 6 个失败已如实写入摘要。
+- [隔离浏览器证据](https://github.com/sangshacx/SEO-Tool/actions/runs/48311413390)通过，已上传[三个视口的截图](https://github.com/sangshacx/SEO-Tool/actions/runs/48311413390/artifacts/16290800127)。Cloudflare 部署和真实数据验收以各自证据为准。
 
 ## 2026-12-09：Codex 第一阶段审计与首轮修复
 
