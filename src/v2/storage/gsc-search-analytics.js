@@ -127,6 +127,13 @@ function gscWindow(latestDate, days) {
   };
 }
 
+// Prefer the current mapping. Legacy unmapped data is readable only if it belongs to a single property.
+export async function resolveStoredGscProperty(db,siteId,siteDomain){
+  const mapping=await getGscSiteMapping(db,siteDomain);
+  if(mapping?.property)return mapping.property;
+  const r=await db.prepare("SELECT DISTINCT property FROM gsc_search_analytics_daily WHERE site_profile_id=? LIMIT 2").bind(siteId).all();
+  return r.results?.length===1?r.results[0].property:null;
+}
 const GSC_VIEW_CONFIG = Object.freeze({
   queries: { dimension_set: "query", primary: "query_text", secondary: null },
   pages: { dimension_set: "page", primary: "page_url", secondary: null },
@@ -154,9 +161,10 @@ export async function readGscIntelligence(db, {
     throw error;
   }
 
+  const property=await resolveStoredGscProperty(db,site.id,siteDomain);
   const latest = await db.prepare(
-    "SELECT MAX(date) AS latest_date FROM gsc_search_analytics_daily WHERE site_profile_id = ? AND dimension_set = ?",
-  ).bind(site.id, config.dimension_set).first();
+    "SELECT MAX(date) AS latest_date FROM gsc_search_analytics_daily WHERE site_profile_id = ? AND dimension_set = ? AND property = ?",
+  ).bind(site.id, config.dimension_set,property).first();
   if (!latest?.latest_date) {
     return {
       site_profile_id: site.id,
@@ -188,7 +196,7 @@ export async function readGscIntelligence(db, {
     "CASE WHEN SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) > 0 " +
     "THEN SUM(CASE WHEN date BETWEEN ? AND ? THEN position * impressions ELSE 0 END) / " +
     "SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) ELSE NULL END AS previous_position " +
-    "FROM gsc_search_analytics_daily WHERE site_profile_id = ? AND dimension_set = ? " +
+    "FROM gsc_search_analytics_daily WHERE site_profile_id = ? AND dimension_set = ? AND property = ? " +
     "AND date BETWEEN ? AND ?" + filterSql +
     " GROUP BY " + primary + secondaryGroup +
     " HAVING SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) > 0 " +
@@ -202,7 +210,7 @@ export async function readGscIntelligence(db, {
     ...current, ...current, ...current,
     ...previous, ...previous,
     ...previous, ...previous, ...previous,
-    site.id, config.dimension_set, ...range,
+    site.id, config.dimension_set, property, ...range,
     ...filterValues,
     ...current,
     rowLimit,
@@ -218,17 +226,18 @@ export async function readGscIntelligence(db, {
     "CASE WHEN SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) > 0 " +
     "THEN SUM(CASE WHEN date BETWEEN ? AND ? THEN position * impressions ELSE 0 END) / " +
     "SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) ELSE NULL END AS position " +
-    "FROM gsc_search_analytics_daily WHERE site_profile_id = ? AND dimension_set = ? " +
+    "FROM gsc_search_analytics_daily WHERE site_profile_id = ? AND dimension_set = ? AND property = ? " +
     "AND date BETWEEN ? AND ?" + filterSql;
   const coverageValues = [
     ...current, ...previous, ...current, ...current,
     ...current, ...current, ...current,
-    site.id, config.dimension_set, ...range, ...filterValues,
+    site.id, config.dimension_set, property, ...range, ...filterValues,
   ];
   const coverage = await db.prepare(coverageSql).bind(...coverageValues).first();
 
   return {
     site_profile_id: site.id,
+    property,
     latest_date: latest.latest_date,
     window,
     coverage: {
@@ -295,10 +304,11 @@ export async function readGscCannibalizationCandidates(db, {
     throw error;
   }
 
+  const property=await resolveStoredGscProperty(db,site.id,siteDomain);
   const latest = await db.prepare(
     "SELECT MAX(date) AS latest_date FROM gsc_search_analytics_daily " +
-    "WHERE site_profile_id = ? AND dimension_set = 'query_page'",
-  ).bind(site.id).first();
+    "WHERE site_profile_id = ? AND dimension_set = 'query_page' AND property = ?",
+  ).bind(site.id,property).first();
 
   if (!latest?.latest_date) {
     return {
@@ -318,7 +328,7 @@ export async function readGscCannibalizationCandidates(db, {
     "WITH query_totals AS (" +
     " SELECT query_text, SUM(impressions) AS total_impressions" +
     " FROM gsc_search_analytics_daily" +
-    " WHERE site_profile_id = ? AND dimension_set = 'query_page'" +
+    " WHERE site_profile_id = ? AND dimension_set = 'query_page' AND property = ?" +
     " AND date BETWEEN ? AND ? AND query_text <> '' AND page_url <> ''" +
     " GROUP BY query_text" +
     " HAVING SUM(impressions) >= 100" +
@@ -331,7 +341,7 @@ export async function readGscCannibalizationCandidates(db, {
     " THEN SUM(d.position * d.impressions) / SUM(d.impressions) ELSE NULL END AS position" +
     " FROM gsc_search_analytics_daily d" +
     " JOIN query_totals q ON q.query_text = d.query_text" +
-    " WHERE d.site_profile_id = ? AND d.dimension_set = 'query_page'" +
+    " WHERE d.site_profile_id = ? AND d.dimension_set = 'query_page' AND d.property = ?" +
     " AND d.date BETWEEN ? AND ? AND d.page_url <> ''" +
     " GROUP BY d.query_text, d.page_url" +
     ")" +
@@ -339,11 +349,11 @@ export async function readGscCannibalizationCandidates(db, {
     " FROM page_rows" +
     " ORDER BY query_text ASC, impressions DESC, position ASC",
   ).bind(
-    site.id,
+    site.id,property,
     window.current_start,
     window.current_end,
     candidatePoolLimit,
-    site.id,
+    site.id,property,
     window.current_start,
     window.current_end,
   ).all();
@@ -358,7 +368,7 @@ export async function readGscCannibalizationCandidates(db, {
     "THEN SUM(CASE WHEN date BETWEEN ? AND ? THEN position * impressions ELSE 0 END) / " +
     "SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) ELSE NULL END AS position " +
     "FROM gsc_search_analytics_daily " +
-    "WHERE site_profile_id = ? AND dimension_set = 'query_page' AND date BETWEEN ? AND ?",
+    "WHERE site_profile_id = ? AND dimension_set = 'query_page' AND property = ? AND date BETWEEN ? AND ?",
   ).bind(
     window.current_start, window.current_end,
     window.previous_start, window.previous_end,
@@ -367,7 +377,7 @@ export async function readGscCannibalizationCandidates(db, {
     window.current_start, window.current_end,
     window.current_start, window.current_end,
     window.current_start, window.current_end,
-    site.id,
+    site.id,property,
     window.previous_start,
     window.current_end,
   ).first();
@@ -378,6 +388,7 @@ export async function readGscCannibalizationCandidates(db, {
 
   return {
     site_profile_id: site.id,
+    property,
     latest_date: latest.latest_date,
     window,
     coverage: {

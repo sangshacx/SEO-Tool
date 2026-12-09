@@ -1,4 +1,4 @@
-name: Opportunities v0.5 audit tests
+name: Opportunities integration regression
 on:
   push:
     branches: [audit/opportunities-v05]

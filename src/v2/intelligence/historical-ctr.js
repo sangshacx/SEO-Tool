@@ -26,24 +26,25 @@ export function buildCtrBaseline(rows = [], {days=0, propertyCount=0, start=null
     start,end,truncated,bands,available:Object.values(bands).some(b=>b.eligible),
     disclaimer:"Historical observed CTR from stored top rows; not industry CTR, not adjusted for country, language, device, brand, or SERP layout. 70% of Wilson lower bound is a provisional conservative screening rule."};
 }
-export async function readHistoricalCtrBaseline(db,{siteId,window}) {
-  if(!window?.previous_start||!window?.previous_end||!window?.current_end) return buildCtrBaseline();
+export async function readHistoricalCtrBaseline(db,{siteId,property,window}) {
+  if(!property||!window?.previous_start||!window?.previous_end||!window?.current_end) return buildCtrBaseline();
   const coverage=await db.prepare(`SELECT COUNT(DISTINCT CASE WHEN date BETWEEN ? AND ? THEN date END) AS days,
     COUNT(DISTINCT property) AS property_count FROM gsc_search_analytics_daily
-    WHERE site_profile_id=? AND dimension_set='query_page' AND date BETWEEN ? AND ?`)
-    .bind(window.previous_start,window.previous_end,siteId,window.previous_start,window.current_end).first();
+    WHERE site_profile_id=? AND property=? AND dimension_set='query_page' AND date BETWEEN ? AND ?`)
+    .bind(window.previous_start,window.previous_end,siteId,property,window.previous_start,window.current_end).first();
   // Latest sync record for each prior date; skip the learned baseline if its query-page rows were capped.
-  const runs=await db.prepare(`SELECT r.truncated_sets_json FROM gsc_sync_runs r
-    WHERE r.site_profile_id=? AND r.target_date BETWEEN ? AND ?
-      AND r.id=(SELECT MAX(s.id) FROM gsc_sync_runs s WHERE s.site_profile_id=r.site_profile_id
+  const runs=await db.prepare(`SELECT r.target_date,r.status,r.truncated_sets_json FROM gsc_sync_runs r
+    WHERE r.site_profile_id=? AND r.property=? AND r.target_date BETWEEN ? AND ?
+      AND r.id=(SELECT MAX(s.id) FROM gsc_sync_runs s WHERE s.site_profile_id=r.site_profile_id AND s.property=r.property
         AND s.target_date=r.target_date AND EXISTS(SELECT 1 FROM json_each(s.dimension_sets_json) WHERE value='query_page'))
       AND EXISTS(SELECT 1 FROM json_each(r.dimension_sets_json) WHERE value='query_page')`)
-    .bind(siteId,window.previous_start,window.previous_end).all();
+    .bind(siteId,property,window.previous_start,window.previous_end).all();
+  const complete=(runs.results??[]).length===28&&(runs.results??[]).every(r=>r.status==="success");
   const truncated=(runs.results??[]).some(row=>{try{return JSON.parse(row.truncated_sets_json).includes("query_page");}catch{return true;}});
   const result=await db.prepare(`WITH pairs AS (
       SELECT query_text,page_url,SUM(clicks) AS clicks,SUM(impressions) AS impressions,
       SUM(position*impressions)/SUM(impressions) AS pos
-      FROM gsc_search_analytics_daily WHERE site_profile_id=? AND dimension_set='query_page'
+      FROM gsc_search_analytics_daily WHERE site_profile_id=? AND property=? AND dimension_set='query_page'
       AND date BETWEEN ? AND ? AND query_text<>'' AND page_url<>''
       AND impressions>0 AND clicks>=0 AND clicks<=impressions AND position>=1
       GROUP BY query_text,page_url HAVING SUM(impressions)>0
@@ -52,7 +53,7 @@ export async function readHistoricalCtrBaseline(db,{siteId,window}) {
         clicks,impressions FROM pairs
     ) SELECT band,COUNT(*) AS pairs,SUM(clicks) AS clicks,SUM(impressions) AS impressions
       FROM banded WHERE band IS NOT NULL GROUP BY band`)
-    .bind(siteId,window.previous_start,window.previous_end).all();
+    .bind(siteId,property,window.previous_start,window.previous_end).all();
   return buildCtrBaseline(result.results??[],{days:Number(coverage?.days??0),
-    propertyCount:Number(coverage?.property_count??0),start:window.previous_start,end:window.previous_end,truncated});
+    propertyCount:Number(coverage?.property_count??0),start:window.previous_start,end:window.previous_end,truncated:truncated||!complete});
 }

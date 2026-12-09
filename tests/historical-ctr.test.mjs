@@ -35,11 +35,14 @@ test("D1 historical baseline excludes current period and separates sites",async(
  const site=await d1.prepare("SELECT id FROM site_profiles WHERE domain=?").bind("example.com").first();
  for(let i=1;i<=28;i++){
    const date="2026-08-"+String(i).padStart(2,"0");
+   await d1.prepare("INSERT INTO gsc_sync_runs(site_profile_id,property,target_date,dimension_sets_json,row_limit_per_set,status,started_at,completed_at) VALUES(?,?,?,?,?,?,?,?)").bind(site.id,"sc-domain:example.com",date,'["query_page"]',1000,"success",date,date).run();
    for(let q=0;q<20;q++) await d1.prepare("INSERT INTO gsc_search_analytics_daily(site_profile_id,property,date,dimension_set,query_text,page_url,clicks,impressions,position) VALUES(?,?,?,?,?,?,?,?,?)").bind(site.id,"sc-domain:example.com",date,"query_page","term"+q,"https://example.com/p",2,10,9).run();
  }
  await d1.prepare("INSERT INTO gsc_search_analytics_daily(site_profile_id,property,date,dimension_set,query_text,page_url,clicks,impressions,position) VALUES(?,?,?,?,?,?,?,?,?)").bind(site.id,"sc-domain:example.com","2026-08-29","query_page","term0","https://example.com/p",0,10000,9).run();
- const b=await readHistoricalCtrBaseline(d1,{siteId:site.id,window:{previous_start:"2026-08-01",previous_end:"2026-08-28",current_end:"2026-09-25"}});
+ const b=await readHistoricalCtrBaseline(d1,{siteId:site.id,property:"sc-domain:example.com",window:{previous_start:"2026-08-01",previous_end:"2026-08-28",current_end:"2026-09-25"}});
  assert.equal(b.available,true);
  assert.equal(b.bands["8-10"].impressions,5600);
  assert.equal(b.bands["8-10"].ctr,0.2);
+ await d1.prepare("UPDATE gsc_sync_runs SET status='partial' WHERE target_date=?").bind("2026-08-01").run();
+ assert.equal((await readHistoricalCtrBaseline(d1,{siteId:site.id,property:"sc-domain:example.com",window:{previous_start:"2026-08-01",previous_end:"2026-08-28",current_end:"2026-09-25"}})).available,false);
 });

@@ -75,16 +75,17 @@ export function summarizeSeoActionOutcome({
   const before = normalizedMetrics(pre);
   const after = normalizedMetrics(post);
   let status = "ready";
-  if (before.days < 3) status = "insufficient_baseline";
+  if (before.days !== windowDays) status = "insufficient_baseline";
   else if (after.days === 0) status = "waiting_for_post_data";
   else if (after.days < windowDays) status = "collecting_post_data";
 
-  const clicksPercent = percentChange(after.clicks, before.clicks);
-  const impressionsPercent = percentChange(after.impressions, before.impressions);
-  const positionImprovement = before.position !== null && after.position !== null
+  const ready=status==="ready"&&after.days===windowDays;
+  const clicksPercent = ready?percentChange(after.clicks, before.clicks):null;
+  const impressionsPercent = ready?percentChange(after.impressions, before.impressions):null;
+  const positionImprovement = ready && before.position !== null && after.position !== null
     ? Math.round((before.position - after.position) * 100) / 100
     : null;
-  const ctrDeltaPoints = Math.round((after.ctr - before.ctr) * 10000) / 100;
+  const ctrDeltaPoints = ready&&before.impressions>0&&after.impressions>0?Math.round((after.ctr - before.ctr) * 10000) / 100:null;
 
   return {
     workflow_id: Number(event?.workflow_id ?? event?.id ?? 0),
@@ -110,7 +111,7 @@ export function summarizeSeoActionOutcome({
       ctr_points: ctrDeltaPoints,
       position_improvement: positionImprovement,
     },
-    observed: observedChange(before, after),
-    disclaimer: "Observed GSC changes after completion are not proof that the SEO action caused the change.",
+    observed: ready?observedChange(before, after):{code:"insufficient_data",label:"Incomplete comparison",positive_signals:0,negative_signals:0},
+    disclaimer: "Legacy observational comparison only; use Strict Outcome Audit to verify successful uncapped sync and recorded overlaps. Observed changes are not proof of causation.",
   };
 }

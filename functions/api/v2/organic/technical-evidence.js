@@ -32,7 +32,7 @@ export async function onRequestPost({request,env}){
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(identity)))).map(x=>x.toString(16).padStart(2,"0")).join("");
  const key="technical-evidence:v1:"+digest;
  const cached=await env.CACHE.get(key,"json");
- if(cached?.identity===identity&&Number.isFinite(Date.parse(cached.checked_at))&&Date.now()-Date.parse(cached.checked_at)<TTL*1000)
+ if(cached?.identity===identity&&Number.isFinite(Date.parse(cached.checked_at))&&Date.now()-Date.parse(cached.checked_at)>=0&&Date.now()-Date.parse(cached.checked_at)<TTL*1000)
    return gscJson({ok:true,data:cached.data,meta:{source:"cache",checked_at:cached.checked_at,provider_requests:0,paid_seo_provider_requests:0}});
  if(b.allow_google_request!==true)return gscJson({ok:true,data:{available:false,note:"No fresh cache. Explicitly run one Google diagnostic to collect evidence."},meta:{source:"cache_miss",provider_requests:0,paid_seo_provider_requests:0}});
  const apiKey=env.GOOGLE_PERFORMANCE_API_KEY;

@@ -4,6 +4,7 @@ import { normalizeRelevanceProfile, classifyRelevance } from "../../../../src/v2
 import { readHistoricalCtrBaseline, buildCtrBaseline } from "../../../../src/v2/intelligence/historical-ctr.js";
 import { normalizeGscMarketScope, readGscMarketDiagnostics } from "../../../../src/v2/storage/gsc-market-diagnostics.js";
 import { saveScoreSnapshot } from "../../../../src/v2/storage/opportunity-validation.js";
+import { readBoundedJson } from "../../../../src/v2/providers/bounded-json.js";
 import { requireGscAccess } from "../../../../src/v2/gsc/http.js";
 import { buildOrganicOpportunities } from "../../../../src/v2/intelligence/organic-opportunities.js";
 import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
@@ -47,6 +48,7 @@ async function readBest(cache, candidates) {
 }
 
 export async function onRequestPost({ request, env }) {
+  const denied=requireGscAccess(request);if(denied)return denied;
   const startedAt = Date.now();
   const requestId = crypto.randomUUID();
   if (!env?.CACHE || !env?.DB) {
@@ -54,10 +56,9 @@ export async function onRequestPost({ request, env }) {
   }
 
   let body;
-  try { body = await request.json(); }
+  try { body = await readBoundedJson(request,{maxBytes:32768}); }
   catch { return json({ ok: false, error: { code: "INVALID_JSON", message: "Request body must be valid JSON." } }, 400); }
 
-  if(body?.capture_score_snapshot===true){const denied=requireGscAccess(request);if(denied)return denied;}
   const domain = normalizeRelevantPagesDomain(body?.target ?? body?.domain);
   if (!domain) {
     return json({ ok: false, error: { code: "VALIDATION_ERROR", field: "target", message: "Enter a valid root domain." } }, 400);
@@ -282,7 +283,7 @@ export async function onRequestPost({ request, env }) {
   };
   let ctrBaseline = buildCtrBaseline();
   try {
-    ctrBaseline = await readHistoricalCtrBaseline(env.DB,{siteId:managed.id,window:gscQueryPageStored?.window});
+    ctrBaseline = await readHistoricalCtrBaseline(env.DB,{siteId:managed.id,property:gscQueryPageStored?.property,window:gscQueryPageStored?.window});
   } catch (error) {
     console.error(JSON.stringify({message:"Historical CTR baseline unavailable",request_id:requestId,error:error instanceof Error?error.message:String(error)}));
   }

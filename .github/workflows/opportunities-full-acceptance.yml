@@ -1,0 +1,20 @@
+name: Opportunities full isolated acceptance
+on:
+  push:
+    branches: [audit/opportunities-v05]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  full-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Full repository regression (no provider credentials)
+        run: node --import ./tests/no-network-preload.mjs --test tests/*.test.mjs
+      - name: Parse all JS modules
+        run: find functions src public -name '*.js' -print0 | xargs -0 -n1 node --check

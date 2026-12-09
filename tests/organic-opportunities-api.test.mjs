@@ -13,7 +13,7 @@ import { persistAiVisibilityHistorical, persistAiVisibilityNewLost } from "../sr
 import { linkAiPromptWorkflow, recordAiPromptObservation, upsertAiPromptTracker } from "../src/v2/storage/ai-prompt-tracker.js";
 
 function request(body){
-  return new Request("https://preview.example/api/v2/organic/opportunities",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+  return new Request("https://preview.example/api/v2/organic/opportunities",{method:"POST",headers:{"content-type":"application/json","cf-access-jwt-assertion":"trusted-test"},body:JSON.stringify(body)});
 }
 
 test("Opportunity Center is strictly cache-only and returns missing source guidance at exact zero cost", async (context) => {
@@ -761,3 +761,5 @@ test("Opportunity API keeps sparse or low-volume GSC Generative changes out of t
   assert.equal(payload.data.gsc_generative_ai_summary.candidate_count,0);
   assert.equal(payload.data.action_queue.some((item)=>item.action==="gsc_generative_recovery"),false);
 });
+
+test("Opportunity Center rejects anonymous and cross-origin access before reading storage",async()=>{const req=headers=>new Request("https://preview.example/api/v2/organic/opportunities",{method:"POST",headers,body:"{}"});assert.equal((await onRequestPost({request:req({}),env:{}})).status,401);assert.equal((await onRequestPost({request:req({"cf-access-jwt-assertion":"test",origin:"https://evil.example"}),env:{}})).status,403);});
