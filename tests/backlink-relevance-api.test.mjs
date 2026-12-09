@@ -71,7 +71,7 @@ test("reclassifies cached public evidence for new topics without fetching again"
     request: request({
       domains: ["construction-journal.com"],
       topics: ["waterproofing"],
-      items: [{ domain: "construction-journal.com", metrics: { strongest_rank: 75, total_backlinks: 30, average_spam_score: 3 } }],
+      items: [{ domain: "construction-journal.com", metrics: { strongest_rank: 75, total_backlinks: 30, average_spam_score: 3, broken_share_percent: 0 } }],
     }),
     env: { CACHE: store },
     data: { fetchImpl: async () => { calls += 1; throw new Error("should not fetch"); } },
