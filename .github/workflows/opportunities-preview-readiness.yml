@@ -1,0 +1,25 @@
+name: Opportunities preview readiness (read only)
+on:
+  push:
+    branches: [audit/opportunities-v05]
+    paths:
+      - '.github/workflows/opportunities-preview-readiness.yml'
+      - 'scripts/opportunities-preview-readiness.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Inspect deployment, Access and migration ledger without writes
+        run: python3 scripts/opportunities-preview-readiness.py
