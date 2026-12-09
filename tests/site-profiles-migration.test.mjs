@@ -68,9 +68,10 @@ test("uses exact, failing Preview migration verification commands", async () => 
   assert.match(wrangler, /"migrations_table": "d1_migrations"/);
   assert.match(workflow, /d1 execute seo-pro-v2-preview --remote[\s\S]*?--json[\s\S]*?assert-d1-query-names\.mjs/);
   assert.match(workflow, new RegExp(siteProfileColumns.join("[\\s\\S]*?")));
-  assert.match(workflow, /0007_site_profiles\.sql/);
-  assert.match(workflow, /d1_migrations/);
-  const verifierLines = workflow.split("\n").filter((line) => line.includes("node scripts/assert-d1-query-names.mjs"));
-  assert.equal(verifierLines.length, 11);
-  assert.equal(verifierLines.every((line) => line.trimEnd().endsWith("\\")), true);
+  assert.match(workflow, /\|\s*node scripts\/assert-d1-query-names\.mjs\s*\\\s*id domain label location_code/);
+  const historyCheck = workflow.split("- name: Verify the Preview migration history")[1]?.split("- name:")[0] ?? "";
+  const [query, expectedNames] = historyCheck.split("node scripts/assert-d1-query-names.mjs");
+  assert.match(query, /SELECT name FROM d1_migrations WHERE name IN/);
+  assert.match(query, /'0007_site_profiles\.sql'/);
+  assert.match(expectedNames ?? "", /\b0007_site_profiles\.sql\b/);
 });

@@ -404,7 +404,8 @@ test("dashboard sources declare the complete zero-cost Overview structure and po
   assert.doesNotMatch(source, /fetch\(\s*["']https?:\/\//);
 });
 
-test("renderDashboard draws paired trend paths, merged opportunity-risk modules, and per-module annotations", async () => {
+test("renderDashboard draws paired trend paths, merged opportunity-risk modules, and per-module annotations", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-09-01T00:00:00.000Z") });
   await withFakeDocument(() => {
     const { root, body, updated, warning } = dashboardHarness();
     renderDashboard(root, dashboardPayload(), dashboardScope(), 90);
@@ -450,7 +451,8 @@ test("keeps a sourced manual-research prospect visible when keyword-gap rows rea
   });
 });
 
-test("renders only sourced trend series and marks a null series unavailable", async () => {
+test("renders only sourced trend series and marks a null series unavailable", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-09-01T00:00:00.000Z") });
   await withFakeDocument(() => {
     const { root, body } = dashboardHarness();
     const payload = dashboardPayload();

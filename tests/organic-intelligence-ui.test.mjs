@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterOrganicChangeRows, filterOrganicCompetitorRows, filterOrganicKeywordRows, filterOrganicPageRows, formatOrganicMovement, organicTargetMode } from "../public/v2-organic-intelligence.js";
+import { filterOrganicChangeRows, filterOrganicCompetitorRows, filterOrganicKeywordRows, filterOrganicPageRows, formatOrganicMovement, organicTargetMode, summarizeCachedRankingPages } from "../public/v2-organic-intelligence.js";
 
 test("Organic Intelligence distinguishes own-site URLs from competitor targets", () => {
   assert.equal(organicTargetMode("great-ocean-waterproof.com", "great-ocean-waterproof.com"), "own");
@@ -31,6 +31,23 @@ test("Top Pages filters locally and respects own-site page actions", () => {
   ];
   assert.deepEqual(filterOrganicPageRows(rows,{query:"winner"},"own").map((row)=>row.relative_url),["/winner/"]);
   assert.deepEqual(filterOrganicPageRows(rows,{action:"at_risk"},"own").map((row)=>row.relative_url),["/risk/"]);
+});
+
+test("Top Pages keyword sample groups unique terms for the requested domain only", () => {
+  const rows = [
+    { keyword: "membrane", ranking_url: "https://example.com/roof/#details", position: 3, estimated_traffic: 2.2, movement: { is_up: true } },
+    { keyword: "MEMBRANE", ranking_url: "https://example.com/roof/", position: 3, estimated_traffic: 2.2 },
+    { keyword: "roofing", ranking_url: "https://example.com/roof/", position: 14, estimated_traffic: 1.8, movement: { is_new: true } },
+    { keyword: "competitor", ranking_url: "https://other.example/roof/", position: 1, estimated_traffic: 20 },
+    { keyword: "lost", ranking_url: "https://example.com/old/", position: null, movement: { is_lost: true } },
+  ];
+  const [roof, old] = summarizeCachedRankingPages(rows, "example.com");
+  assert.deepEqual(roof, {
+    url: "https://example.com/roof/", relative_url: "/roof/", organic_keywords: 2, organic_traffic: 4,
+    positions: { top_3: 1, top_10: 1, top_20: 2 }, changes: { new: 1, up: 1, down: 0, lost: 0 },
+  });
+  assert.equal(old.organic_traffic, null);
+  assert.equal(old.changes.lost, 1);
 });
 
 

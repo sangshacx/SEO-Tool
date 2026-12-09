@@ -17,9 +17,9 @@ test("V2 shell creates and mounts Organic Intelligence after market context is r
 
 test("Organic Intelligence uses the dedicated API and explicit live-request confirmation", () => {
   assert.match(organic, /\/api\/v2\/organic\/keywords/);
-  assert.match(organic, /allow_live_request:allowPaid\.checked/);
+  assert.match(organic, /const allowLiveRequest = manual && allowPaid\.checked/);
   assert.match(organic, /LIVE_REQUEST_CONFIRMATION_REQUIRED/);
-  assert.match(organic, /Organic Keywords 已读取：缓存命中，本次费用 \$0/);
+  assert.match(organic, /已读取缓存，本次费用 \$0/);
 });
 
 
@@ -28,7 +28,7 @@ test("Organic Intelligence exposes Top Pages and reuses page URLs for keyword dr
   assert.match(organic, /data-v2-organic-tab="pages"/);
   assert.match(organic, /data-v2-organic-page-url/);
   assert.match(organic, /target\.value=button\.dataset\.v2OrganicPageUrl/);
-  assert.match(organic, /activateTab\(section,"keywords"\);load\(\)/);
+  assert.match(organic, /activateTab\(section,"keywords"\);loadReport\("keywords"\)/);
 });
 
 
@@ -38,6 +38,24 @@ test("Organic Intelligence exposes Latest Position Changes with explicit cost gu
   assert.match(organic, /Latest Position Changes/);
   assert.match(organic, /latest_provider_update|Provider update/);
   assert.match(organic, /LIVE_REQUEST_CONFIRMATION_REQUIRED/);
+});
+
+test("secondary Organic Intelligence tabs automatically check caches without consenting to paid requests", () => {
+  assert.match(organic, /activateTab\(section, tabId\);\s*loadReport\(tabId\);/);
+  assert.match(organic, /const loadReport = async \(tabId, manual = false\)/);
+  assert.match(organic, /const allowLiveRequest = manual && allowPaid\.checked/);
+  assert.match(organic, /allow_live_request: allowLiveRequest/);
+  for (const report of ["pages", "changes", "competitors"]) {
+    assert.ok(organic.includes('data-v2-organic-report-status="' + report + '" role="status"'));
+    assert.ok(organic.includes('loadReport("' + report + '", true)'));
+  }
+});
+
+test("Overview shares the keyword cache and report completion leaves the selected tab alone", () => {
+  assert.match(organic, /const reportId = tabId === "overview" \? "keywords" : tabId/);
+  const reportLoader = organic.slice(organic.indexOf("const loadReport = async"), organic.indexOf("const activeTab ="));
+  assert.doesNotMatch(reportLoader, /activateTab/);
+  assert.match(organic, /const keywords = await fetchReport\(ENDPOINT, input\)/);
 });
 
 
