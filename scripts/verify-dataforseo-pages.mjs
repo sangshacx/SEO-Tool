@@ -31,8 +31,8 @@ function request(path, init = {}) {
 async function verifyPages() {
   let ready = false;
   for (let attempt = 0; attempt < 45; attempt++) {
-    const page = await request("/v2.html").catch(() => null);
-    if (page?.ok && (await page.text()).includes("v2-app-shell")) {
+    const page = await request("/v2").catch(() => null);
+    if (page?.ok && (await page.text()).includes("data-v2-market-gate")) {
       ready = true;
       break;
     }

@@ -50,5 +50,6 @@ test("the Pages Functions acceptance job uses only local bindings and no deploym
   assert.match(script, /d1 migrations apply DB --local/);
   assert.match(script, /--binding CACHE --local/);
   assert.match(script, /pages dev .*--ip 127\.0\.0\.1/);
-  assert.doesNotMatch(script, /--remote|pages deploy/);
+  assert.match(script, /cat > wrangler\.jsonc/);
+  assert.doesNotMatch(script, /--remote|pages deploy|pages dev .*--config/);
 });
