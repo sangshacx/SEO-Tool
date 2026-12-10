@@ -1,5 +1,11 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-10：旧版代理的费用确认
+
+- 旧版代理只在请求携带布尔值 `allow_live_request: true` 后转发原始任务数组。旧数组请求返回零费用 409 并给出任务数，旧版 UI 确认一次后只重试同批任务。侧栏显示最近一次供应商返回的费用和任务数，批量分析移除固定单价。
+- DataForSEO 官方文档明确 User Data 和 ChatGPT、Claude、Gemini、Perplexity 的 Models List 为免费查询。凭据、健康检查与 Prompt Models 继续受环境级停用开关约束。
+- Node 测试覆盖旧数组、非布尔值、无效任务数组和确认后的供应商请求体。浏览器验收使用隔离 mock 检查取消、一次重试及费用展示。
+
 ## 2026-12-10：关键词研究与竞品快照的单次付费确认
 
 - Keyword Overview、Keyword Ideas、SERP Reality 和竞品快照继续优先读取缓存。缓存未命中且环境允许实时查询时，API 仅接受布尔值 `allow_live_request: true`。浏览器在收到 409 后显示任务数和原查询范围，取消后不重试，确认后按原市场和参数重试一次。

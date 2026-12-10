@@ -7,6 +7,8 @@
 
 ## 当前结论
 
+- 旧版 DataForSEO 通用代理要求逐批明确确认，旧版界面读取供应商返回的任务数和费用。固定凭据检查与模型列表属于供应商明确标为免费的路由。
+
 - Keyword Overview、Keyword Ideas、SERP Reality 和竞品快照已加入单次付费确认。查询先读缓存，确认后只重试该市场和参数。开发分支的旧 Keyword Ideas 验证已改为隔离测试。
 - 开发分支已让 `DATAFORSEO_ENABLED=false` 在 API 实时出口生效。显式确认后的请求仍会被阻断，已缓存的 Keyword Gap 和 Dashboard 报告可继续读取。Cloudflare 生产部署和生产验证待项目所有者批准。
 - 独立验收的 Wrangler 作业使用临时 KV/D1，通过 Pages Functions 实际 HTTP 路由验证停用和缓存命中。托管预览须核对成功部署的分支、提交及变量配置，结果以只读就绪检查为准。

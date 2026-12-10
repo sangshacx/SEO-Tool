@@ -16,7 +16,7 @@ export function dataForSeoDisabledResponse(env) {
   }, { status: 503, headers: { "Cache-Control": "no-store" } });
 }
 
-export function requireDataForSeoConsent(body, requestId) {
+export function requireDataForSeoConsent(body, requestId, estimatedTaskCount = 1) {
   if (body?.allow_live_request === true) return null;
   return Response.json({
     ok: false,
@@ -27,7 +27,7 @@ export function requireDataForSeoConsent(body, requestId) {
     meta: {
       request_id: requestId,
       cached: false,
-      estimated_task_count: 1,
+      estimated_task_count: estimatedTaskCount,
       estimated_cost_usd: null,
       actual_cost_usd: 0,
       task_count: 0,

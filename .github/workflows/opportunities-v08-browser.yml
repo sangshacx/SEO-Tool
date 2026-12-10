@@ -554,6 +554,28 @@ jobs:
                   assert domain_rows[-1]["dns_error"]=="isolated resolver failure"
                   assert not errors,errors
                   page.screenshot(path=f"/tmp/domain-{width}.png",full_page=True)
+                  legacy_calls=[]
+                  def legacy_route(r):
+                      payload=r.request.post_data_json
+                      legacy_calls.append(payload)
+                      if isinstance(payload,list):
+                          r.fulfill(status=409,json={"error":{"code":"LIVE_REQUEST_CONFIRMATION_REQUIRED"},"meta":{"estimated_task_count":len(payload)}})
+                          return
+                      r.fulfill(json={"status_code":20000,"tasks_count":2,"cost":0.02,"tasks":[]})
+                  page.route("**/api/dataforseo/backlinks/summary/live",legacy_route)
+                  page.goto("http://127.0.0.1:8765/index.html",wait_until="networkidle")
+                  page.evaluate("()=>{S.login='fixture';S.pass='fixture'}")
+                  legacy_request="""()=>apiFetch('POST','/api/dataforseo/backlinks/summary/live',[
+                      {target:'one.example'}, {target:'two.example'}
+                  ]).then(data=>data.cost,error=>error.message)"""
+                  page.once("dialog",lambda dialog:dialog.dismiss())
+                  assert "已取消实时请求" in page.evaluate(legacy_request)
+                  assert len(legacy_calls)==1 and isinstance(legacy_calls[0],list)
+                  page.once("dialog",lambda dialog:dialog.accept())
+                  assert page.evaluate(legacy_request)==0.02
+                  assert legacy_calls==[legacy_calls[0],legacy_calls[0],{"allow_live_request":True,"tasks":legacy_calls[0]}]
+                  assert "2 个任务 · $0.02" in page.locator("#api-cost-status").text_content()
+                  assert not errors,errors
                   page.close()
               browser.close()
           PY

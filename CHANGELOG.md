@@ -52,6 +52,8 @@
 
 ### Security
 
+- 旧版 DataForSEO 代理增加逐批任务确认。取消或缺少明确确认不会触发供应商请求。旧版界面显示实际费用和任务数，批量分析移除固定单价。
+
 - Keyword Overview、Keyword Ideas、SERP Reality 和竞品快照的缓存未命中需要单次实时费用确认，历史 Keyword Ideas CI 改为断网验证。
 - 开发分支增加针对 Cloudflare Pages Functions 的隔离运行时验收，覆盖 DataForSEO 费用阻断、缓存返回与 D1 记账。只读就绪报告补充托管预览提交和开关状态。
 

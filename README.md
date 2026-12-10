@@ -37,6 +37,8 @@ https://seo-tool-xxx.pages.dev
 ### 第三步：使用
 打开网址，填入 DataForSEO 的 Login 和 Password，点测试连接即可。
 
+旧版页面先尝试读取已有缓存。通过 `POST /api/dataforseo/<path>` 提交实时任务时，接口要求 JSON 对象包含布尔值 `allow_live_request: true` 和非空 `tasks` 数组。历史数组请求会收到 `409 LIVE_REQUEST_CONFIRMATION_REQUIRED`，旧版界面会在明确确认后原样重试任务数组。供应商返回的 JSON 格式保持不变。
+
 SEO Pro V2 development branch.
 
 ## SEO Pro V2 interface

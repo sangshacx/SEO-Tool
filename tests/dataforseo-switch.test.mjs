@@ -18,6 +18,42 @@ test("an explicitly configured provider switch requires a true value to allow ne
   }
 });
 
+test("legacy proxy requires exact consent and forwards only the approved provider tasks", async (t) => {
+  const path = ["backlinks", "summary", "live"];
+  const tasks = [{ target: "one.example" }, { target: "two.example" }];
+  const call = (body) => proxy({
+    request: new Request("https://preview.example/api/dataforseo/backlinks/summary/live", {
+      method: "POST", headers: { login: "fixture", password: "fixture" }, body: JSON.stringify(body),
+    }),
+    params: { path },
+    env: { DATAFORSEO_ENABLED: "true" },
+  });
+  const responsePayload = { status_code: 20000, tasks_count: 2, cost: 0.02, tasks: [] };
+  const fetch = t.mock.method(globalThis, "fetch", async (_url, _init) => Response.json(responsePayload));
+  for (const body of [tasks, ...[undefined, false, "true", 1].map(allow_live_request => ({ tasks, allow_live_request }))]) {
+    const response = await call(body);
+    assert.equal(response.status, 409);
+    const payload = await response.json();
+    assert.equal(payload.error.code, "LIVE_REQUEST_CONFIRMATION_REQUIRED");
+    assert.equal(payload.meta.estimated_task_count, 2);
+    assert.equal(payload.meta.estimated_cost_usd, null);
+    assert.equal(payload.meta.provider_requests, 0);
+    assert.equal(payload.meta.actual_cost_usd, 0);
+  }
+  for (const body of [{ allow_live_request: true, tasks: [] }, { allow_live_request: true, tasks: [null] }]) {
+    assert.equal((await call(body)).status, 400);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+
+  const response = await call({ allow_live_request: true, tasks });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), responsePayload);
+  assert.equal(fetch.mock.callCount(), 1);
+  const [url, init] = fetch.mock.calls[0].arguments;
+  assert.equal(url, "https://api.dataforseo.com/v3/backlinks/summary/live");
+  assert.deepEqual(JSON.parse(init.body), tasks);
+});
+
 test("the provider switch blocks direct routes and a confirmed keyword gap request while preserving cache hits", async (t) => {
   const cache = new Map();
   const env = {
