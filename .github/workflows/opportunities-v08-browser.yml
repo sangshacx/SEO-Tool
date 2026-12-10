@@ -536,6 +536,7 @@ jobs:
                           "provider_total_count":73,"total_pages":3,"has_previous":offset>0,"has_next":offset<50}},
                           "meta":{"cached":offset==0,"actual_cost_usd":0}})
                   page.route("**/api/v2/backlinks/referring-domains",referring_route)
+                  page.evaluate("location.hash = 'backlinks'")
                   page.locator('[data-v2-backlink-tab="referring"]').click()
                   page.locator("#refDomain").fill("own.example")
                   page.locator("#refLimit").select_option("25")
