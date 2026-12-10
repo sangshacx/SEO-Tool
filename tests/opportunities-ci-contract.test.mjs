@@ -46,7 +46,7 @@ test("the Pages Functions acceptance job uses only local bindings and no deploym
   const script = await readFile(new URL("../scripts/verify-dataforseo-pages.sh", import.meta.url), "utf8");
   assert.match(job, /bash scripts\/verify-dataforseo-pages\.sh/);
   assert.doesNotMatch(job, /secrets\.|continue-on-error/);
-  assert.match(script, /"DATAFORSEO_ENABLED": "false"/);
+  assert.match(script, /--binding DATAFORSEO_ENABLED=false --kv "CACHE=\$cache_id" --d1 "DB=\$database_id"/);
   assert.match(script, /d1 migrations apply DB --local/);
   assert.match(script, /--binding CACHE --local/);
   assert.match(script, /pages dev .*--ip 127\.0\.0\.1/);

@@ -12,22 +12,23 @@ cleanup() {
 }
 trap cleanup EXIT
 
-cat > wrangler.jsonc <<'JSON'
+cache_id="00000000000000000000000000000001"
+database_id="00000000-0000-0000-0000-000000000001"
+cat > wrangler.jsonc <<JSON
 {
   "name": "seo-tool-runtime-test",
   "pages_build_output_dir": "./public",
   "compatibility_date": "2025-01-01",
-  "vars": { "DATAFORSEO_ENABLED": "false" },
-  "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000001" }],
+  "kv_namespaces": [{ "binding": "CACHE", "id": "$cache_id" }],
   "d1_databases": [{
     "binding": "DB",
     "database_name": "seo-tool-runtime-test",
-    "database_id": "00000000-0000-0000-0000-000000000001"
+    "database_id": "$database_id"
   }]
 }
 JSON
 
-npm install --no-audit --no-fund --prefix "$scratch" wrangler@4
+npm install --no-audit --no-fund --prefix "$scratch" wrangler@4.172.1
 wrangler="$scratch/node_modules/.bin/wrangler"
 runtime_state="$scratch/state"
 node "$repo/scripts/verify-dataforseo-pages.mjs" --fixture "$scratch/keyword-gap.json" > "$scratch/keyword-gap-key"
@@ -35,6 +36,7 @@ node "$repo/scripts/verify-dataforseo-pages.mjs" --fixture "$scratch/keyword-gap
 "$wrangler" kv key put "$(cat "$scratch/keyword-gap-key")" --path "$scratch/keyword-gap.json" \
   --binding CACHE --local --persist-to "$runtime_state"
 "$wrangler" pages dev --persist-to "$runtime_state" --ip 127.0.0.1 --port 8788 \
+  --binding DATAFORSEO_ENABLED=false --kv "CACHE=$cache_id" --d1 "DB=$database_id" \
   > "$scratch/pages.log" 2>&1 &
 pages_pid=$!
 if ! node "$repo/scripts/verify-dataforseo-pages.mjs"; then
