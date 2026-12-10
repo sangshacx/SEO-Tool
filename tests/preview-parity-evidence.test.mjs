@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { dashboardCurrentModuleSql, dashboardSampleSql, readPreviewDeploymentEvidence } from "../scripts/preview-parity-evidence.mjs";
+import { dashboardCurrentModuleSql, dashboardSampleSql, previewKvFailure, previewKvReadSettings, readPreviewDeploymentEvidence } from "../scripts/preview-parity-evidence.mjs";
 
 test("Cloudflare deployment evidence follows pagination and excludes production and failed deployments", async () => {
   const dates = ["2026-12-09", "2026-12-10"];
@@ -79,4 +79,28 @@ test("preview module coverage reads the dashboard's current source without retur
   assert.equal(policy.find(row => row.module_id === "organic")?.ranked_keywords_known, 1);
   assert.doesNotMatch(JSON.stringify(policy), /private|scope|wrong site/);
   db.close();
+});
+
+test("preview KV prefers a dedicated secret and rejects missing resource isolation", () => {
+  const project = { name: "seo-tool", production_branch: "main", deployment_configs: {
+    preview: { kv_namespaces: { CACHE: { namespace_id: "preview-fixture" } } },
+    production: { kv_namespaces: { CACHE: "production-fixture" } },
+  }};
+  const environment = { CLOUDFLARE_ACCOUNT_ID: "account-fixture", CLOUDFLARE_API_TOKEN: "fallback-fixture",
+    CLOUDFLARE_PREVIEW_KV_READ_TOKEN: "dedicated-fixture" };
+  assert.deepEqual(previewKvReadSettings(project, environment), {
+    account: "account-fixture", namespace: "preview-fixture", token: "dedicated-fixture", credentialSource: "preview_kv_secret",
+  });
+  assert.equal(previewKvReadSettings(project, { ...environment, CLOUDFLARE_PREVIEW_KV_READ_TOKEN: "" }).credentialSource, "existing_cloudflare_secret");
+  assert.throws(() => previewKvReadSettings({ ...project, deployment_configs: {
+    ...project.deployment_configs, production: { kv_namespaces: { CACHE: "preview-fixture" } },
+  } }, environment), /isolated bindings/);
+});
+
+test("KV failures retain HTTP status and numeric Cloudflare codes only", async () => {
+  const res = Response.json({ errors: [{ code: 10000, message: "private resource details" }, { code: "invalid" }, { code: 10000 }] }, { status: 401 });
+  assert.deepEqual(await previewKvFailure(res), { http_status: 401, cloudflare_error_codes: [10000] });
+  assert.deepEqual(await previewKvFailure(new Response("not JSON", { status: 403 })), {
+    http_status: 403, cloudflare_error_codes: [],
+  });
 });

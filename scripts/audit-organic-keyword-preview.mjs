@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { dashboardCurrentModuleSql, dashboardSampleSql, readPreviewDeploymentEvidence } from "./preview-parity-evidence.mjs";
+import { dashboardCurrentModuleSql, dashboardSampleSql, previewKvFailure, previewKvReadSettings, readPreviewDeploymentEvidence } from "./preview-parity-evidence.mjs";
 import { readOrganicKeywordsCache } from "../src/v2/organic/organic-keywords-cache.js";
 
 const target = "great-ocean-waterproof.com";
@@ -8,31 +8,23 @@ const markets = [
   { locationCode: 2380, languageCode: "it" },
 ];
 const { result: project } = JSON.parse(await readFile(process.argv[2], "utf8"));
-const kvId = (environment) => {
-  const binding = project?.deployment_configs?.[environment]?.kv_namespaces?.CACHE;
-  return typeof binding === "string" ? binding : binding?.namespace_id || binding?.id;
-};
-const preview = kvId("preview");
-const production = kvId("production");
+const kv = previewKvReadSettings(project, process.env);
 const token = process.env.CLOUDFLARE_API_TOKEN;
-const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-if (project?.name !== "seo-tool" || project.production_branch !== "main"
-    || !preview || !production || preview === production || !token || !account) {
-  throw new Error("Preview KV audit requires verified isolated bindings and Cloudflare credentials.");
-}
+const account = kv.account;
+console.log(JSON.stringify({ state: "kv_credential_source", source: kv.credentialSource }));
 
 const base = "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(account)
-  + "/storage/kv/namespaces/" + encodeURIComponent(preview) + "/values/";
+  + "/storage/kv/namespaces/" + encodeURIComponent(kv.namespace) + "/values/";
 const cache = {
   async get(key) {
     const response = await fetch(base + encodeURIComponent(key), {
       method: "GET",
-      headers: { Authorization: "Bearer " + token },
+      headers: { Authorization: "Bearer " + kv.token },
       redirect: "error",
       signal: AbortSignal.timeout(8000),
     });
     if (response.status === 404) return null;
-    if (!response.ok) throw new Error("HTTP " + response.status);
+    if (!response.ok) throw Object.assign(new Error("KV read failed"), await previewKvFailure(response));
     return response.json();
   },
 };
@@ -56,9 +48,10 @@ for (const market of markets) {
       rows_with_keyword_metrics_timestamp: items.filter((item) => iso(item?.keyword_metrics_updated_at)).length,
     }));
   } catch (error) {
-    // Report HTTP status only. Exceptions and values may contain resource identifiers or keyword data.
-    const httpStatus = /^HTTP (\d{3})$/.exec(error?.message ?? "")?.[1];
-    console.log(JSON.stringify({ ...market, state: "read_unavailable", http_status: httpStatus ? Number(httpStatus) : null }));
+    console.log(JSON.stringify({
+      ...market, state: "read_unavailable", http_status: error?.http_status ?? null,
+      cloudflare_error_codes: error?.cloudflare_error_codes ?? [],
+    }));
   }
 }
 

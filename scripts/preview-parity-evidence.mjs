@@ -1,3 +1,29 @@
+import { readBoundedJson } from "../src/v2/providers/bounded-json.js";
+
+export function previewKvReadSettings(project, environment) {
+  const namespaceId = name => {
+    const value = project?.deployment_configs?.[name]?.kv_namespaces?.CACHE;
+    return typeof value === "string" ? value : value?.namespace_id || value?.id;
+  };
+  const namespace = namespaceId("preview");
+  const production = namespaceId("production");
+  const dedicated = environment.CLOUDFLARE_PREVIEW_KV_READ_TOKEN?.trim();
+  const token = dedicated || environment.CLOUDFLARE_API_TOKEN?.trim();
+  const account = environment.CLOUDFLARE_ACCOUNT_ID?.trim();
+  if (project?.name !== "seo-tool" || project.production_branch !== "main" ||
+      !namespace || !production || namespace === production || !token || !account) {
+    throw new Error("Preview KV audit requires verified isolated bindings and Cloudflare credentials.");
+  }
+  return { account, namespace, token, credentialSource: dedicated ? "preview_kv_secret" : "existing_cloudflare_secret" };
+}
+
+export async function previewKvFailure(response) {
+  const body = await readBoundedJson(response, { maxBytes: 16384 }).catch(() => null);
+  const errors = Array.isArray(body?.errors) ? body.errors : [];
+  const codes = errors.map(error => error?.code).filter(code => Number.isSafeInteger(code) && code > 0);
+  return { http_status: response.status, cloudflare_error_codes: [...new Set(codes)].slice(0, 5) };
+}
+
 const branches = ["codex/v3-audit-handover", "audit/opportunities-v05", "seo-pro-v3"];
 const deploymentPageSize = 25;
 const maxDeploymentPages = 10;

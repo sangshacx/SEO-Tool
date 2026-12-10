@@ -1,5 +1,11 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-10：预览 KV 凭据复验
+
+- 维护者保存旧令牌设置后，[原预检重跑](https://github.com/sangshacx/SEO-Tool/actions/runs/48564799663) 仍显示两组市场 KV 401，Pages 和预览 D1 可读。GitHub 保存的预检凭据是否对应旧令牌尚未证实。
+- 预检优先采用 GitHub Actions Secret `CLOUDFLARE_PREVIEW_KV_READ_TOKEN` 读取已确认隔离的预览 KV，缺省仍兼容旧凭据。Pages / D1 继续使用原有配置。日志仅增加凭据来源标签、HTTP 状态和数字错误码。
+- 当前断网测试 758/758。没有记录任何令牌值、缓存内容或资源标识。
+
 ## 2026-12-10：V3 合并后真实数据预检
 
 - PR #11 合并提交为 `1e41b5c`。只读预检同时列出 V3 集成分支和既有审计预览。未在生产应用迁移。
