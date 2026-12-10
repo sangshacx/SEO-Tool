@@ -1,5 +1,5 @@
 import { readBoundedJson } from "./bounded-json.js";
-import { normalizePositionCounts, PROVIDER_POSITION_COUNT_METHOD } from "./dataforseo-position-counts.js";
+import { normalizePositionCounts, PROVIDER_POSITION_COUNT_METHOD, rankCount } from "./dataforseo-position-counts.js";
 
 export const RELEVANT_PAGES_ENDPOINT = "https://api.dataforseo.com/v3/dataforseo_labs/google/relevant_pages/live";
 export const RELEVANT_PAGE_DEPTHS = Object.freeze([100, 500, 1000]);
@@ -81,6 +81,7 @@ function normalizeResult(result, request) {
     historical_serp_mode: "live",
     depth: request.limit,
     total_count: finite(result?.total_count) ?? items.length,
+    provider_total_count: rankCount(result?.total_count),
     returned_count: items.length,
     items,
     generated_at: new Date().toISOString(),

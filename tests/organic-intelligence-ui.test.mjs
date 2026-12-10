@@ -56,3 +56,26 @@ test("Organic Competitors filters by domain, saved business type, and transparen
   assert.deepEqual(filterOrganicCompetitorRows(rows,{minSimilarity:"30"}).map((row)=>row.domain),["business.example"]);
   assert.deepEqual(filterOrganicCompetitorRows(rows,{query:"seo-only"}).map((row)=>row.domain),["seo-only.example"]);
 });
+
+test("Top Pages sorts a deep sample before pagination, with stable ties and missing values last", () => {
+  const pages = Array.from({ length: 1000 }, (_, index) => ({
+    url: "https://example.com/" + String(index).padStart(4, "0"),
+    organic_traffic: index === 999 ? null : Math.floor(index / 2),
+  }));
+  const sorted = filterOrganicPageRows(pages, { sort: "traffic" });
+  assert.equal(sorted.length, 1000);
+  assert.deepEqual(sorted.slice(0, 3).map(row => row.url.split("/").at(-1)), ["0998", "0996", "0997"]);
+  assert.equal(sorted.at(-1).url, pages[999].url);
+  assert.equal(pages[0].organic_traffic, 0);
+});
+
+test("Position Changes sorts absolute movement independently of organic position and excludes unmeasurable movement from the top", () => {
+  const changes = [
+    { keyword: "lost", position: null, movement: { is_lost: true, absolute_delta: -100 } },
+    { keyword: "stable", position: 3, movement: { absolute_delta: 0 } },
+    { keyword: "declined", position: 20, movement: { is_down: true, absolute_delta: -16 } },
+    { keyword: "improved", position: 10, movement: { is_up: true, absolute_delta: 8 } },
+  ];
+  assert.deepEqual(filterOrganicChangeRows(changes, { sort: "movement" }).map(row => row.keyword), ["declined", "improved", "stable", "lost"]);
+  assert.deepEqual(filterOrganicChangeRows(changes, { sort: "position" }).map(row => row.keyword), ["stable", "improved", "declined", "lost"]);
+});

@@ -1,5 +1,5 @@
 import { readBoundedJson } from "./bounded-json.js";
-import { normalizePositionCounts, PROVIDER_POSITION_COUNT_METHOD } from "./dataforseo-position-counts.js";
+import { normalizePositionCounts, PROVIDER_POSITION_COUNT_METHOD, rankCount } from "./dataforseo-position-counts.js";
 
 export const RANKED_KEYWORDS_ENDPOINT = "https://api.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live";
 export const RANKED_KEYWORD_DEPTHS = Object.freeze([100, 500, 1000]);
@@ -133,6 +133,7 @@ function normalizeResult(result, request) {
     historical_serp_mode: request.historicalSerpMode,
     depth: request.limit,
     total_count: finite(result?.total_count) ?? items.length,
+    provider_total_count: rankCount(result?.total_count),
     returned_count: items.length,
     organic: {
       ranked_keywords: finite(organic.count ?? result?.total_count),

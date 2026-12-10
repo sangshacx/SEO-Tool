@@ -427,9 +427,10 @@ jobs:
                           finish:(index,prefix)=>{
                               const target=pending[index].request.target;
                               pending[index].resolve(new Response(JSON.stringify({
-                                  ok:true,data:{target,depth:500,total_count:600,generated_at:'2026-12-09T08:30:00Z',
+                                  ok:true,data:{target,depth:500,total_count:600,provider_total_count:600,generated_at:'2026-12-09T08:30:00Z',
                                       organic:{positions:{top_3:0,top_10:null}},
-                                      items:Array.from({length:51},(_,i)=>({keyword:prefix+i,position:i===50?null:10,positions:{top_3:0,top_10:null},url:'https://'+target+'/'+prefix+i,relative_url:'/'+prefix+i})),
+                                      items:Array.from({length:51},(_,i)=>({keyword:prefix+i,position:i===50?null:10,positions:{top_3:0,top_10:null},
+                                          organic_traffic:i,movement:{absolute_delta:i,is_up:i>0},url:'https://'+target+'/'+prefix+i,relative_url:'/'+prefix+i})),
                                       competitors:[{domain:prefix+'competitor.example'}],
                                       change_summary:{aggregate:{new:32}},
                                       change_window:{previous_updated_at:'2026-12-01T00:00:00Z',last_updated_at:'2026-12-08T00:00:00Z'}
@@ -515,11 +516,40 @@ jobs:
                       if tab=="changes":
                           assert organic.locator('[data-v2-change-count="new"]').text_content()=="32"
                           assert "Provider update:" in organic.locator("[data-v2-organic-change-window]").text_content()
+                      if tab in ("pages","changes"):
+                          report="top-pages" if tab=="pages" else "position-changes"
+                          option="traffic" if tab=="pages" else "movement"
+                          field="Page URL" if tab=="pages" else "Keyword"
+                          expected="https://other.example/fresh-" if tab=="pages" else "fresh-"
+                          calls_before=len(page.evaluate("window.organicFixture.calls()"))
+                          organic.locator(f'[data-v2-organic-{tab}-filter="sort"]').select_option(option)
+                          assert organic.locator(row).first.text_content() in ("/fresh-50","fresh-50")
+                          assert "600 · 已加载 51 · 筛选匹配 51" in organic.locator(f"[data-v2-organic-{tab}-count]").text_content()
+                          organic.locator(f"[data-v2-organic-{tab}-next]").click()
+                          prefix=f'[data-v2-organic-report-export="{tab}"]'
+                          current=organic.locator(prefix+'[data-export-scope="current_page"]')
+                          loaded=organic.locator(prefix+'[data-export-scope="all_loaded_matches"]')
+                          name, exported=download_keywords(current)
+                          assert name==report+"-page-2.csv" and [item[field] for item in exported]==[expected+"0"]
+                          assert exported[0]["Page"]=="2" and exported[0]["Loaded Rows"]=="51"
+                          if tab=="changes":
+                              assert exported[0]["Latest Provider Update"]=="2026-12-08T00:00:00Z"
+                          query=organic.locator(f'[data-v2-organic-{tab}-filter="query"]')
+                          query.fill("fresh-49")
+                          assert organic.locator(f"[data-v2-organic-{tab}-page]").text_content()=="Page 1 / 1"
+                          name, exported=download_keywords(loaded)
+                          assert name==report+"-loaded-matches.csv" and [item[field] for item in exported]==[expected+"49"]
+                          assert exported[0]["Filtered Rows"]=="1" and exported[0]["Provider Total"]=="600"
+                          assert exported[0]["Export Scope"]=="all_loaded_matches" and exported[0]["Page"]==""
+                          assert len(page.evaluate("window.organicFixture.calls()"))==calls_before
+                          query.fill("")
                       calls=page.evaluate("window.organicFixture.calls()")
                       assert [c["request"]["language_code"] for c in calls[index:index+2]]==["it","en"]
                       assert [c["request"]["allow_live_request"] for c in calls[index:index+2]]==[tab=="pages",False]
                       page.evaluate("window.organicFixture.switchToItaly()")
                       assert organic.locator(row).count()==0
+                      if tab in ("pages","changes"):
+                          assert current.is_disabled() and loaded.is_disabled()
                       if tab=="changes":
                           assert "Provider update:" not in organic.locator("[data-v2-organic-change-window]").text_content()
                           assert organic.locator('[data-v2-change-count="new"]').text_content()=="—"

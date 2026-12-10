@@ -7,6 +7,8 @@
 
 ## 当前结论
 
+- Top Pages 和 Position Changes 已支持样本全量排序、分页及范围明确的 CSV 导出。页面区分供应商匹配数、加载样本和筛选匹配数。
+
 - Organic Keywords、Organic Competitors、Top Pages 和 Provider History 已统一累计排名口径。旧缓存继续复用，缺失排名区间显示未知。历史曲线在缺失观测处断线，关键词 CSV 保留空字段。
 
 - Dashboard 与竞品快照已统一 Ranked Keywords 数据口径。未知的累计排名保持空值，旧缓存可继续读取。竞品界面显示缓存时间和排名样本上限。

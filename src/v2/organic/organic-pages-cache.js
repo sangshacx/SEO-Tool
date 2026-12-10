@@ -1,5 +1,6 @@
 import { normalizeRelevantPagesDomain, RELEVANT_PAGE_DEPTHS } from "../providers/dataforseo-relevant-pages.js";
 import { readCachedPositionCounts } from "../providers/dataforseo-position-counts.js";
+import { readCachedProviderTotal } from "./provider-total.js";
 
 function encode(value) {
   return encodeURIComponent(String(value));
@@ -43,6 +44,7 @@ export function projectOrganicPagesDepth(data, depth) {
   return {
     ...data,
     depth: limit,
+    provider_total_count: readCachedProviderTotal(data),
     returned_count: items.length,
     items: items.map(item => item?.positions ? {
       ...item, positions: readCachedPositionCounts(item.positions, data.position_count_method),

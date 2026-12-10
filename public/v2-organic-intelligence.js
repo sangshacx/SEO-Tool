@@ -4,7 +4,7 @@ import { classifyOrganicPositionChange } from "../src/v2/organic/organic-positio
 import { mountOrganicHistoryTab, organicHistoryPanelMarkup } from "./v2-organic-history-ui.js";
 import { mountOrganicOpportunityTab, organicOpportunityPanelMarkup } from "./v2-organic-opportunity-ui.js";
 import { mountGscPerformanceTab, gscPerformancePanelMarkup } from "./v2-gsc-intelligence-ui.js";
-import { organicKeywordCsv } from "./v2-organic-keywords-export.js";
+import { organicChangesCsv, organicKeywordCsv, organicPagesCsv } from "./v2-organic-keywords-export.js";
 
 const ENDPOINT = "/api/v2/organic/keywords";
 const PAGES_ENDPOINT = "/api/v2/organic/pages";
@@ -87,27 +87,51 @@ export function filterOrganicKeywordRows(rows, filters = {}, mode = "own") {
   });
 }
 
+function compareReportNumbers(left, right, direction) {
+  const a = finite(left), b = finite(right);
+  if (a === null) return b === null ? 0 : 1;
+  if (b === null) return -1;
+  return direction * (a - b);
+}
+
 export function filterOrganicPageRows(rows, filters = {}, mode = "own") {
   const query = String(filters.query ?? "").trim().toLowerCase();
   const action = String(filters.action ?? "");
-  return (Array.isArray(rows) ? rows : []).filter((row) => {
-    if (query && !String(row.relative_url ?? row.url ?? "").toLowerCase().includes(query)) return false;
+  const filtered = (Array.isArray(rows) ? rows : []).filter((row) => {
+    if (query && ![row.relative_url, row.url].some(value => String(value ?? "").toLowerCase().includes(query))) return false;
     if (action && classifyOrganicPageAction(row, { mode }).code !== action) return false;
     return true;
   });
+  const compareUrl = (a,b) => String(a.url ?? "").localeCompare(String(b.url ?? ""));
+  if (filters.sort === "url") return filtered.sort(compareUrl);
+  if (!["traffic", "keywords", "top10"].includes(filters.sort)) return filtered;
+  const field = { traffic: "organic_traffic", keywords: "organic_keywords" }[filters.sort];
+  const value = row => field ? row[field] : row.positions?.top_10;
+  return filtered.sort((a,b)=>compareReportNumbers(value(a), value(b), -1) || compareUrl(a,b));
 }
 
 export function filterOrganicChangeRows(rows, filters = {}, mode = "own") {
   const query = String(filters.query ?? "").trim().toLowerCase();
   const change = String(filters.change ?? "");
   const action = String(filters.action ?? "");
-  return (Array.isArray(rows) ? rows : []).filter((row) => {
+  const filtered = (Array.isArray(rows) ? rows : []).filter((row) => {
     if (query && !String(row.keyword ?? "").toLowerCase().includes(query) && !String(row.ranking_url ?? "").toLowerCase().includes(query)) return false;
     const classification = row.change?.code ? row.change : classifyOrganicPositionChange(row);
     if (change && classification.code !== change) return false;
     if (action && classifyOrganicKeywordAction(row, { mode }).code !== action) return false;
     return true;
   });
+  const sort = filters.sort;
+  if (!["movement", "position", "volume"].includes(sort)) return filtered;
+  const value = row => {
+    if (sort === "position") return row.position;
+    if (sort === "volume") return row.search_volume;
+    const { delta } = formatOrganicMovement(row);
+    return delta === null ? null : Math.abs(delta);
+  };
+  return filtered.sort((a,b)=>compareReportNumbers(value(a), value(b), sort === "position" ? 1 : -1) ||
+    String(a.keyword ?? "").localeCompare(String(b.keyword ?? "")) ||
+    String(a.ranking_url ?? "").localeCompare(String(b.ranking_url ?? "")));
 }
 
 export function filterOrganicCompetitorRows(rows, filters = {}) {
@@ -219,6 +243,15 @@ export function createOrganicIntelligenceWorkspace(documentLike = document) {
           <option value="competitor_weakness">Competitor Weakness</option>
           <option value="study">Study</option>
         </select>
+        <select aria-label="Top Pages 排序" data-v2-organic-pages-filter="sort">
+          <option value="">供应商顺序</option><option value="traffic">预估流量 ↓</option><option value="keywords">排名关键词 ↓</option>
+          <option value="top10">Top 10 数量 ↓</option><option value="url">页面 URL A–Z</option>
+        </select>
+      </div>
+      <div class="v2-organic-export">
+        <button type="button" data-v2-organic-report-export="pages" data-export-scope="current_page" disabled>导出当前页 CSV</button>
+        <button type="button" data-v2-organic-report-export="pages" data-export-scope="all_loaded_matches" disabled>导出全部已加载匹配项 CSV</button>
+        <span>筛选、排序和翻页仅使用已加载样本。</span>
       </div>
       <div class="v2-organic-table-shell">
         <table class="v2-organic-table v2-organic-pages-table">
@@ -240,10 +273,20 @@ export function createOrganicIntelligenceWorkspace(documentLike = document) {
         <button type="button" data-v2-change-card="declined"><span>Declined</span><b data-v2-change-count="declined">—</b></button>
         <button type="button" data-v2-change-card="lost"><span>Lost</span><b data-v2-change-count="lost">—</b></button>
       </div>
+      <p class="v2-organic-summary">上方计数来自供应商汇总，表格筛选仅作用于已加载的关键词。</p>
       <div class="v2-organic-pages-filters">
         <input type="search" placeholder="Filter keyword or URL" data-v2-organic-changes-filter="query">
         <select data-v2-organic-changes-filter="change"><option value="">All changes</option><option value="new">New</option><option value="improved">Improved</option><option value="declined">Declined</option><option value="lost">Lost</option><option value="stable">Stable</option></select>
         <select data-v2-organic-changes-filter="action"><option value="">All actions</option><option value="protect">Protect</option><option value="quick_win">Quick Win</option><option value="recover">Recover</option><option value="reclaim">Reclaim</option><option value="improve">Improve</option><option value="monitor">Monitor</option><option value="study_winner">Study Winner</option><option value="study_gain">Study Gain</option><option value="competitor_weakness">Competitor Weakness</option><option value="gap_opportunity">Gap Opportunity</option><option value="study">Study</option></select>
+        <select aria-label="Position Changes 排序" data-v2-organic-changes-filter="sort">
+          <option value="">供应商顺序</option><option value="movement">绝对排名变化幅度 ↓</option>
+          <option value="position">当前自然排名 ↑</option><option value="volume">搜索量 ↓</option>
+        </select>
+      </div>
+      <div class="v2-organic-export">
+        <button type="button" data-v2-organic-report-export="changes" data-export-scope="current_page" disabled>导出当前页 CSV</button>
+        <button type="button" data-v2-organic-report-export="changes" data-export-scope="all_loaded_matches" disabled>导出全部已加载匹配项 CSV</button>
+        <span>筛选、排序和翻页仅使用已加载关键词，含未变动项。</span>
       </div>
       <div class="v2-organic-table-shell">
         <table class="v2-organic-table v2-organic-changes-table">
@@ -331,6 +374,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   const pageLabel = section.querySelector("[data-v2-organic-page]");
   const countLabel = section.querySelector("[data-v2-organic-count]");
   const exportButtons = [...section.querySelectorAll("[data-v2-organic-export]")];
+  const reportExportButtons = [...section.querySelectorAll("[data-v2-organic-report-export]")];
   const modeBadge = section.querySelector("[data-v2-organic-mode]");
   const pagesRun = section.querySelector("[data-v2-organic-pages-run]");
   const pagesBody = section.querySelector("[data-v2-organic-pages-body]");
@@ -371,6 +415,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   const keywordScopeLabel = section.querySelector("[data-v2-organic-keywords-scope]");
   const pendingReports = new Set();
   const loadedReports = new Set();
+  const reportSnapshots = new Map();
   const reportLabels = Object.fromEntries(["pages", "changes", "competitors"].map(
     (name) => [name, section.querySelector(`[data-v2-organic-${name}-scope]`)],
   ));
@@ -389,7 +434,22 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
 
   const currentMode = () => organicTargetMode(target.value, context?.get?.()?.domain);
   const filteredKeywordRows = () => filterOrganicKeywordRows(rows, filtersFrom(section), currentMode());
-  const currentPageRows = (filtered) => filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const currentPageRows = (filtered, pageNumber = page) => filtered.slice((pageNumber - 1) * PAGE_SIZE, pageNumber * PAGE_SIZE);
+  const reportFilters = (tab) => Object.fromEntries(
+    [...section.querySelectorAll(`[data-v2-organic-${tab}-filter]`)].map(field => [
+      field.getAttribute(`data-v2-organic-${tab}-filter`), field.value,
+    ]),
+  );
+  const updateReportCounts = (tab, element, loaded, matched) => {
+    const snapshot = reportSnapshots.get(tab);
+    const totalLabel = tab === "changes" ? "供应商匹配关键词" : "供应商匹配页面";
+    element.textContent = snapshot
+      ? `${totalLabel} ${number(snapshot.providerTotal)} · 已加载 ${number(loaded)} · 筛选匹配 ${number(matched)}`
+      : "尚未加载样本";
+    for (const button of reportExportButtons) {
+      if (button.dataset.v2OrganicReportExport === tab) button.disabled = !snapshot || matched === 0;
+    }
+  };
   const syncMode = () => {
     const mode = currentMode();
     modeBadge.textContent = mode === "own" ? "OWN SITE" : "COMPETITOR RESEARCH";
@@ -437,11 +497,10 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
 
   const renderPages = () => {
     const mode = syncMode();
-    const filters = Object.fromEntries([...section.querySelectorAll("[data-v2-organic-pages-filter]")].map((field) => [field.dataset.v2OrganicPagesFilter, field.value]));
-    const filtered = filterOrganicPageRows(pageRows, filters, mode);
+    const filtered = filterOrganicPageRows(pageRows, reportFilters("pages"), mode);
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     if (pagesPage > totalPages) pagesPage = totalPages;
-    const visible = filtered.slice((pagesPage - 1) * PAGE_SIZE, pagesPage * PAGE_SIZE);
+    const visible = currentPageRows(filtered, pagesPage);
     pagesBody.replaceChildren();
     if (!visible.length) {
       const row = document.createElement("tr"), cell = document.createElement("td");
@@ -463,18 +522,17 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
         row.append(pageCell, trafficCell, keywordsCell, ...cells, actionCell); pagesBody.append(row);
       });
     }
-    pagesCountLabel.textContent = filtered.length + " / " + pageRows.length + " rows";
+    updateReportCounts("pages", pagesCountLabel, pageRows.length, filtered.length);
     pagesPageLabel.textContent = "Page " + pagesPage + " / " + totalPages;
     pagesPrevious.disabled = pagesPage <= 1; pagesNext.disabled = pagesPage >= totalPages;
   };
 
   const renderChanges = () => {
     const mode = syncMode();
-    const filters = Object.fromEntries([...section.querySelectorAll("[data-v2-organic-changes-filter]")].map((field) => [field.dataset.v2OrganicChangesFilter, field.value]));
-    const filtered = filterOrganicChangeRows(changeRows, filters, mode);
+    const filtered = filterOrganicChangeRows(changeRows, reportFilters("changes"), mode);
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     if (changesPage > totalPages) changesPage = totalPages;
-    const visible = filtered.slice((changesPage - 1) * PAGE_SIZE, changesPage * PAGE_SIZE);
+    const visible = currentPageRows(filtered, changesPage);
     changesBody.replaceChildren();
     if (!visible.length) {
       const row = document.createElement("tr"), cell = document.createElement("td");
@@ -488,7 +546,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
         const changeCell = document.createElement("td"); changeCell.textContent = classification.label; changeCell.dataset.movement = classification.code === "improved" ? "up" : classification.code === "declined" ? "down" : classification.code;
         const positionCell = document.createElement("td"); positionCell.textContent = number(item.position);
         const absoluteCell = document.createElement("td");
-        const delta = finite(item.movement?.absolute_delta);
+        const delta = formatOrganicMovement(item).delta;
         absoluteCell.textContent = classification.code === "lost"
           ? (finite(item.movement?.previous_absolute_position) === null ? "Lost" : "Lost from #" + number(item.movement.previous_absolute_position))
           : delta === null ? "—" : delta > 0 ? "+" + number(delta) : number(delta);
@@ -502,7 +560,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
         row.append(keywordCell, changeCell, positionCell, absoluteCell, volumeCell, kdCell, trafficCell, urlCell, actionCell); changesBody.append(row);
       });
     }
-    changesCountLabel.textContent = filtered.length + " / " + changeRows.length + " rows";
+    updateReportCounts("changes", changesCountLabel, changeRows.length, filtered.length);
     changesPageLabel.textContent = "Page " + changesPage + " / " + totalPages;
     changesPrevious.disabled = changesPage <= 1; changesNext.disabled = changesPage >= totalPages;
   };
@@ -561,7 +619,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
       ? " · 部分累计排名缺少完整区间"
       : "";
     section.querySelector("[data-v2-organic-summary]").textContent = data
-      ? [scope, "Depth " + (meta?.requested_depth ?? data.depth ?? "—"), "Returned " + (data.returned_count ?? rows.length), "Total " + (data.total_count ?? "—")].join(" · ") + update + missingPositions
+      ? [scope, "Depth " + (meta?.requested_depth ?? data.depth ?? "—"), "Returned " + (data.returned_count ?? rows.length), "Provider total " + number(data.provider_total_count)].join(" · ") + update + missingPositions
       : "尚未加载 Organic Intelligence。";
   };
 
@@ -592,6 +650,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
       }
       if (loadedReports.size) {
         loadedReports.clear();
+        reportSnapshots.clear();
         pageRows = [];
         changeRows = [];
         competitorRows = [];
@@ -639,7 +698,21 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
       }
       if (!response.ok || !payload.ok) throw new Error(payload.error?.message || `${label} 查询失败`);
       loadedReports.add(tab);
-      reportLabels[tab].textContent = reportScopeText(reportTarget, market, payload.meta);
+      const capturedAt = payload.meta?.cached_at ?? payload.data?.generated_at ?? null;
+      if (includeDepth) {
+        reportSnapshots.set(tab, {
+          target: reportTarget,
+          market,
+          source: payload.meta?.cached === true ? "dataforseo_cache" : payload.meta?.cached === false ? "dataforseo_live" : null,
+          capturedAt,
+          depth: request.depth,
+          cacheDepth: payload.meta?.cached === true ? payload.meta.cached_from_depth : null,
+          providerTotal: payload.data?.provider_total_count,
+          changeWindow: payload.data?.change_window,
+        });
+      }
+      reportLabels[tab].textContent = reportScopeText(reportTarget, market, payload.meta) +
+        (includeDepth && capturedAt ? " · 快照 " + capturedAt : "");
       render(payload.data);
       activateTab(section, tab);
       setStatus(section, payload.meta?.cached ? `${label} 已读取：缓存命中，本次费用 $0。`
@@ -677,7 +750,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
         capturedAt: payload.data?.generated_at ?? payload.meta?.cached_at,
         depth: request.depth,
         cacheDepth: payload.meta?.cached === true ? payload.meta.cached_from_depth : null,
-        providerTotal: payload.data?.total_count,
+        providerTotal: payload.data?.provider_total_count,
       };
       page = 1;
       renderOverview(payload.data, payload.meta, market);
@@ -770,6 +843,14 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
   pagesPrevious.addEventListener("click",()=>{if(pagesPage>1){pagesPage-=1;renderPages();}},{signal});
   pagesNext.addEventListener("click",()=>{pagesPage+=1;renderPages();},{signal});
   pagesBody.addEventListener("click",(event)=>{const button=event.target.closest("[data-v2-organic-page-url]");if(!button)return;target.value=button.dataset.v2OrganicPageUrl;targetDirty=true;syncMode();activateTab(section,"keywords");load();},{signal});
+  const downloadCsv = (csv, filename) => {
+    const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
+    const link = section.ownerDocument.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   for (const button of exportButtons) button.addEventListener("click", () => {
     syncReportScope();
     if (!keywordSnapshot) return;
@@ -782,12 +863,30 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
       ...keywordSnapshot, scope, page: currentPage ? page : null,
       loadedCount: rows.length, matchCount: filtered.length,
     });
-    const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
-    const link = section.ownerDocument.createElement("a");
-    link.href = url;
-    link.download = currentPage ? `organic-keywords-page-${page}.csv` : "organic-keywords-loaded-matches.csv";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadCsv(csv, currentPage ? `organic-keywords-page-${page}.csv` : "organic-keywords-loaded-matches.csv");
+  }, { signal });
+  for (const button of reportExportButtons) button.addEventListener("click", () => {
+    syncReportScope();
+    const tab = button.dataset.v2OrganicReportExport;
+    const snapshot = reportSnapshots.get(tab);
+    if (!snapshot) return;
+    const isPages = tab === "pages";
+    const sourceRows = isPages ? pageRows : changeRows;
+    const pageNumber = isPages ? pagesPage : changesPage;
+    const filters = reportFilters(tab);
+    const filterRows = isPages ? filterOrganicPageRows : filterOrganicChangeRows;
+    const filtered = filterRows(sourceRows, filters, currentMode());
+    const scope = button.dataset.exportScope;
+    const currentPage = scope === "current_page";
+    const exported = currentPage ? currentPageRows(filtered, pageNumber) : filtered;
+    if (!exported.length) return;
+    const toCsv = isPages ? organicPagesCsv : organicChangesCsv;
+    const csv = toCsv(exported, {
+      ...snapshot, scope, page: currentPage ? pageNumber : null, sort: filters.sort || "provider",
+      loadedCount: sourceRows.length, matchCount: filtered.length,
+    });
+    const report = isPages ? "top-pages" : "position-changes";
+    downloadCsv(csv, currentPage ? `${report}-page-${pageNumber}.csv` : `${report}-loaded-matches.csv`);
   }, { signal });
 
   translateButton?.addEventListener("click",async()=>{

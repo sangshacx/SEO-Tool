@@ -6,6 +6,8 @@
 
 ### Added
 
+- Top Pages 和 Position Changes 增加加载样本的本地排序、当前页 CSV 和全部已加载匹配项 CSV，并区分供应商总量、加载条数和筛选结果。
+
 - Organic Keywords 支持导出当前页或全部已加载的筛选结果。CSV 每行携带市场、来源、采集时间和样本范围，导出不触发外部请求。
 
 - 新增 `AGENTS.md`、`PROJECT_STATUS.md`、`ROADMAP.md`、`HANDOVER.md`，建立持续交接、安全与验证规范。
