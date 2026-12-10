@@ -78,6 +78,31 @@ jobs:
                   assert "2026-12-09T08:30:00Z" in page.locator("#gapMeta").text_content()
                   page.locator("#gapCompetitorDomain").fill("other.example")
                   assert not page.locator("#gapResult").is_visible()
+                  page.evaluate("""()=>{
+                      const market={...window.seoProV2MarketContext.get(),domain:'topics.example'};
+                      const scope=[market.domain,market.location_code,market.language_code].join(':');
+                      const keyword='membrana test';
+                      localStorage.setItem('seo-pro-v2-content-workspace:'+scope,JSON.stringify({
+                          items:[{keyword,intent:null,status:'Planned'}],
+                          clusters:{version:'content-clusters-v0.2',generated_at:'2026-12-09T08:30:00Z',
+                              cluster_count:1,pillar_page_count:1,supporting_page_count:1,total_page_count:2,
+                              clusters:[{id:'roof',name:'Roof Cluster',page_count:2,pillar_keyword:'roof',internal_links:[],
+                                  pages:[{keyword:'roof',role:'pillar'},{keyword,role:'supporting',search_intent:'informational'}]}]}
+                      }));
+                      window.seoProV2MarketContext.set(market);
+                      location.hash='keywords';
+                  }""")
+                  page.locator('[data-v2-keyword-research-tab="plan"]').click()
+                  assert "页面与内链未核验" in page.locator("#clusterStatus").text_content()
+                  assert "意图未知" in page.locator("#clusterCards").text_content()
+                  with page.expect_download() as topical_file:
+                      page.locator("#exportClusters").click()
+                  with topical_file.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      topical_rows=list(csv.DictReader(stream))
+                  assert topical_rows[-1]["Recorded Intent"]==""
+                  assert topical_rows[-1]["Related Topic Candidate"]=="roof"
+                  assert topical_rows[-1]["Page Verification"]=="not_verified"
+                  assert topical_rows[-1]["Domain"]=="topics.example"
                   gap_calls=[]
                   def gap_route(r):
                       b=r.request.post_data_json;gap_calls.append(b);off=b["offset"]

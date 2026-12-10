@@ -22,7 +22,7 @@ function normalizeRows(rows) {
     seen.add(key);
     return [{
       keyword,
-      intent: INTENTS.has(row?.intent) ? row.intent : "informational",
+      intent: INTENTS.has(row?.intent) ? row.intent : null,
       priority: typeof row?.priority === "number" && Number.isFinite(row.priority) ? Math.min(100, Math.max(0, row.priority)) : null,
       page_type: clean(row?.page_type, 60),
       brief: row?.brief && typeof row.brief === "object" ? { slug: clean(row.brief.slug, 80) } : null,

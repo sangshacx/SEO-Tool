@@ -11,3 +11,35 @@ export function writeScopedPlan(storage,scope,items,clusters){
  if(!scope)throw Error("Choose a site and market first.");
  storage.setItem("seo-pro-v2-content-workspace:"+scope.key,JSON.stringify({items,clusters}));
 }
+
+const KNOWN_INTENTS = new Set(["informational", "commercial", "transactional", "navigational"]);
+const topicKey = (value) => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+
+export function topicCandidateIntent(keyword, items) {
+  // Older saved clusters used "informational" when intent was absent. Consult the plan input.
+  const value = items.find((item) => topicKey(item.keyword) === topicKey(keyword))?.intent;
+  return KNOWN_INTENTS.has(value) ? value : null;
+}
+
+export function topicCandidateCsv(plan, items, scope) {
+  const headers = [
+    "Cluster", "Cluster ID", "Candidate Role", "Keyword", "Recorded Intent", "Priority",
+    "Draft Page Type", "Draft Slug", "Pillar Topic Candidate", "Related Topic Candidate",
+    "Evidence Status", "Page Verification", "Domain", "Location Code", "Language Code",
+    "Rule Version", "Generated At",
+  ];
+  const rows = plan.clusters.flatMap((cluster) => cluster.pages.map((page) => [
+    cluster.name, cluster.id, page.role, page.keyword, topicCandidateIntent(page.keyword, items),
+    page.priority_score, page.page_type, page.suggested_slug, cluster.pillar_keyword,
+    page.role === "supporting" ? cluster.pillar_keyword : null,
+    "lexical_topic_candidates_only", "not_verified", scope.domain, scope.location_code, scope.language_code,
+    plan.version, plan.generated_at,
+  ]));
+  const cell = (value) => {
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    const text = String(value ?? "");
+    const safe = /^(?:\s*[=+\-@]|\s*[\t\r\n])/.test(text) ? "'" + text : text;
+    return '"' + safe.replaceAll('"', '""') + '"';
+  };
+  return [headers, ...rows].map((row) => row.map(cell).join(",")).join("\r\n");
+}

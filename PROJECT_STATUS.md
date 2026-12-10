@@ -41,7 +41,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 | Organic Keywords | 已实现 | 缓存键与迟到响应已修复。当前页和全部已加载匹配项 CSV 通过隔离浏览器下载验证。预览 D1 确认两市场有快照，KV 返回 401，逐关键词对账待完成。 |
 | Keyword Research | 已实现 | ideas/overview/SERP weakness/competitors 端点存在；付费实时路径未触发 |
 | Keyword Mapping | 已实现 | 缓存优先页面映射已在基线提交；需浏览器导出与冲突处理验收 |
-| Topical Map | 部分实现 | cluster/content mapping 能力存在；候选主题与实际页面数已区分，仍需完整交互验收 |
+| Topical Map | 部分实现 | 词汇候选与已核验页面分开。旧版计划的未知意图和 CSV 已经三种视口下载验证；真实 URL 映射仍需 SERP 或人工证据。 |
 | Top Pages | 已实现 | 查询范围切换与旧响应清理通过隔离浏览器验证；需大数据分页排序与真实数据对账 |
 | Position Changes | 已实现 | 查询范围切换会同时清理旧表格、计数与时间窗口；真实历史窗口仍需对账 |
 | Backlinks | 已实现 | 桌面预览缓存分析为 0 美元。Backlink Gap 跨页保留筛选及排序、仅导出可见行，已在三种视口用隔离数据验证。真实预览移动端验收仍受 Access 核验限制。 |

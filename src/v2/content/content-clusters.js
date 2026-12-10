@@ -1,4 +1,4 @@
-export const CONTENT_CLUSTER_VERSION = "content-clusters-v0.2";
+export const CONTENT_CLUSTER_VERSION = "content-clusters-v0.3";
 
 const GENERIC_WORDS = new Set([
   "a", "an", "and", "are", "best", "buy", "cost", "for", "from", "guide", "how", "in", "is", "material", "materials", "of", "on", "or", "price", "product", "products", "supplier", "suppliers", "system", "systems", "the", "to", "vs", "what", "with", "waterproof", "waterproofing",
@@ -78,13 +78,16 @@ function buildCluster(rows, index) {
       keyword: row.keyword,
       role: row.keyword === pillar.keyword ? "pillar" : "supporting",
       page_type: row.page_type || (row.keyword === pillar.keyword ? "Pillar Guide" : "Supporting Page"),
-      search_intent: row.intent || "informational",
+      search_intent: row.intent || null,
       priority_score: finitePriority(row.priority),
-      suggested_slug: row.brief?.slug || slugify(row.keyword),
+      suggested_slug: (row.brief?.slug || slugify(row.keyword)) || null,
       brief_ready: Boolean(row.brief),
     }));
   const intentCounts = {};
-  pages.forEach((page) => { intentCounts[page.search_intent] = (intentCounts[page.search_intent] ?? 0) + 1; });
+  pages.forEach((page) => {
+    const key = page.search_intent ?? "unknown";
+    intentCounts[key] = (intentCounts[key] ?? 0) + 1;
+  });
 
   return {
     id,
@@ -92,6 +95,7 @@ function buildCluster(rows, index) {
     pillar_keyword: pillar.keyword,
     average_priority: averagePriority(rows),
     page_count: pages.length,
+    topic_candidate_count: pages.length,
     supporting_page_count: Math.max(0, pages.length - 1),
     intent_mix: intentCounts,
     pages,
@@ -126,6 +130,10 @@ export function generateContentClusters(inputRows) {
   return {
     version: CONTENT_CLUSTER_VERSION,
     evidence_status: "lexical_topic_candidates_only",
+    topic_candidate_count: rows.length,
+    pillar_candidate_count: clusters.length,
+    supporting_candidate_count: Math.max(0, rows.length - clusters.length),
+    verified_page_count: null,
     note: "Keyword counts are not verified page counts. Internal link suggestions require actual URL mapping.",
     cluster_count: clusters.length,
     pillar_page_count: clusters.length,
