@@ -41,6 +41,17 @@ vk=binding("preview","kv_namespaces","CACHE","namespace_id")
 expected=json.loads(pathlib.Path("wrangler.migrations.jsonc").read_text())["d1_databases"][0]["database_id"]
 isolated=bool(pd and vd and pd!=vd and vd==expected and pk and vk and pk!=vk and project.get("production_branch")=="main")
 report={"resource_isolation":isolated,"production_branch":project.get("production_branch"),"project_hostname":host,"requested_preview_branch":target_branch}
+def provider_switch(env_vars):
+    switch=(env_vars or {}).get("DATAFORSEO_ENABLED")
+    if switch is None: return "unset"
+    if not isinstance(switch,dict) or switch.get("type")!="plain_text": return "unverifiable"
+    value=switch.get("value")
+    if not isinstance(value,str): return "unverifiable"
+    value=value.strip().lower()
+    if value=="false": return "disabled"
+    if value=="true": return "enabled"
+    return "invalid"
+report["preview_dataforseo_switch"]=provider_switch(cfg.get("preview",{}).get("env_vars"))
 source=project.get("source") or {}
 source_cfg=source.get("config") or {}
 report["git_source_type"]=source.get("type") or "not_configured"
@@ -67,6 +78,9 @@ if isinstance(deps,list):
     report["preview_branches_sample"]=sorted({str((d.get("deployment_trigger") or {}).get("metadata",{}).get("branch") or "unknown") for d in candidates})[:20]
     report["latest_preview_branch"]=(latest.get("deployment_trigger") or {}).get("metadata",{}).get("branch") if latest else None
     report["latest_preview_commit"]=(latest.get("deployment_trigger") or {}).get("metadata",{}).get("commit_hash") if latest else None
+    report["deployed_preview_dataforseo_switch"]=provider_switch(latest.get("env_vars")) if latest else None
+    checked_commit=os.environ.get("GITHUB_SHA")
+    report["latest_preview_matches_checked_commit"]=bool(latest and checked_commit and report["latest_preview_commit"]==checked_commit)
 else: report["deployment_list_unavailable"]=info.get("http_status")
 # Read Access metadata; permissions can be missing. A wildcard alone is not proof of effective policies.
 apps=[]

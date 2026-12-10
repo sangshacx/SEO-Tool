@@ -1,5 +1,11 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-10：Pages Functions 运行时验证
+
+- 在全量验收加入 Wrangler 本地 Pages Functions 作业，使用临时 KV、D1 和 `DATAFORSEO_ENABLED=false`。用实际 HTTP 路由核查旧版代理、凭据检查、已确认的 Keyword Gap 缓存未命中，以及本地 KV 命中。最后核对 D1 记账只有一条零费用缓存记录。
+- Cloudflare 只读就绪检查根据触发分支查找托管预览并核对提交。报告项目预览配置和成功部署所记录的开关状态，仅显示分类值。
+- Windows 断网全仓测试 716/716。GitHub Actions 单独执行 Wrangler 作业和已托管预览的只读检查。
+
 ## 2026-12-10：DataForSEO 实时费用阻断
 
 - 开发分支实现环境级开关。缺省保持现有兼容性。显式停用或填入无法识别的值后，API 实时出口返回 `503 DATAFORSEO_DISABLED`，费用与任务数为零。可用缓存和只读报告继续提供结果。

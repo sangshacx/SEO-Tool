@@ -19,6 +19,20 @@ jobs:
       - name: Parse all JS modules
         if: always()
         run: find functions src public -name '*.js' -print0 | xargs -0 -n1 node --check
+  pages-functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify the DataForSEO switch in local Pages Functions
+        run: bash scripts/verify-dataforseo-pages.sh
   baseline-comparison:
     runs-on: ubuntu-latest
     timeout-minutes: 12

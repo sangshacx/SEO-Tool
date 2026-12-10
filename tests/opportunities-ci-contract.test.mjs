@@ -40,3 +40,15 @@ test("Cloudflare preflight requires main and readiness requires the requested pr
   assert.ok(readiness.includes('report["wildcard_policy_check"]=="no_bypass_seen"'));
   assert.doesNotMatch(readiness, /operator_ui_wildcard_confirmed/);
 });
+
+test("the Pages Functions acceptance job uses only local bindings and no deployment credentials", async () => {
+  const job = acceptance.split("pages-functions:")[1]?.split("baseline-comparison:")[0] ?? "";
+  const script = await readFile(new URL("../scripts/verify-dataforseo-pages.sh", import.meta.url), "utf8");
+  assert.match(job, /bash scripts\/verify-dataforseo-pages\.sh/);
+  assert.doesNotMatch(job, /secrets\.|continue-on-error/);
+  assert.match(script, /"DATAFORSEO_ENABLED": "false"/);
+  assert.match(script, /d1 migrations apply DB --local/);
+  assert.match(script, /--binding CACHE --local/);
+  assert.match(script, /pages dev .*--ip 127\.0\.0\.1/);
+  assert.doesNotMatch(script, /--remote|pages deploy/);
+});
