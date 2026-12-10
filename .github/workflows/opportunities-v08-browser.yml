@@ -83,7 +83,7 @@ jobs:
                       const scope=[market.domain,market.location_code,market.language_code].join(':');
                       const keyword='membrana test';
                       localStorage.setItem('seo-pro-v2-content-workspace:'+scope,JSON.stringify({
-                          items:[{keyword,intent:null,status:'Planned'}],
+                          items:[{keyword,intent:null,status:'Planned'},{keyword:'roof',intent:'commercial',status:'Planned'}],
                           clusters:{version:'content-clusters-v0.2',generated_at:'2026-12-09T08:30:00Z',
                               cluster_count:1,pillar_page_count:1,supporting_page_count:1,total_page_count:2,
                               clusters:[{id:'roof',name:'Roof Cluster',page_count:2,pillar_keyword:'roof',internal_links:[],
@@ -103,6 +103,32 @@ jobs:
                   assert topical_rows[-1]["Related Topic Candidate"]=="roof"
                   assert topical_rows[-1]["Page Verification"]=="not_verified"
                   assert topical_rows[-1]["Domain"]=="topics.example"
+                  mapping_calls=[]
+                  def mapping_route(r):
+                      body=r.request.post_data_json
+                      mapping_calls.append(body)
+                      items=[
+                          {"keyword":row["keyword"],"observed_at":observed,"date":"2026-12-09T08:30:00Z","result_count":10,"observed_own_urls":[]}
+                          for row,observed in zip(body["keywords"],["2026-12-08T08:30:00Z","2026-12-04T08:30:00Z"])
+                      ]
+                      r.fulfill(json={"ok":True,"data":{
+                          "items":items,"coverage":{"available":2,"keywords":2,"observation_time_known":2},
+                          "pairs":[{"first":items[0]["keyword"],"second":items[1]["keyword"],"decision":"manual_review","reason":"observations_too_far_apart","shared_count":6,"overlap_pct":60}],
+                          "note":"Isolated mapping evidence"
+                      }})
+                  page.route("**/api/v2/content/page-mapping",mapping_route)
+                  page.locator("#openPageMapping").click()
+                  mapping=page.locator("#contentMappingPanel")
+                  mapping.get_by_role("button",name="分析已选关键词 · $0").click()
+                  mapping.get_by_text("两次 SERP 观察相差超过 3 天",exact=False).wait_for()
+                  assert "SERP 观察 2026-12-08" in mapping.text_content()
+                  assert "缓存写入 2026-12-09" in mapping.text_content()
+                  assert "人工复核" in mapping.text_content()
+                  assert len(mapping_calls)==1 and mapping_calls[0]["domain"]=="topics.example"
+                  assert "allow_live_request" not in mapping_calls[0]
+                  mapping.get_by_role("checkbox").first.uncheck()
+                  assert "选择已改变，请重新分析" in mapping.text_content()
+                  assert "两次 SERP 观察相差超过 3 天" not in mapping.text_content()
                   gap_calls=[]
                   def gap_route(r):
                       b=r.request.post_data_json;gap_calls.append(b);off=b["offset"]
