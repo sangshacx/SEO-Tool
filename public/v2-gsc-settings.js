@@ -43,6 +43,25 @@ export function createGscSettingsWorkspace(documentLike=document) {
       <button type="button" data-v2-gsc-map>Map to Current Site</button>
       <button type="button" class="secondary" data-v2-gsc-unmap>Remove Mapping</button>
     </div>
+    <details class="v2-gsc-ai-discovery">
+      <summary>站点地图 · Google Search Console</summary>
+      <p>手动读取当前已映射属性的提交记录。提交 URL 数按类型显示，不代表已索引数。时间为 UTC。</p>
+      <button type="button" data-v2-gsc-sitemaps-read disabled>读取站点地图 · $0</button>
+      <p data-v2-gsc-sitemaps-status role="status">需要先连接并映射当前网站。</p>
+      <div data-v2-gsc-sitemaps-results hidden>
+        <div class="tablewrap">
+          <table class="ideastable">
+            <thead><tr><th>站点地图</th><th>类型</th><th>待处理</th><th>提交时间</th><th>Google 最近读取</th><th>错误</th><th>警告</th><th>提交 URL 数</th></tr></thead>
+            <tbody data-v2-gsc-sitemaps-rows></tbody>
+          </table>
+        </div>
+        <div class="v2-gsc-actions">
+          <button type="button" data-v2-gsc-sitemaps-prev>上一页</button>
+          <span data-v2-gsc-sitemaps-page></span>
+          <button type="button" data-v2-gsc-sitemaps-next>下一页</button>
+        </div>
+      </div>
+    </details>
     <div class="v2-gsc-ai-discovery">
       <div class="v2-gsc-ai-head">
         <div>
@@ -86,10 +105,98 @@ async function jsonFetch(fetchImpl,url,options={}) {
   return payload;
 }
 
+function mountGscSitemapPanel(section, fetchImpl, signal) {
+  const find = name => section.querySelector("[data-v2-gsc-sitemaps-" + name + "]");
+  const read = find("read");
+  const status = find("status");
+  const results = find("results");
+  const body = find("rows");
+  const pageLabel = find("page");
+  const previous = find("prev");
+  const next = find("next");
+  const pageSize = 20;
+  let active = null;
+  let generation = 0;
+  let rows = [];
+  let page = 0;
+
+  function draw() {
+    const pageCount = Math.ceil(rows.length / pageSize);
+    const visible = rows.slice(page * pageSize, (page + 1) * pageSize);
+    results.hidden = !rows.length;
+    pageLabel.textContent = rows.length ? "第 " + (page + 1) + " / " + pageCount + " 页 · " + rows.length + " 条" : "";
+    previous.disabled = page === 0;
+    next.disabled = page + 1 >= pageCount;
+    const doc = section.ownerDocument;
+    body.replaceChildren(...visible.map(item => {
+      const row = doc.createElement("tr");
+      const cells = [
+        item.path, [item.type, item.is_index === true ? "索引文件" : null].filter(Boolean).join(" · "),
+        item.pending == null ? null : item.pending ? "是" : "否",
+        item.last_submitted, item.last_downloaded, item.errors, item.warnings,
+        item.contents?.map(entry => entry.type + " " + (entry.submitted ?? "—")).join(" · "),
+      ];
+      for (const value of cells) {
+        const cell = doc.createElement("td");
+        cell.textContent = value === "" || value == null ? "—" : String(value);
+        row.append(cell);
+      }
+      return row;
+    }));
+  }
+
+  read.addEventListener("click", async () => {
+    if (!active) return;
+    const scope = active;
+    const id = ++generation;
+    read.disabled = true;
+    rows = [];
+    page = 0;
+    draw();
+    status.textContent = "正在读取 Google Search Console…";
+    try {
+      const query = new URLSearchParams({ site_domain: scope.domain });
+      const payload = await jsonFetch(fetchImpl, "/api/v2/gsc/sitemaps?" + query, { signal });
+      if (signal.aborted || id !== generation) return;
+      if (payload.data?.site_domain !== scope.domain || payload.data?.property !== scope.property ||
+          !Array.isArray(payload.data?.rows)) {
+        throw Error("返回的站点地图范围与当前映射不一致。");
+      }
+      rows = payload.data.rows;
+      status.textContent = [
+        "Google Search Console",
+        scope.property,
+        payload.data.retrieved_at,
+        rows.length ? rows.length + " 条提交记录" : "该属性没有返回提交记录",
+      ].filter(Boolean).join(" · ");
+      draw();
+    } catch (error) {
+      if (!signal.aborted && id === generation) status.textContent = error.message || "读取站点地图失败。";
+    } finally {
+      if (!signal.aborted && id === generation) read.disabled = false;
+    }
+  }, { signal });
+  previous.addEventListener("click", () => { if (page > 0) { page--; draw(); } }, { signal });
+  next.addEventListener("click", () => { if ((page + 1) * pageSize < rows.length) { page++; draw(); } }, { signal });
+
+  return (domain, property) => {
+    const scope = domain && property ? { domain, property } : null;
+    if (scope?.domain === active?.domain && scope?.property === active?.property) return;
+    active = scope;
+    generation++;
+    rows = [];
+    page = 0;
+    draw();
+    read.disabled = !active;
+    status.textContent = active ? "当前属性 " + property + " · 请手动读取。" : "需要先连接并映射当前网站。";
+  };
+}
+
 export function mountGscSettings({root,context,fetchImpl=globalThis.fetch,locationLike=globalThis.location,historyLike=globalThis.history}={}) {
   const section=root?.querySelector?.(".v2-gsc-settings");
   if(!section||typeof fetchImpl!=="function")return()=>{};
   const controller=new AbortController(),signal=controller.signal;
+  const syncSitemapScope=mountGscSitemapPanel(section,fetchImpl,signal);
   const stateBadge=section.querySelector("[data-v2-gsc-state]");
   const status=section.querySelector("[data-v2-gsc-status]");
   const connect=section.querySelector("[data-v2-gsc-connect]");
@@ -192,6 +299,7 @@ export function mountGscSettings({root,context,fetchImpl=globalThis.fetch,locati
   const render=()=>{
     const domain=currentDomain();
     const mapping=currentMapping();
+    syncSitemapScope(domain,connection.connected?mapping?.property:null);
     site.textContent=domain||"—";
     siteState.textContent=mapping?mapping.property:"No property mapped";
     connectedAt.textContent=connection.connected_at?new Date(connection.connected_at).toLocaleDateString("zh-CN"):"—";

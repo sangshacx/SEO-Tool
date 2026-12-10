@@ -856,6 +856,61 @@ jobs:
                   dashboard_refresh.get_by_text("已读取缓存总览，本次读取费用 $0。",exact=True).wait_for()
                   page.screenshot(path=f"/tmp/dashboard-readback-{width}.png",full_page=True)
                   page.evaluate("closeDashboardRefresh()")
+                  page.evaluate("""async()=>{
+                      const {createGscSettingsWorkspace,mountGscSettings}=await import('/v2-gsc-settings.js');
+                      const {createMarketContext}=await import('/v2-market-context.js');
+                      const root=document.createElement('div');root.id='gsc-sitemap-fixture';document.body.append(root);
+                      root.append(createGscSettingsWorkspace());
+                      const context=createMarketContext({domain:'own.example',location_code:2840,language_code:'en'});
+                      const pending=[];
+                      const close=mountGscSettings({root,context,fetchImpl:(url,options)=>{
+                          if(url==='/api/v2/gsc/status')return Promise.resolve(Response.json({ok:true,data:{connected:true,mappings:[
+                              {site_domain:'own.example',property:'sc-domain:own.example'},
+                              {site_domain:'other.example',property:'sc-domain:other.example'}]}}));
+                          if(url.startsWith('/api/v2/gsc/sitemaps?'))return new Promise(resolve=>pending.push({url,method:options?.method??'GET',resolve}));
+                          return Promise.resolve(Response.json({ok:true,data:{}}));
+                      }});
+                      window.sitemapFixture={
+                          count:()=>pending.length,
+                          methods:()=>pending.map(item=>item.method),
+                          switchSite:()=>context.set({...context.get(),domain:'other.example'}),
+                          finish:(index,domain,count)=>{
+                              const rows=Array.from({length:count},(_,i)=>({
+                                  path:'https://'+domain+'/sitemap-'+(i+1)+'.xml',type:'sitemap',pending:false,
+                                  errors:0,warnings:2,contents:[{type:'web',submitted:20}],last_submitted:'2026-12-05T10:00:00Z'
+                              }));
+                              pending[index].resolve(Response.json({ok:true,data:{site_domain:domain,property:'sc-domain:'+domain,
+                                  retrieved_at:'2026-12-10T10:10:00Z',rows}}));
+                          },
+                          close:()=>{close();root.remove();}
+                      };
+                  }""")
+                  gsc_site=page.locator("#gsc-sitemap-fixture")
+                  gsc_site.get_by_text("站点地图 · Google Search Console",exact=True).click()
+                  sitemap_read=gsc_site.locator("[data-v2-gsc-sitemaps-read]")
+                  assert page.evaluate("sitemapFixture.count()")==0
+                  sitemap_read.click()
+                  page.wait_for_function("sitemapFixture.count()===1")
+                  page.evaluate("sitemapFixture.finish(0,'own.example',21)")
+                  sitemap_rows=gsc_site.locator("[data-v2-gsc-sitemaps-rows] tr")
+                  gsc_site.get_by_text("21 条提交记录",exact=False).wait_for()
+                  assert sitemap_rows.count()==20
+                  assert sitemap_rows.first.locator("td").nth(5).text_content()=="0"
+                  assert sitemap_rows.first.locator("td").nth(4).text_content()=="—"
+                  gsc_site.locator("[data-v2-gsc-sitemaps-next]").click()
+                  assert sitemap_rows.count()==1 and "sitemap-21.xml" in sitemap_rows.first.text_content()
+                  page.screenshot(path=f"/tmp/gsc-sitemaps-{width}.png",full_page=True)
+                  sitemap_read.click()
+                  page.wait_for_function("sitemapFixture.count()===2")
+                  page.evaluate("sitemapFixture.switchSite(); sitemapFixture.finish(1,'own.example',1)")
+                  assert "sc-domain:other.example" in gsc_site.locator("[data-v2-gsc-sitemaps-status]").text_content()
+                  assert sitemap_rows.count()==0
+                  sitemap_read.click()
+                  page.wait_for_function("sitemapFixture.count()===3")
+                  page.evaluate("sitemapFixture.finish(2,'other.example',0)")
+                  gsc_site.get_by_text("该属性没有返回提交记录",exact=False).wait_for()
+                  assert page.evaluate("sitemapFixture.methods()") == ["GET","GET","GET"]
+                  page.evaluate("sitemapFixture.close()")
                   page.locator(".v2-app-shell").evaluate("(shell)=>shell.hidden=false")
                   assert not errors,errors
                   page.screenshot(path=f"/tmp/evidence-{width}.png",full_page=True)
@@ -924,5 +979,6 @@ jobs:
             /tmp/gsc-export-*.png
             /tmp/dashboard-scope-*.png
             /tmp/dashboard-readback-*.png
+            /tmp/gsc-sitemaps-*.png
             /tmp/geo-observations-*.png
             /tmp/domain-*.png

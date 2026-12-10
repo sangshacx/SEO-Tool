@@ -253,3 +253,34 @@ export async function discoverGscSearchAppearances({
       "Search appearance values are discovered from this property at runtime. Candidate labels are conservative hints only; SEO Pro V2 never hard-codes or auto-selects an undocumented Generative AI appearance value.",
   };
 }
+
+export async function listGscSitemaps({ accessToken, property }) {
+  const payload = await authorizedJson(GSC_SITES_ENDPOINT + "/" + encodeURIComponent(property) + "/sitemaps",
+    accessToken, { method: "GET" });
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      (payload.sitemap !== undefined && !Array.isArray(payload.sitemap))) {
+    throw new GscProviderError("Google Search Console returned an invalid sitemap list.", { code: "GSC_INVALID_RESPONSE" });
+  }
+  const count = value => {
+    if ((typeof value !== "number" && typeof value !== "string") || !/^\d+$/.test(String(value))) return null;
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) ? parsed : null;
+  };
+  const timestamp = value => {
+    const parsed = typeof value === "string" ? Date.parse(value) : NaN;
+    return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
+  };
+  const knownFlag = value => typeof value === "boolean" ? value : null;
+  return (payload.sitemap ?? []).filter(item => typeof item?.path === "string" && item.path.trim()).map(item => ({
+    path: item.path,
+    type: typeof item.type === "string" ? item.type : null,
+    is_index: knownFlag(item.isSitemapsIndex),
+    pending: knownFlag(item.isPending),
+    last_submitted: timestamp(item.lastSubmitted),
+    last_downloaded: timestamp(item.lastDownloaded),
+    errors: count(item.errors),
+    warnings: count(item.warnings),
+    contents: (Array.isArray(item.contents) ? item.contents : []).filter(entry => typeof entry?.type === "string")
+      .map(entry => ({ type: entry.type, submitted: count(entry.submitted) })),
+  }));
+}
