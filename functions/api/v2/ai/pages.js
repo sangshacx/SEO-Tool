@@ -1,3 +1,4 @@
+import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
 import {
   AI_VISIBILITY_TOP_PAGE_LIMITS,
   AiVisibilityProviderError,
@@ -145,6 +146,9 @@ export async function onRequestPost({ request, env }) {
   }
 
   try {
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
+
     const provider = await fetchAiVisibilityTopMentionedPages({
       login: env.DATAFORSEO_LOGIN,
       password: env.DATAFORSEO_PASSWORD,

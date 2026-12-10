@@ -1,10 +1,17 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-10：DataForSEO 实时费用阻断
+
+- 开发分支实现环境级开关。缺省保持现有兼容性。显式停用或填入无法识别的值后，API 实时出口返回 `503 DATAFORSEO_DISABLED`，费用与任务数为零。可用缓存和只读报告继续提供结果。
+- 隔离测试覆盖旧版代理、旧版与 V2 凭据检查、已确认的 Keyword Gap 请求、Dashboard 刷新及两者缓存命中。Dashboard 在获取租约前后核对实时需求，并在供应商记账前检查开关。
+- Windows 断网全仓测试 `node --import ./tests/no-network-preload.mjs --test tests/*.test.mjs` 通过 715/715。
+- 未发起真实供应商请求。下一步在具备隔离绑定的 Cloudflare 预览验证实际变量配置，并逐一核对旧版与 V2 的请求级付费确认。
+
 ## 2026-12-10：V3 浏览器分支与生产预检评审
 
 - `fix/v3-browser-modules` 的四个浏览器镜像和工作流在评审前与当前版本完全一致。将字节一致性检查接入全量回归，专用 Chromium 工作流改为使用实际的窄屏菜单和域名情报链接。
 - `fix/v3-release-verification` 三个独有提交涉及旧基线工作流和 Organic UI。当前分支已建立更新的范围、缓存优先与回归验证，旧分支不直接合并。
-- `ops/production-preflight` 有三份配置或 Access 只读核查和两份具备生产写入能力的历史工作流。旧配置核查依赖历史资源 ID，并把 `DATAFORSEO_ENABLED=false` 作为安全条件；当前代码未读取该变量。发布前需验证实际费用阻断机制，不能仅凭变量存在。未运行这些旧工作流。
+- `ops/production-preflight` 有三份配置或 Access 只读核查和两份具备生产写入能力的历史工作流。旧配置核查依赖历史资源 ID，并把 `DATAFORSEO_ENABLED=false` 作为安全条件，而评审时的代码未读取该变量。修复见上方记录。未运行这些旧工作流。
 - 本地 390、768、1440 像素真实浏览器导航到域名情报。范围包含移动窄屏菜单、页面入口、脚本加载和页面错误。断网全量 Node 712/712。
 
 ## 2026-12-10：Domain Intelligence 分支与 DNS 证据

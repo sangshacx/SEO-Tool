@@ -52,6 +52,8 @@
 
 ### Security
 
+- `DATAFORSEO_ENABLED=false` 拦截旧版代理、凭据检查、V2 实时报告以及 Dashboard 刷新触发的 DataForSEO 请求，同时允许读取可用缓存。确认过的实时请求仍受环境开关约束。
+
 - Cloudflare 预检要求生产分支为 `main`。预览就绪检查仅检查指定分支的成功部署，并要求迁移账本完整且当前 Access 策略可核实。
 
 - 审计期间未触发付费 DataForSEO 请求、未修改生产 D1/KV、未部署生产、未合并现有 PR。

@@ -1,3 +1,4 @@
+import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
 import {
   KeywordIdeasProviderError,
   fetchKeywordIdeas,
@@ -96,6 +97,9 @@ export async function onRequestPost({ request, env }) {
   }
 
   try {
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
+
     const provider = await fetchKeywordIdeas({ env, seedKeyword: seed, locationCode, languageCode, limit });
     const seen = new Set();
     const normalizedIdeas = provider.items.map((item) => normalizeKeywordOverview({ items: [item], location_code: locationCode, language_code: languageCode }))

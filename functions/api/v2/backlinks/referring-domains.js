@@ -1,3 +1,4 @@
+import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
 import {
   ReferringDomainsProviderError,
   fetchReferringDomains,
@@ -89,6 +90,9 @@ export async function onRequestPost({ request, env }) {
   }
 
   try {
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
+
     const provider = await fetchReferringDomains({ login: env.DATAFORSEO_LOGIN, password: env.DATAFORSEO_PASSWORD, target: domain, limit, offset, sort });
     await env.CACHE.put(key, JSON.stringify(provider.data), { expirationTtl: CACHE_TTL_SECONDS });
     await logUsage(env, { requestId, taskCount: provider.taskCount, resultCount: provider.resultCount, actualCostUsd: provider.actualCostUsd, cacheHit: false, status: "success", httpStatus: 200, durationMs: Date.now() - startedAt });

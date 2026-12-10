@@ -15,6 +15,11 @@ import {
 import { backlinkGapCacheKey, backlinkSnapshotCacheKey } from "../backlinks/domain.js";
 import { fetchBacklinkGap } from "../providers/dataforseo-backlink-gap.js";
 import { fetchBacklinkSummary } from "../providers/dataforseo-backlinks.js";
+import {
+  DATAFORSEO_DISABLED_CODE,
+  DATAFORSEO_DISABLED_MESSAGE,
+  isDataForSeoDisabled,
+} from "../providers/dataforseo-switch.js";
 import { readBoundedJson } from "../providers/bounded-json.js";
 import { recordBacklinkSnapshot } from "../storage/backlink-history.js";
 import { recordApiUsage } from "../storage/keyword-overview.js";
@@ -385,6 +390,9 @@ function createAttemptTracker({ env, requestId, leaseGuard }) {
     countFor,
     warningFor,
     async provider(moduleId, call) {
+      if (isDataForSeoDisabled(env)) {
+        throw Object.assign(new Error(DATAFORSEO_DISABLED_MESSAGE), { code: DATAFORSEO_DISABLED_CODE });
+      }
       let attempted = false;
       let started;
       try {
@@ -853,6 +861,8 @@ export async function refreshDashboard({
     return zeroCostFailure(503, "BINDING_MISSING", "Preview dashboard bindings are not configured.", scope);
   }
   const dependencies = defaultDependencies(dependencyOverrides);
+  const dataForSeoDisabled = isDataForSeoDisabled(env);
+  const allowedLiveModules = dataForSeoDisabled ? new Set() : confirmedLiveModules;
 
   let preflight;
   try {
@@ -861,11 +871,14 @@ export async function refreshDashboard({
   } catch {
     return zeroCostFailure(503, "DASHBOARD_CACHE_STATE_UNAVAILABLE", "Dashboard refresh state is temporarily unavailable.", scope);
   }
-  if (liveConfirmationMissing(preflight.modules, confirmedLiveModules)) {
+  if (liveConfirmationMissing(preflight.modules, allowedLiveModules)) {
+    if (dataForSeoDisabled) {
+      return zeroCostFailure(503, DATAFORSEO_DISABLED_CODE, DATAFORSEO_DISABLED_MESSAGE, scope, preflight.modules);
+    }
     return zeroCostFailure(409, "LIVE_REQUEST_CONFIRMATION_REQUIRED", "One or more selected modules require live confirmation.", scope, preflight.modules);
   }
 
-  const authorizationKey = [...confirmedLiveModules].sort().join(",");
+  const authorizationKey = dataForSeoDisabled ? "provider-disabled" : [...confirmedLiveModules].sort().join(",");
   const flightKey = `${dashboardScopeCacheKey(scope)}:${selectedModules.join(",")}:${authorizationKey}`;
   return runWithSingleFlight(flightKey, async () => {
     const leaseKey = `dashboard-refresh:${dashboardScopeCacheKey(scope)}`;
@@ -889,14 +902,17 @@ export async function refreshDashboard({
       } catch {
         return zeroCostFailure(503, "DASHBOARD_CACHE_STATE_UNAVAILABLE", "Dashboard refresh state is temporarily unavailable.", scope);
       }
-      if (liveConfirmationMissing(postLock.modules, confirmedLiveModules)) {
+      if (liveConfirmationMissing(postLock.modules, allowedLiveModules)) {
+        if (dataForSeoDisabled) {
+          return zeroCostFailure(503, DATAFORSEO_DISABLED_CODE, DATAFORSEO_DISABLED_MESSAGE, scope, postLock.modules);
+        }
         return zeroCostFailure(409, "LIVE_REQUEST_CONFIRMATION_REQUIRED", "One or more selected modules require live confirmation.", scope, postLock.modules);
       }
       const leaseGuard = createLeaseGuard({ db: env.DB, leaseKey, requestId, now, dependencies });
       return await runDefaultRefreshDashboard({
         scope,
         selectedModules,
-        confirmedLiveModules,
+        confirmedLiveModules: allowedLiveModules,
         env,
         requestId,
         now,

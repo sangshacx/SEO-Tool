@@ -1,10 +1,13 @@
 # SEO-Tool V3 项目状态
 
-更新日期：2026-12-09（Asia/Hong_Kong）  
+更新日期：2026-12-10（Asia/Hong_Kong）
+
 审计分支：`codex/v3-audit-handover`  
 审计基线：`audit/opportunities-v05` / `d07618c9479e42d2ec853cd6ed719e9358cf6b5d`
 
 ## 当前结论
+
+- 开发分支已让 `DATAFORSEO_ENABLED=false` 在 API 实时出口生效。显式确认后的请求仍会被阻断，已缓存的 Keyword Gap 和 Dashboard 报告可继续读取。Cloudflare 生产部署和生产验证待项目所有者批准。
 
 V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 Cloudflare Pages Functions、D1/KV 存储、DataForSEO 与 GSC 集成、V2 单页前端及 31 个迁移。最新 Linux CI 的当前代码回归记录为 692/692 通过；本次接管在 Windows 暴露出 5 个跨平台测试问题并已修复，另增加 2 个 CI 契约测试。
 

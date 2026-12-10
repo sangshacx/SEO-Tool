@@ -1,3 +1,4 @@
+import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
 import {
   backlinkAnchorsCacheKey,
   isValidBacklinkDomain,
@@ -110,6 +111,9 @@ export async function onRequestPost({ request, env }) {
     }, 409);
   }
   try {
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
+
     const provider = await fetchBacklinkAnchors({
       login: env.DATAFORSEO_LOGIN,
       password: env.DATAFORSEO_PASSWORD,

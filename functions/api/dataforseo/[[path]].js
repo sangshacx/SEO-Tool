@@ -1,5 +1,9 @@
+import { dataForSeoDisabledResponse } from "../../../src/v2/providers/dataforseo-switch.js";
+
 export async function onRequestPost(context) {
-  const { request, params } = context;
+  const { request, params, env } = context;
+  const disabled = dataForSeoDisabledResponse(env);
+  if (disabled) return disabled;
 
   const login = request.headers.get('login');
   const password = request.headers.get('password');

@@ -1,3 +1,4 @@
+import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
 import {
   DataForSEOProviderError,
   fetchKeywordOverview,
@@ -187,6 +188,9 @@ export async function onRequestPost({ request, env }) {
         },
       });
     }
+
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
 
     const providerResponse = await fetchKeywordOverview({
       env,

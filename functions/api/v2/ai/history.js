@@ -1,3 +1,4 @@
+import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
 import {
   AI_VISIBILITY_HISTORY_MONTHS,
   AiVisibilityProviderError,
@@ -260,6 +261,9 @@ export async function onRequestPost({ request, env }) {
   }
 
   try {
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
+
     const provider = series === "new_lost"
       ? await fetchAiVisibilityNewLost({
           login: env.DATAFORSEO_LOGIN,

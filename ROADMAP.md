@@ -1,9 +1,10 @@
 # SEO-Tool V3 路线图
 
-更新日期：2026-12-09（Asia/Hong_Kong）
+更新日期：2026-12-10（Asia/Hong_Kong）
 
 ## P0：发布可信度与数据安全
 
+- 在具备隔离绑定的 Cloudflare 预览验证 `DATAFORSEO_ENABLED=false` 的 503 和缓存读取。随后逐一核对旧版代理、关键词研究和竞品快照的请求级付费确认。
 - 独立审计分支的 full-regression、browser evidence 和 Cloudflare 资源隔离检查已通过。核对 Cloudflare Access 实际策略，并用获准账号验证预览缓存路由。
 - 完成桌面与移动端关键路径：导航、分页、筛选、排序、图表、导出、空态和错误态。
 - 对 D1/KV/live/GSC/fixture 建立统一来源、时间、市场、语言、置信度/限制展示契约。

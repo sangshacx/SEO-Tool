@@ -1,3 +1,4 @@
+import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
 import { recordApiUsage } from "../../../../src/v2/storage/keyword-overview.js";
 import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
 import { buildCompetitorSnapshotCacheKey } from "../../../../src/v2/dashboard/cache-keys.js";
@@ -44,6 +45,9 @@ export async function onRequestPost({ request, env }) {
   const cachedData = cached && typeof cached === "object" && Object.hasOwn(cached, "data") ? cached.data : cached;
   if (cachedData) { const data = enrichSnapshot(cachedData); await usage(env, { requestId, taskCount: 0, resultCount: data.top_keywords?.length ?? 0, actualCostUsd: 0, cacheHit: true, status: "success", httpStatus: 200, durationMs: Date.now() - startedAt }); return json({ ok: true, data, meta: { request_id: requestId, cached: true, actual_cost_usd: 0, cache_ttl_days: 7, cached_at: cached?.cached_at ?? null } }); }
   try {
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
+
     if (!env.DATAFORSEO_LOGIN || !env.DATAFORSEO_PASSWORD) throw new Error("PROVIDER_CREDENTIALS_MISSING");
     const response = await fetch(ENDPOINT, { method: "POST", headers: { Authorization: "Basic " + btoa(env.DATAFORSEO_LOGIN + ":" + env.DATAFORSEO_PASSWORD), "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify([{ target: domain, location_code: locationCode, language_code: languageCode, item_types: ["organic"], ignore_synonyms: true, include_clickstream_data: false, limit: 50, order_by: ["ranked_serp_element.serp_item.rank_group,asc", "keyword_data.keyword_info.search_volume,desc"], tag: "seo-pro-v2-competitor-snapshot" }]) });
     const payload = await response.json(), task = payload.tasks?.[0];

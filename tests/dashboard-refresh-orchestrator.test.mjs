@@ -49,6 +49,39 @@ function providerDependencies(overrides = {}) {
   };
 }
 
+test("the provider switch blocks confirmed dashboard calls but permits cached refreshes", async () => {
+  const { d1, raw } = await dashboardDatabase();
+  await seedProfile(d1);
+  const cache = memoryCache();
+  let providerCalls = 0;
+  const dependencies = providerDependencies({
+    fetchCompetitorSnapshot: async ({ domain }) => {
+      providerCalls++;
+      return { data: competitorData(domain), task_count: 1, actual_cost_usd: 0.1 };
+    },
+  });
+  const refresh = (switchValue) => refreshDashboard({
+    body: body(["organic"]),
+    env: { DB: d1, CACHE: cache, DATAFORSEO_ENABLED: switchValue },
+    dependencies,
+  });
+
+  const disabled = await refresh("false");
+  assert.equal(disabled.status, 503);
+  assert.equal(disabled.body.error.code, "DATAFORSEO_DISABLED");
+  assert.equal(disabled.body.meta.total_actual_cost_usd, 0);
+  assert.equal(disabled.body.meta.task_count, 0);
+  assert.equal(providerCalls, 0);
+  assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM api_usage").get().count, 0);
+
+  assert.equal((await refresh("true")).status, 200);
+  assert.equal(providerCalls, 1);
+  const cached = await refresh("false");
+  assert.equal(cached.status, 200);
+  assert.equal(cached.body.meta.total_actual_cost_usd, 0);
+  assert.equal(providerCalls, 1);
+});
+
 test("lease acquisition and authoritative backlink cache checks fail closed before providers", async () => {
   const firstDb = await dashboardDatabase();
   await seedProfile(firstDb.d1);

@@ -1,3 +1,4 @@
+import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
 import { scoreKeywordPotential } from "../../../../src/v2/scoring/keyword-potential.js";
 import { recordApiUsage } from "../../../../src/v2/storage/keyword-overview.js";
 import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
@@ -177,6 +178,9 @@ export async function onRequestPost({ request, env }) {
   }
 
   try {
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
+
     if (!env.DATAFORSEO_LOGIN || !env.DATAFORSEO_PASSWORD) {
       throw new Error("PROVIDER_CREDENTIALS_MISSING");
     }
