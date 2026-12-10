@@ -36,6 +36,8 @@ git diff --check
 
 同时对变更的 JavaScript 运行 `node --check`，对变更工作流运行契约测试，并在条件允许时运行 Python 测试与 Cloudflare 预览浏览器证据。测试不得访问网络，除非该测试明确使用受控 mock。任何未运行或失败的检查都必须写入交接记录，不能用旧结果代替。
 
+浏览器从 `public/src/` 加载服务器共享模块的副本。共享模块改动需同步对应副本，`tests/browser-module-parity.test.mjs` 会校验内容一致性。
+
 ## 评审与证据
 
 - 审查 PR 时记录 base/head SHA、独有提交、CI 结果和迁移差异；不要整分支复制可能回退新实现的旧修复。

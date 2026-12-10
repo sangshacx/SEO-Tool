@@ -1,7 +1,13 @@
 name: V3 browser diagnostics
 on:
   push:
-    branches: ["fix/v3-browser-modules", "seo-pro-v3"]
+    branches: ["fix/v3-browser-modules", "seo-pro-v3", "codex/v3-audit-handover"]
+    paths:
+      - ".github/workflows/v3-browser-diagnostics.yml"
+      - "tests/browser-module-parity.test.mjs"
+      - "public/**"
+      - "src/v2/intelligence/**"
+      - "src/v2/organic/**"
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,14 +20,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - run: |
           pip install playwright
           python -m playwright install --with-deps chromium
       - name: Verify public modules match reviewed source
         run: |
-          for module in src/v2/intelligence/competitor-gap-action.js src/v2/intelligence/organic-keyword-actions.js src/v2/intelligence/organic-page-actions.js src/v2/organic/organic-position-changes.js; do
-            cmp "$module" "public/$module" || exit 1
-          done
+          node --test tests/browser-module-parity.test.mjs
       - name: Reproduce workspace initialization in Chromium, with network calls isolated
         shell: bash
         run: |
@@ -49,18 +56,24 @@ jobs:
                           r.abort()
                   page.route("**/*",route)
                   page.goto("http://127.0.0.1:8765/v2.html",wait_until="networkidle")
-                  page.wait_for_timeout(500)
+                  page.locator(".v2-app-shell").wait_for()
                   shell=page.locator(".v2-app-shell").count()
                   nav=page.locator("[data-v2-nav]").count()
                   print("BROWSER",width,json.dumps({"shell":shell,"nav":nav,"errors":errors,"missing_assets":missing},ensure_ascii=False))
                   page.screenshot(path=f"/tmp/v3-{width}.png",full_page=True)
                   failed=failed or not shell or not nav or bool(errors) or bool(missing)
                   if shell and nav:
-                      page.locator('[data-v2-nav="domain-intelligence"]').evaluate("(e)=>e.click()")
-                      page.wait_for_timeout(200)
-                      visible=page.locator('[data-v2-view="domain-intelligence"]').is_visible()
-                      print("DOMAIN_NAV",visible)
-                      failed=failed or not visible
+                      if page.locator("[data-v2-menu]").is_visible():
+                          page.locator("[data-v2-menu]").click()
+                      page.locator('[data-v2-nav="domain-intelligence"]').click()
+                      view=page.locator('[data-v2-view="domain-intelligence"]')
+                      view.wait_for()
+                      entry=view.locator('a[href="/domain-intelligence.html"]')
+                      entry.click()
+                      page.wait_for_url("**/domain-intelligence.html")
+                      page.get_by_role("heading", name="域名情报分析").wait_for()
+                      print("DOMAIN_NAV",width,True)
+                      failed=failed or bool(errors) or bool(missing)
                   page.close()
               browser.close()
               if failed: raise SystemExit(1)

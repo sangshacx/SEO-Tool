@@ -62,7 +62,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 - `main`：相对当前开发谱系有 1 个独有提交；当前基线相对共同祖先有 792 个提交，不能直接覆盖或快进假定兼容。
 - PR #10：draft，`audit/opportunities-v05 -> seo-pro-v3`，43 个提交，GitHub 显示 unstable；是当前审计基线。
 - PR #9：draft，`fix/v3-release-verification -> seo-pro-v3`，与 PR #10 为兄弟分支，不是其依赖。PR #9 的部分工作流改动会弱化当前迁移校验，不能整体 cherry-pick。
-- `feature/domain-intelligence` 有 12 个独有提交，功能文件在本轮修复前已与当前分支一致，无需合并重复实现。其它独立修复分支仍待逐项差异评审。
+- `feature/domain-intelligence` 与 `fix/v3-browser-modules` 的独有提交已做文件级审查，现有分支已保留对应功能，不需要重复合并。旧 release-verification 只作参考。生产预检的历史写入工作流仍保留在原分支，详情见交接记录。
 
 ## CI 与浏览器证据
 
