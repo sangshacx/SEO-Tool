@@ -327,7 +327,7 @@ function focusableControls(dialog) {
   return [...new Set(candidates)].filter((control) => !control.disabled && !control.hidden);
 }
 
-export function mountDashboardRefresh({ root, fetchImpl = globalThis.fetch, getScope, onDashboardReload = () => {}, onStatus = () => {} } = {}) {
+export function mountDashboardRefresh({ root, fetchImpl = globalThis.fetch, getScope, onDashboardReload = () => {} } = {}) {
   if (!root || typeof getScope !== "function" || typeof fetchImpl !== "function") return { open: () => Promise.resolve(), destroy: () => {} };
   const documentImpl = root.ownerDocument || globalThis.document;
   const host = documentImpl.body || root;
@@ -440,22 +440,40 @@ export function mountDashboardRefresh({ root, fetchImpl = globalThis.fetch, getS
     if (!reviewedScope) { dialogStatus(dialog, "请先完成当前范围的缓存检查。"); return Promise.resolve(); }
     const selected = selectedModuleIds(controls(dialog));
     if (!selected.length) { dialogStatus(dialog, "请至少选择一个模块。"); return Promise.resolve(); }
+    const submittedScope = reviewedScope;
+    let readback = "complete";
     setBusy(dialog, true);
     dialogStatus(dialog, "正在更新已选模块；当前总览数据会保持显示。");
     return submitDashboardRefresh({
       fetchImpl,
-      scope: reviewedScope,
+      scope: submittedScope,
       selectedModules: selected,
       review,
-      onDashboardReload: () => destroyed ? Promise.resolve() : onDashboardReload(),
+      onDashboardReload: async () => {
+        if (destroyed || !sameScope(submittedScope, getScope?.() ?? {})) {
+          readback = "scope_changed";
+          return;
+        }
+        dialogStatus(dialog, "更新请求已完成，正在读取总览缓存。");
+        try {
+          const result = await onDashboardReload();
+          if (result?.stale) readback = "scope_changed";
+        } catch {
+          readback = "unavailable";
+        }
+      },
       onRequestSettled: () => resetPaidModuleToggles(dialog),
       flightScope,
     })
       .then((payload) => {
         if (destroyed) return;
         renderRefreshResults(dialog, payload.data.modules, payload.meta, documentImpl);
-        dialogStatus(dialog, "更新已完成；总览已重新读取缓存数据。");
-        onStatus("总览更新已完成，正在读取缓存结果。");
+        const messages = {
+          complete: "更新请求已完成；总览已重新读取缓存。",
+          unavailable: "更新请求已完成；总览缓存读取失败，可在概览重试。",
+          scope_changed: "原范围的更新请求已完成；当前已切换范围。",
+        };
+        dialogStatus(dialog, messages[readback]);
       })
       .catch((error) => { if (!destroyed) dialogStatus(dialog, error.message || "总览更新失败。"); })
       .finally(() => { if (!destroyed) setBusy(dialog, false); });

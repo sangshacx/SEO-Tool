@@ -160,7 +160,7 @@ function dashboardScope(domain = "example.com") {
 function dashboardPayload(scope = dashboardScope()) {
   return {
     data: {
-      meta: { updated_at: "2026-08-31T12:00:00.000Z" },
+      meta: { updated_at: "2026-08-31T12:00:00.000Z", snapshot_captured_at: "2026-08-31T12:00:00.000Z" },
       warnings: ["stale organic snapshot"],
       modules: {
         organic: {
@@ -411,7 +411,7 @@ test("renderDashboard draws paired trend paths, merged opportunity-risk modules,
   await withFakeDocument(() => {
     const { root, body, updated, warning } = dashboardHarness();
     renderDashboard(root, dashboardPayload(), dashboardScope(), 90, fixtureNow);
-    assert.match(updated.textContent, /更新于/);
+    assert.match(updated.textContent, /总览快照写入于/);
     assert.equal(warning.hidden, false);
     assert.match(warning.textContent, /stale organic snapshot/);
 
@@ -603,7 +603,7 @@ test("mountDashboard shows an explicit zero-cost retry after a 503 and keeps pri
     await Promise.resolve();
 
     assert.equal(retry.hidden, true);
-    assert.match(status.textContent, /缓存总览已更新，本次费用 \$0/);
+    assert.match(status.textContent, /已读取缓存总览，本次读取费用 \$0/);
   });
 });
 

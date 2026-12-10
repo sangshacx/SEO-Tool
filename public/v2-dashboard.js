@@ -79,10 +79,11 @@ function text(element, value) {
   return element;
 }
 
-function dateLabel(value) {
+function dateLabel(value, label = "更新于") {
   if (!value) return "更新时间未知";
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? `更新于 ${value}` : `更新于 ${parsed.toLocaleString("zh-CN", { dateStyle: "medium", timeStyle: "short" })}`;
+  const date = Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("zh-CN", { dateStyle: "medium", timeStyle: "short" });
+  return label + " " + date;
 }
 
 export function formatDashboardMetric(module, field, { currency = false } = {}) {
@@ -393,7 +394,12 @@ export function renderDashboard(root, payload, scope = {}, trendRange = 90, now 
   const body = dashboard.querySelector("[data-v2-dashboard-body]");
   body.replaceChildren();
   const meta = dashboardPayload(payload).meta || {};
-  text(dashboard.querySelector("[data-v2-dashboard-updated]"), meta.updated_at ? dateLabel(meta.updated_at) : "尚无总览快照");
+  const overviewTime = meta.snapshot_captured_at
+    ? dateLabel(meta.snapshot_captured_at, "总览快照写入于")
+    : meta.updated_at
+      ? dateLabel(meta.updated_at, meta.snapshot_captured_at === null ? "最新模块时间" : "总览记录时间")
+      : "尚无总览数据";
+  text(dashboard.querySelector("[data-v2-dashboard-updated]"), overviewTime);
   const warning = dashboard.querySelector("[data-v2-dashboard-warning]");
   const warnings = dashboardPayload(payload).warnings || [];
   text(warning, warnings.length ? warnings.join("；") : ""); warning.hidden = !warnings.length;
@@ -628,7 +634,7 @@ export function mountDashboard({ root, context, fetchImpl = globalThis.fetch } =
   const loader = createDashboardLoader({
     fetchImpl,
     onLoading(nextScope, hasRenderedData) { if (destroyed) return; scope = nextScope; if (retry) retry.hidden = true; text(title, nextScope.domain || "网站总览"); text(status, hasRenderedData ? "正在加载新的站点范围，保留当前数据…" : "正在读取缓存总览…"); },
-    onSuccess(nextPayload, nextScope) { if (destroyed) return; payload = nextPayload; scope = nextScope; if (retry) retry.hidden = true; renderDashboard(root, payload, scope, trendRange); text(status, "缓存总览已更新，本次费用 $0。"); },
+    onSuccess(nextPayload, nextScope) { if (destroyed) return; payload = nextPayload; scope = nextScope; if (retry) retry.hidden = true; renderDashboard(root, payload, scope, trendRange); text(status, "已读取缓存总览，本次读取费用 $0。"); },
     onError(error, _nextScope, hasRenderedData) {
       if (destroyed) return;
       if (retry) retry.hidden = error?.status !== 503;
@@ -642,8 +648,7 @@ export function mountDashboard({ root, context, fetchImpl = globalThis.fetch } =
     root: dashboard,
     fetchImpl,
     getScope: () => scope,
-    onDashboardReload: () => !destroyed && scope ? loader.load(scope).catch(() => {}) : Promise.resolve(),
-    onStatus: (message) => text(status, message),
+    onDashboardReload: () => !destroyed && scope ? loader.load(scope) : Promise.resolve({ stale: true }),
   });
   const refresh = dashboard.querySelector("[data-v2-dashboard-refresh]");
   const handleRefresh = (event) => refreshReview.open(event.currentTarget || refresh);
