@@ -52,6 +52,7 @@
 
 ### Security
 
+- Keyword Overview、Keyword Ideas、SERP Reality 和竞品快照的缓存未命中需要单次实时费用确认，历史 Keyword Ideas CI 改为断网验证。
 - 开发分支增加针对 Cloudflare Pages Functions 的隔离运行时验收，覆盖 DataForSEO 费用阻断、缓存返回与 D1 记账。只读就绪报告补充托管预览提交和开关状态。
 
 - `DATAFORSEO_ENABLED=false` 拦截旧版代理、凭据检查、V2 实时报告以及 Dashboard 刷新触发的 DataForSEO 请求，同时允许读取可用缓存。确认过的实时请求仍受环境开关约束。

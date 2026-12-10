@@ -15,3 +15,23 @@ export function dataForSeoDisabledResponse(env) {
     meta: { actual_cost_usd: 0, task_count: 0, provider_requests: 0 },
   }, { status: 503, headers: { "Cache-Control": "no-store" } });
 }
+
+export function requireDataForSeoConsent(body, requestId) {
+  if (body?.allow_live_request === true) return null;
+  return Response.json({
+    ok: false,
+    error: {
+      code: "LIVE_REQUEST_CONFIRMATION_REQUIRED",
+      message: "There is no cached result for this request. Confirm a live DataForSEO request to continue.",
+    },
+    meta: {
+      request_id: requestId,
+      cached: false,
+      estimated_task_count: 1,
+      estimated_cost_usd: null,
+      actual_cost_usd: 0,
+      task_count: 0,
+      provider_requests: 0,
+    },
+  }, { status: 409, headers: { "Cache-Control": "no-store" } });
+}

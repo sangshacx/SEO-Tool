@@ -1,4 +1,4 @@
-import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
+import { dataForSeoDisabledResponse, requireDataForSeoConsent } from "../../../../src/v2/providers/dataforseo-switch.js";
 import {
   DataForSEOProviderError,
   fetchKeywordOverview,
@@ -228,6 +228,7 @@ export async function onRequestPost({ request, env }) {
           request_id: requestId,
           source: "dataforseo",
           cached: true,
+          task_count: 0,
           actual_cost_usd: 0,
           result_found: data !== null,
           duration_ms: Date.now() - startedAt,
@@ -237,6 +238,8 @@ export async function onRequestPost({ request, env }) {
 
     const disabled = dataForSeoDisabledResponse(env);
     if (disabled) return disabled;
+    const confirmation = requireDataForSeoConsent(body, requestId);
+    if (confirmation) return confirmation;
 
     const providerResponse = await fetchKeywordOverview({
       env,
@@ -285,6 +288,7 @@ export async function onRequestPost({ request, env }) {
         request_id: requestId,
         source: "dataforseo",
         cached: false,
+        task_count: providerResponse.usage.task_count,
         actual_cost_usd: actualCostUsd,
         result_found: data !== null,
         duration_ms: Date.now() - startedAt,

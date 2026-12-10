@@ -38,7 +38,7 @@ test("competitor snapshot requests 50 ranked keywords in one paid provider task"
 
   try {
     const response = await competitorSnapshot({
-      request: request({ domain: "competitor.example", location_code: 2840, language_code: "en" }),
+      request: request({ domain: "competitor.example", location_code: 2840, language_code: "en", allow_live_request: true }),
       env: {
         DATAFORSEO_LOGIN: "configured-login",
         DATAFORSEO_PASSWORD: "configured-password",

@@ -1,4 +1,4 @@
-import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
+import { dataForSeoDisabledResponse, requireDataForSeoConsent } from "../../../../src/v2/providers/dataforseo-switch.js";
 import {
   KeywordIdeasProviderError,
   fetchKeywordIdeas,
@@ -93,12 +93,14 @@ export async function onRequestPost({ request, env }) {
     const ideas = enrichKeywordIdeas(cached.ideas, seed);
     const data = { ...cached, ideas };
     await logUsage(env, { requestId, taskCount: 0, resultCount: ideas.length, actualCostUsd: 0, cacheHit: true, status: "success", httpStatus: 200, durationMs: Date.now() - startedAt });
-    return json({ ok: true, data, meta: { request_id: requestId, cached: true, cache_ttl_days: 30, actual_cost_usd: 0, result_count: ideas.length } });
+    return json({ ok: true, data, meta: { request_id: requestId, cached: true, cache_ttl_days: 30, actual_cost_usd: 0, task_count: 0, result_count: ideas.length } });
   }
 
   try {
     const disabled = dataForSeoDisabledResponse(env);
     if (disabled) return disabled;
+    const confirmation = requireDataForSeoConsent(body, requestId);
+    if (confirmation) return confirmation;
 
     const provider = await fetchKeywordIdeas({ env, seedKeyword: seed, locationCode, languageCode, limit });
     const seen = new Set();
@@ -112,7 +114,7 @@ export async function onRequestPost({ request, env }) {
     await persistRun(env, seed, locationCode, languageCode, limit, ideas, provider.usage.actual_cost_usd);
     await env.CACHE.put(key, JSON.stringify(data), { expirationTtl: CACHE_TTL_SECONDS });
     await logUsage(env, { requestId, taskCount: provider.usage.task_count, resultCount: ideas.length, actualCostUsd: provider.usage.actual_cost_usd, cacheHit: false, status: "success", httpStatus: 200, durationMs: Date.now() - startedAt });
-    return json({ ok: true, data, meta: { request_id: requestId, cached: false, cache_ttl_days: 30, actual_cost_usd: provider.usage.actual_cost_usd, result_count: ideas.length } });
+    return json({ ok: true, data, meta: { request_id: requestId, cached: false, cache_ttl_days: 30, actual_cost_usd: provider.usage.actual_cost_usd, task_count: provider.usage.task_count, result_count: ideas.length } });
   } catch (error) {
     const known = error instanceof KeywordIdeasProviderError;
     const status = known ? error.httpStatus : 500;

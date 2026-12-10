@@ -78,6 +78,27 @@ jobs:
                   assert "2026-12-09T08:30:00Z" in page.locator("#gapMeta").text_content()
                   page.locator("#gapCompetitorDomain").fill("other.example")
                   assert not page.locator("#gapResult").is_visible()
+                  overview_calls=[]
+                  def overview_route(r):
+                      body=r.request.post_data_json
+                      overview_calls.append(body)
+                      if not body["allow_live_request"]:
+                          r.fulfill(status=409,json={"ok":False,"error":{"code":"LIVE_REQUEST_CONFIRMATION_REQUIRED"},"meta":{"estimated_task_count":1}})
+                          return
+                      r.fulfill(status=200,json={"ok":True,"data":{"metrics":{}},"meta":{"actual_cost_usd":0,"task_count":1}})
+                  page.route("**/api/v2/keywords/overview",overview_route)
+                  page.evaluate("location.hash = 'keywords'")
+                  page.locator('[data-v2-keyword-research-tab="overview"]').click()
+                  page.locator("#keyword").fill("local isolated test")
+                  page.once("dialog",lambda dialog:dialog.dismiss())
+                  page.locator("#submit").click()
+                  page.wait_for_function("document.querySelector('#status').textContent.includes('已取消实时查询')")
+                  assert [body["allow_live_request"] for body in overview_calls]==[False]
+                  page.once("dialog",lambda dialog:dialog.accept())
+                  page.locator("#submit").click()
+                  page.wait_for_function("document.querySelector('#status').textContent.includes('已记录本次实际 API 费用')")
+                  assert [body["allow_live_request"] for body in overview_calls]==[False,False,True]
+                  assert overview_calls[2]=={**overview_calls[1],"allow_live_request":True}
                   page.evaluate("""()=>{
                       const market={...window.seoProV2MarketContext.get(),domain:'topics.example'};
                       const scope=[market.domain,market.location_code,market.language_code].join(':');

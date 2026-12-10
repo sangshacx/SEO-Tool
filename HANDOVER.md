@@ -1,5 +1,12 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-10：关键词研究与竞品快照的单次付费确认
+
+- Keyword Overview、Keyword Ideas、SERP Reality 和竞品快照继续优先读取缓存。缓存未命中且环境允许实时查询时，API 仅接受布尔值 `allow_live_request: true`。浏览器在收到 409 后显示任务数和原查询范围，取消后不重试，确认后按原市场和参数重试一次。
+- 将本分支的历史 Keyword Ideas 验证工作流改为断网路线测试，移除向托管预览发送实际请求的步骤。未触发历史工作流或修改其线上分支。
+- 旧版代理、凭据检查、V2 健康检查与 Prompt Models 的调用和计费语义仍需独立评审。托管预览状态页未能从当前浏览器会话读取，已验证的配置和隔离运行时结果见下方。
+- Windows 断网全仓测试 719/719。
+
 ## 2026-12-10：Pages Functions 运行时验证
 
 - 在全量验收加入 Wrangler 本地 Pages Functions 作业，使用临时 KV、D1 和 `DATAFORSEO_ENABLED=false`。用实际 HTTP 路由核查旧版代理、凭据检查、已确认的 Keyword Gap 缓存未命中，以及本地 KV 命中。最后核对 D1 记账只有一条零费用缓存记录。

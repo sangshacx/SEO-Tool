@@ -1,4 +1,4 @@
-import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
+import { dataForSeoDisabledResponse, requireDataForSeoConsent } from "../../../../src/v2/providers/dataforseo-switch.js";
 import { recordApiUsage } from "../../../../src/v2/storage/keyword-overview.js";
 import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
 import { buildCompetitorSnapshotCacheKey } from "../../../../src/v2/dashboard/cache-keys.js";
@@ -47,6 +47,8 @@ export async function onRequestPost({ request, env }) {
   try {
     const disabled = dataForSeoDisabledResponse(env);
     if (disabled) return disabled;
+    const confirmation = requireDataForSeoConsent(body, requestId);
+    if (confirmation) return confirmation;
 
     if (!env.DATAFORSEO_LOGIN || !env.DATAFORSEO_PASSWORD) throw new Error("PROVIDER_CREDENTIALS_MISSING");
     const response = await fetch(ENDPOINT, { method: "POST", headers: { Authorization: "Basic " + btoa(env.DATAFORSEO_LOGIN + ":" + env.DATAFORSEO_PASSWORD), "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify([{ target: domain, location_code: locationCode, language_code: languageCode, item_types: ["organic"], ignore_synonyms: true, include_clickstream_data: false, limit: 50, order_by: ["ranked_serp_element.serp_item.rank_group,asc", "keyword_data.keyword_info.search_volume,desc"], tag: "seo-pro-v2-competitor-snapshot" }]) });
@@ -54,8 +56,9 @@ export async function onRequestPost({ request, env }) {
     if (!response.ok || payload.status_code !== 20000 || task?.status_code !== 20000) throw new Error("PROVIDER_REQUEST_FAILED");
     const data = enrichSnapshot(normalizeResult(task.result?.[0], domain)), cost = typeof payload.cost === "number" ? payload.cost : (typeof task.cost === "number" ? task.cost : null);
     await env.CACHE.put(cacheKey, JSON.stringify({ data, cached_at: new Date().toISOString() }), { expirationTtl: CACHE_TTL_SECONDS });
-    await usage(env, { requestId, taskCount: Number.isInteger(payload.tasks_count) ? payload.tasks_count : null, resultCount: data.top_keywords.length, actualCostUsd: cost, cacheHit: false, status: "success", httpStatus: 200, durationMs: Date.now() - startedAt });
-    return json({ ok: true, data, meta: { request_id: requestId, cached: false, actual_cost_usd: cost, cache_ttl_days: 7 } });
+    const taskCount = Number.isInteger(payload.tasks_count) ? payload.tasks_count : null;
+    await usage(env, { requestId, taskCount, resultCount: data.top_keywords.length, actualCostUsd: cost, cacheHit: false, status: "success", httpStatus: 200, durationMs: Date.now() - startedAt });
+    return json({ ok: true, data, meta: { request_id: requestId, cached: false, actual_cost_usd: cost, task_count: taskCount, cache_ttl_days: 7 } });
   } catch (error) {
     const code = error?.message === "PROVIDER_CREDENTIALS_MISSING" ? error.message : "COMPETITOR_SNAPSHOT_FAILED", status = code === "PROVIDER_CREDENTIALS_MISSING" ? 503 : 502;
     await usage(env, { requestId, taskCount: null, resultCount: 0, actualCostUsd: null, cacheHit: false, status: "error", httpStatus: status, durationMs: Date.now() - startedAt });
