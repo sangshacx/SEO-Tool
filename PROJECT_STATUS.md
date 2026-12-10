@@ -36,7 +36,7 @@
 - 开发分支已让 `DATAFORSEO_ENABLED=false` 在 API 实时出口生效。显式确认后的请求仍会被阻断，已缓存的 Keyword Gap 和 Dashboard 报告可继续读取。Cloudflare 生产部署和生产验证待项目所有者批准。
 - 独立验收的 Wrangler 作业使用临时 KV/D1，通过 Pages Functions 实际 HTTP 路由验证停用和缓存命中。托管预览须核对成功部署的分支、提交及变量配置，结果以只读就绪检查为准。
 
-V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 Cloudflare Pages Functions、D1/KV 存储、DataForSEO 与 GSC 集成、V2 单页前端及 31 个迁移。接管时的 Linux CI 基线为 692/692，该记录已复核，当前阶段断网回归为 752/752；本次接管在 Windows 暴露出 5 个跨平台测试问题并已修复，另增加 2 个 CI 契约测试。
+V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 Cloudflare Pages Functions、D1/KV 存储、DataForSEO 与 GSC 集成、V2 单页前端及 31 个迁移。接管时的 Linux CI 基线为 692/692，该记录已复核，当前阶段断网回归为 755/755；本次接管在 Windows 暴露出 5 个跨平台测试问题并已修复，另增加 2 个 CI 契约测试。
 
 生产 `main` 未被修改；生产数据库、生产部署、现有 PR 和付费 API 均未操作。
 
@@ -80,7 +80,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 | Keyword Gap | 已实现 | 缓存优先，实时请求需要单次确认。已标注提供商范围和最大样本数。真实数据分页对账待完成。 |
 | Opportunities | 已实现、持续优化 | Opportunity Center 已区分缓存覆盖与评分输入，空缓存不会标为就绪；全站 GSC 明确排除 DataForSEO。真实建议仍待逐条对账。 |
 | Google Search Console | 已实现 | OAuth、属性、映射、同步、intelligence 端点存在；不能在无用户授权下做生产连接验证 |
-| Technical SEO Audit | 部分实现 | technical evidence/validation 存在；尚未形成 Screaming Frog 级完整爬虫与覆盖报告 |
+| Technical SEO Audit | 部分实现 | 单页诊断可读缓存或显式查询。批量报告可比对 10 个 URL 的既有 Google 索引记录并导出。实时 HTTP 及站点爬取仍待建设。 |
 | Content Strategy | 已实现基础能力 | clusters/brief/page mapping 存在，并包含证据检查清单；需真实站点人工复核 |
 | GEO Analysis | 部分实现 | GSC 对比要求两个完整窗口，稀疏观测保持中性；三个视口已验证。DataForSEO 与 Prompt Tracker 仍待分别核验。 |
 | Domain Intelligence | 已实现公共来源查询 | 独立分支的 API、页面、回归和工作流已等价存在，V2 导航可达。修复 DNS 结果状态及 CSV；实际 TLS 检查仍未实现。 |

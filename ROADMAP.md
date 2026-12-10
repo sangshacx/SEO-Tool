@@ -21,7 +21,7 @@
 
 ## P2：深度分析
 
-- Technical SEO：定义可复现的爬取范围、robots/canonical/status/indexability/结构化数据检查和证据导出。
+- Technical SEO：已增加 10 URL 缓存诊断报告。后续定义独立的实时 HTTP、页面标记与结构化数据采样范围。
 - Content Strategy：已接入四种简报模板及多版本 Markdown。下一步完善真实 SERP/GSC/现有页面交叉验证、内容重复及人工复核。
 - GEO/AI Visibility：已接入手工观察及独立样本分母。后续对齐手工观察、供应商报告与 GSC 第一方点击证据的时间和模型口径。
 - Domain Intelligence：评审独有分支，按测试和迁移依赖拆分整合。

@@ -1,5 +1,7 @@
 import {inspectPastedHtml,comparePageEvidence} from "./v2-page-evidence.js";
 import {readPublicWpEvidence,importPublicWpRecords,buildWpBrief} from "./v2-wp-evidence.js";
+import { mountTechnicalCacheReport, technicalCacheReportMarkup } from "./v2-technical-cache-report.js";
+
 const OPPORTUNITY_ENDPOINT = "/api/v2/organic/opportunities";
 const RELEVANCE_ENDPOINT="/api/v2/organic/relevance-profile";
 const PAGE_EVIDENCE_ENDPOINT = "/api/v2/organic/page-evidence";
@@ -94,6 +96,7 @@ export function organicOpportunityPanelMarkup() {
           <button type="button" data-v2-tech-cache>Read cached evidence</button><button type="button" data-v2-tech-run>Run one Google diagnostic</button>
           <p data-v2-tech-status aria-live="polite"></p><pre data-v2-tech-report style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
         </div>
+        ${technicalCacheReportMarkup}
         <pre data-v2-page-evidence-report style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
       </details>
       <details class="v2-organic-opportunity-note" data-v2-ga4-commercial>
@@ -380,6 +383,13 @@ export function mountOrganicOpportunityTab({
   const evidenceOtherHtml=section.querySelector("[data-v2-page-evidence-other-html]");
   const evidenceReport=section.querySelector("[data-v2-page-evidence-report]");
   const wpJson=section.querySelector("[data-v2-wp-evidence-json]"),wpStatus=section.querySelector("[data-v2-wp-evidence-status]"),wpReport=section.querySelector("[data-v2-wp-evidence-report]");
+  const clearTechBatch = mountTechnicalCacheReport({
+    section, fetchImpl, signal,
+    getTarget: () => {
+      const site = hostname(context?.get?.()?.domain);
+      return site && hostname(target.value) === site ? site : null;
+    },
+  });
   const techKind=section.querySelector("[data-v2-tech-kind]"),techDevice=section.querySelector("[data-v2-tech-device]"),techStatus=section.querySelector("[data-v2-tech-status]"),techReport=section.querySelector("[data-v2-tech-report]");
   const ga4View=section.querySelector("[data-v2-ga4-view]"),ga4Days=section.querySelector("[data-v2-ga4-days]"),ga4Path=section.querySelector("[data-v2-ga4-path]"),ga4Status=section.querySelector("[data-v2-ga4-status]"),ga4Rows=section.querySelector("[data-v2-ga4-rows]");
   const valDays=section.querySelector("[data-v2-validation-days]"),valStatus=section.querySelector("[data-v2-validation-status]"),valSummary=section.querySelector("[data-v2-validation-summary]"),valRows=section.querySelector("[data-v2-validation-rows]");
@@ -1224,7 +1234,7 @@ export function mountOrganicOpportunityTab({
     researchKeyword(nextBestResearch.dataset.v2OpportunityKeyword);
   },{signal});
 
-  const reset=()=>{syncScope();clearVal();clearGa4();if(ga4Path)ga4Path.value="";syncRelevanceInputs(hostname(target.value));clearEvidence();for(const node of [evidenceUrl,evidenceKeyword,evidenceHtml,evidenceOtherUrl,evidenceOtherHtml,wpJson])if(node)node.value="";};
+  const reset=()=>{syncScope();clearVal();clearGa4();clearTechBatch();if(ga4Path)ga4Path.value="";syncRelevanceInputs(hostname(target.value));clearEvidence();for(const node of [evidenceUrl,evidenceKeyword,evidenceHtml,evidenceOtherUrl,evidenceOtherHtml,wpJson])if(node)node.value="";};
   target.addEventListener("input",reset,{signal});
   const unsubscribe=context?.subscribe?.(reset)??(()=>{});
   return ()=>unsubscribe();
