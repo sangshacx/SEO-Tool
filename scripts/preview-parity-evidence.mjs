@@ -1,4 +1,4 @@
-const branches = ["codex/v3-audit-handover", "audit/opportunities-v05"];
+const branches = ["codex/v3-audit-handover", "audit/opportunities-v05", "seo-pro-v3"];
 const deploymentPageSize = 25;
 const maxDeploymentPages = 10;
 
@@ -20,6 +20,30 @@ export const dashboardSampleSql = `
       THEN json_array_length(modules_json, '$.top_keywords.data.rows') END AS top_keyword_sample_rows
   FROM snapshots
   WHERE recency = 1`;
+
+export const dashboardCurrentModuleSql = `
+  WITH scoped AS (
+    SELECT location_code, language_code, module_id, updated_at,
+      CASE WHEN json_valid(module_json) THEN module_json END AS document
+    FROM site_dashboard_modules
+    WHERE site_domain = ?
+      AND ((location_code = ? AND language_code = ?) OR (location_code = ? AND language_code = ?))
+      AND module_id IN ('organic','top_keywords')
+  ), evidence AS (
+    SELECT *, CASE WHEN module_id = 'top_keywords' AND json_extract(document, '$.availability') = 'available'
+      AND json_type(document, '$.data.rows') = 'array' THEN json_extract(document, '$.data.rows') END AS sample
+    FROM scoped
+  )
+  SELECT location_code, language_code, module_id, updated_at,
+    CASE WHEN json_extract(document, '$.availability') = 'available' THEN 1 ELSE 0 END AS available,
+    CASE WHEN module_id = 'organic' THEN
+      json_type(document, '$.data.organic_keywords') IN ('integer','real') END AS ranked_keywords_known,
+    json_array_length(sample) AS sample_rows,
+    CASE WHEN sample IS NOT NULL THEN (SELECT COUNT(*) FROM json_each(sample) AS r
+      WHERE json_type(CASE WHEN r.type = 'object' THEN r.value END, '$.position') IN ('integer','real')) END AS rows_with_position,
+    CASE WHEN sample IS NOT NULL THEN (SELECT COUNT(*) FROM json_each(sample) AS r
+      WHERE json_type(CASE WHEN r.type = 'object' THEN r.value END, '$.search_volume') IN ('integer','real')) END AS rows_with_volume
+  FROM evidence ORDER BY location_code, language_code, module_id`;
 
 function publicPreviewHost(value, projectHost) {
   if (!/^[a-z0-9-]+\.pages\.dev$/.test(projectHost ?? "")) return null;

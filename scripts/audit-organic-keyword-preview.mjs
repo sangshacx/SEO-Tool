@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { dashboardSampleSql, readPreviewDeploymentEvidence } from "./preview-parity-evidence.mjs";
+import { dashboardCurrentModuleSql, dashboardSampleSql, readPreviewDeploymentEvidence } from "./preview-parity-evidence.mjs";
 import { readOrganicKeywordsCache } from "../src/v2/organic/organic-keywords-cache.js";
 
 const target = "great-ocean-waterproof.com";
@@ -74,13 +74,15 @@ if (!previewDb || !productionDb || previewDb === productionDb
   throw new Error("Preview history audit requires the verified migration database.");
 }
 
-try {
+const marketParams = [target, ...markets.flatMap(({locationCode, languageCode}) => [locationCode, languageCode])];
+
+async function readPreviewD1(sql) {
   const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(account)
     + "/d1/database/" + encodeURIComponent(previewDb) + "/query", {
-    // D1's query protocol uses POST. The statement is a fixed, parameterized SELECT.
+    // D1's query protocol uses POST. Both callers pass fixed, parameterized SELECT statements.
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    body: JSON.stringify({ sql: dashboardSampleSql, params: [target, ...markets.flatMap(({locationCode, languageCode}) => [locationCode, languageCode])] }),
+    body: JSON.stringify({ sql, params: marketParams }),
     redirect: "error",
     signal: AbortSignal.timeout(8000),
   });
@@ -88,8 +90,13 @@ try {
   const payload = await response.json();
   const query = payload.result?.[0];
   if (payload.success !== true || query?.success !== true || !Array.isArray(query.results)) throw new Error("D1 query unavailable");
+  return query.results;
+}
+
+try {
+  const rows = await readPreviewD1(dashboardSampleSql);
   for (const market of markets) {
-    const row = query.results.find((r) => r.location_code === market.locationCode && r.language_code === market.languageCode);
+    const row = rows.find((r) => r.location_code === market.locationCode && r.language_code === market.languageCode);
     console.log(JSON.stringify({
       ...market, state: "d1_history_read", snapshots: row?.snapshots ?? 0, latest_capture: iso(row?.latest_capture),
       ranked_keywords_known: row ? Boolean(row.ranked_keywords_known) : null,
@@ -99,6 +106,29 @@ try {
 } catch (error) {
   const httpStatus = /^HTTP (\d{3})$/.exec(error?.message ?? "")?.[1];
   console.log(JSON.stringify({ state: "d1_history_unavailable", http_status: httpStatus ? Number(httpStatus) : null }));
+}
+
+try {
+  const rows = await readPreviewD1(dashboardCurrentModuleSql);
+  for (const market of markets) {
+    const modules = rows.filter(row => row.location_code === market.locationCode && row.language_code === market.languageCode);
+    const organic = modules.find(row => row.module_id === "organic");
+    const keywords = modules.find(row => row.module_id === "top_keywords");
+    console.log(JSON.stringify({
+      ...market, state: "d1_current_module_read",
+      organic_available: organic ? Boolean(organic.available) : null,
+      ranked_keywords_known: organic ? Boolean(organic.ranked_keywords_known) : null,
+      organic_updated_at: iso(organic?.updated_at),
+      top_keywords_available: keywords ? Boolean(keywords.available) : null,
+      top_keywords_updated_at: iso(keywords?.updated_at),
+      top_keyword_sample_rows: keywords?.sample_rows ?? null,
+      rows_with_position: keywords?.rows_with_position ?? null,
+      rows_with_volume: keywords?.rows_with_volume ?? null,
+    }));
+  }
+} catch (error) {
+  const httpStatus = /^HTTP (\d{3})$/.exec(error?.message ?? "")?.[1];
+  console.log(JSON.stringify({ state: "d1_current_module_unavailable", http_status: httpStatus ? Number(httpStatus) : null }));
 }
 
 try {
