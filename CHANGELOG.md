@@ -17,6 +17,8 @@
 
 ### Changed
 
+- 记录开放 PR #1–#6、#9、#10 的依赖和采纳边界，并修正旧分支已有 MCP 的状态说明。
+
 - full acceptance 工作流不再让不可变旧基线的已知失败掩盖当前分支结果；旧基线结果写入 GitHub Job Summary，当前回归仍严格阻断。
 - browser evidence 改用机会清单的可见控件，修正带总页数的 Backlink Gap 标签断言，并保留模块就绪检查和超时诊断。
 - 市场目录生成器在校验模式中统一换行符，避免 Windows CRLF 产生假性 stale 失败。

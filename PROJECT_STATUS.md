@@ -68,9 +68,11 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 | Content Strategy | 已实现基础能力 | clusters/brief/page mapping 存在，并包含证据检查清单；需真实站点人工复核 |
 | GEO Analysis | 部分实现 | GSC 对比要求两个完整窗口，稀疏观测保持中性；三个视口已验证。DataForSEO 与 Prompt Tracker 仍待分别核验。 |
 | Domain Intelligence | 已实现公共来源查询 | 独立分支的 API、页面、回归和工作流已等价存在，V2 导航可达。修复 DNS 结果状态及 CSV；实际 TLS 检查仍未实现。 |
-| MCP / API Integration | API 已实现，MCP 未发现 | 需先定义认证、只读/写入边界和成本控制，再建设 MCP |
+| MCP / API Integration | V3 已实现业务 API，MCP 在未合并的旧 V2 PR #6 | 已核实旧分支的 MCP、版本化 REST、OAuth scope 和本地 CI。接入前需对齐 V3 身份、存储和费用边界。 |
 
 ## Git 与 PR 关系
+
+- 八个开放 PR 的 Base、Head、CI、文件级覆盖与采纳顺序见 [开放 PR 对账](docs/open-pr-adoption-audit.md)。#1–#6 为并行于 V3 的旧 V2 接力分支。#10 的 43 个提交已全部进入当前分支。
 
 - `audit/opportunities-v05`：`d07618c`，相对 `seo-pro-v3` 前进 43 个提交。
 - `main`：相对当前开发谱系有 1 个独有提交；当前基线相对共同祖先有 792 个提交，不能直接覆盖或快进假定兼容。
