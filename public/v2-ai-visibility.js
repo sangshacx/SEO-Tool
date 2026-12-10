@@ -364,8 +364,9 @@ function renderGscGenerativeVisibility(section, data = null) {
   const summary = data?.summary ?? null;
   const note = section.querySelector("[data-v2-ai-gsc-note]");
   const body = section.querySelector("[data-v2-ai-gsc-pages]");
-  setText(section.querySelector("[data-v2-ai-gsc-impressions]"), summary ? numberLabel(summary?.metrics?.impressions) : "—");
-  setText(section.querySelector("[data-v2-ai-gsc-clicks]"), summary ? numberLabel(summary?.metrics?.clicks) : "—");
+  const hasCoverage = (summary?.coverage_days ?? 0) > 0;
+  setText(section.querySelector("[data-v2-ai-gsc-impressions]"), hasCoverage ? numberLabel(summary.metrics?.impressions) : "—");
+  setText(section.querySelector("[data-v2-ai-gsc-clicks]"), hasCoverage ? numberLabel(summary.metrics?.clicks) : "—");
   setText(
     section.querySelector("[data-v2-ai-gsc-coverage]"),
     summary?.window ? String(summary.coverage_days ?? 0) + "/" + String(summary.window.days ?? 28) + " days" : "—",
@@ -373,20 +374,26 @@ function renderGscGenerativeVisibility(section, data = null) {
   setText(section.querySelector("[data-v2-ai-gsc-appearance]"), data?.selected_appearance ?? "—");
 
   const trend=summary?.trend??null;
+  const complete = trend?.status === "ready" && trend.current && trend.previous &&
+    Number.isInteger(trend.current.requested_days) && trend.current.requested_days > 0 &&
+    trend.previous.requested_days === trend.current.requested_days &&
+    trend.current.coverage_days === trend.current.requested_days &&
+    trend.previous.coverage_days === trend.previous.requested_days;
   const trendBadge=section.querySelector("[data-v2-ai-gsc-trend]");
   if(trendBadge){
-    trendBadge.textContent=trend?.change?.label??"No comparable history";
-    trendBadge.dataset.kind=trend?.change?.kind??"neutral";
+    trendBadge.textContent=complete ? trend.change?.label ?? "No comparable history"
+      : trend?.current && trend?.previous ? "Need two complete windows" : "No comparable history";
+    trendBadge.dataset.kind=complete ? trend.change?.kind ?? "neutral" : "neutral";
   }
   setText(
     section.querySelector("[data-v2-ai-gsc-impressions-delta]"),
-    trend?.deltas?.impressions==null
+    !complete || trend?.deltas?.impressions==null
       ?"—"
       :(trend.deltas.impressions>0?"+":"")+numberLabel(trend.deltas.impressions),
   );
   setText(
     section.querySelector("[data-v2-ai-gsc-clicks-delta]"),
-    trend?.deltas?.clicks==null
+    !complete || trend?.deltas?.clicks==null
       ?"—"
       :(trend.deltas.clicks>0?"+":"")+numberLabel(trend.deltas.clicks),
   );

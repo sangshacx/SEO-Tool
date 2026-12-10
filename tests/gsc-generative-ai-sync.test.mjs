@@ -246,9 +246,9 @@ test("GSC Generative AI summary exposes daily property history and descriptive t
     days:28,
   });
   assert.equal(summary.daily.length,8);
-  assert.equal(summary.trend.status,"ready");
-  assert.equal(summary.trend.change.code,"impressions_up");
-  assert.equal(summary.trend.deltas.impressions,40);
+  assert.equal(summary.trend.status,"insufficient_coverage");
+  assert.equal(summary.trend.change.code,"insufficient_coverage");
+  assert.equal(summary.trend.deltas,null);
   assert.equal(summary.trend.current.coverage_days,4);
   assert.equal(summary.trend.previous.coverage_days,4);
   assert.equal(Object.hasOwn(summary.trend,"score"),false);

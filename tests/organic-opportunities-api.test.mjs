@@ -732,7 +732,9 @@ test("Opportunity API creates a conservative property-global GSC Generative reco
 
   const history=[
     ["2026-09-03",150,3],["2026-09-04",150,3],["2026-09-05",150,3],["2026-09-06",150,3],
+    ["2026-09-07",0,0],["2026-09-08",0,0],["2026-09-09",0,0],
     ["2026-09-10",0,0],["2026-09-11",0,0],["2026-09-12",0,0],["2026-09-16",0,0],
+    ["2026-09-13",0,0],["2026-09-14",0,0],["2026-09-15",0,0],
   ];
   for(const [date,impressions,clicks] of history){
     await replaceGscGenerativeAiPartition(d1,{

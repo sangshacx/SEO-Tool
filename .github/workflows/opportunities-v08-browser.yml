@@ -129,6 +129,34 @@ jobs:
                   mapping.get_by_role("checkbox").first.uncheck()
                   assert "选择已改变，请重新分析" in mapping.text_content()
                   assert "两次 SERP 观察相差超过 3 天" not in mapping.text_content()
+                  gsc_requests=[]
+                  gsc_coverage={"days":4}
+                  def generative_route(r):
+                      gsc_requests.append(r.request.method)
+                      days=gsc_coverage["days"]
+                      window={"coverage_days":days,"requested_days":7}
+                      summary={"latest_date":"2026-12-08","coverage_days":days,
+                          "window":{"days":28},"metrics":{"impressions":0,"clicks":0},
+                          "trend":{"status":"ready","current":window,"previous":window,
+                              "deltas":{"impressions":-600,"clicks":-12},
+                              "change":{"code":"visibility_lost","label":"Filtered visibility disappeared","kind":"negative"}}}
+                      r.fulfill(json={"ok":True,"data":{"selected_appearance":"AI_OVERVIEW","summary":summary}})
+                  page.route("**/api/v2/gsc/generative-ai-sync?*",generative_route)
+                  page.evaluate("location.hash = 'ai-visibility'")
+                  gsc_refresh=page.locator("[data-v2-ai-gsc-refresh]")
+                  gsc_refresh.click()
+                  page.wait_for_function("document.querySelector('[data-v2-ai-gsc-compare-coverage]').textContent.includes('4/7')")
+                  assert page.locator("[data-v2-ai-gsc-trend]").text_content()=="Need two complete windows"
+                  assert page.locator("[data-v2-ai-gsc-impressions-delta]").text_content()=="—"
+                  page.screenshot(path=f"/tmp/gsc-coverage-{width}.png",full_page=True)
+                  gsc_coverage["days"]=7
+                  gsc_refresh.click()
+                  page.wait_for_function("document.querySelector('[data-v2-ai-gsc-impressions-delta]').textContent==='-600'")
+                  assert page.locator("[data-v2-ai-gsc-trend]").text_content()=="Filtered visibility disappeared"
+                  gsc_coverage["days"]=0
+                  gsc_refresh.click()
+                  page.wait_for_function("document.querySelector('[data-v2-ai-gsc-impressions]').textContent==='—'")
+                  assert all(method=="GET" for method in gsc_requests)
                   gap_calls=[]
                   def gap_route(r):
                       b=r.request.post_data_json;gap_calls.append(b);off=b["offset"]
@@ -365,3 +393,4 @@ jobs:
             /tmp/evidence-*.png
             /tmp/organic-*.png
             /tmp/opportunities-*.png
+            /tmp/gsc-coverage-*.png

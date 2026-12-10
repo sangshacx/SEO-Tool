@@ -52,7 +52,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 | Google Search Console | 已实现 | OAuth、属性、映射、同步、intelligence 端点存在；不能在无用户授权下做生产连接验证 |
 | Technical SEO Audit | 部分实现 | technical evidence/validation 存在；尚未形成 Screaming Frog 级完整爬虫与覆盖报告 |
 | Content Strategy | 已实现基础能力 | clusters/brief/page mapping 存在，并包含证据检查清单；需真实站点人工复核 |
-| GEO Analysis | 部分实现 | AI visibility/prompt tracking/generative-AI GSC 路径存在；范围与置信度展示仍需专项验收 |
+| GEO Analysis | 部分实现 | GSC 对比要求两个完整窗口，稀疏观测保持中性；三个视口已验证。DataForSEO 与 Prompt Tracker 仍待分别核验。 |
 | Domain Intelligence | 独立实现存在 | 独立页面/分支成果尚未全部合入当前分支，需先做差异评审 |
 | MCP / API Integration | API 已实现，MCP 未发现 | 需先定义认证、只读/写入边界和成本控制，再建设 MCP |
 

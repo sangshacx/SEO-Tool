@@ -40,17 +40,16 @@ function windowStats(rows,start,end,requestedDays){
 
 export function summarizeGscGenerativeAiTrend(rows=[],{
   comparisonDays=7,
-  minimumCoverageRatio=0.5,
 }={}){
   const clean=(Array.isArray(rows)?rows:[])
     .map((row)=>({
       date:isoDate(row?.date),
-      clicks:finite(row?.clicks)??0,
-      impressions:finite(row?.impressions)??0,
+      clicks:finite(row?.clicks),
+      impressions:finite(row?.impressions),
       ctr:finite(row?.ctr)??0,
       position:finite(row?.position),
     }))
-    .filter((row)=>row.date)
+    .filter((row)=>row.date && row.clicks!==null && row.clicks>=0 && row.impressions!==null && row.impressions>=0)
     .sort((a,b)=>a.date.localeCompare(b.date));
 
   if(!clean.length){
@@ -64,7 +63,7 @@ export function summarizeGscGenerativeAiTrend(rows=[],{
     };
   }
 
-  const days=Math.max(1,Math.min(28,Number(comparisonDays)||7));
+  const days=Math.max(1,Math.min(28,Math.trunc(Number(comparisonDays)||7)));
   const latest=clean[clean.length-1].date;
   const currentEnd=latest;
   const currentStart=dateAdd(currentEnd,-days+1);
@@ -72,20 +71,19 @@ export function summarizeGscGenerativeAiTrend(rows=[],{
   const previousStart=dateAdd(previousEnd,-days+1);
   const current=windowStats(clean,currentStart,currentEnd,days);
   const previous=windowStats(clean,previousStart,previousEnd,days);
-  const minimumCoverage=Math.max(1,Math.ceil(days*Math.max(0,Math.min(1,Number(minimumCoverageRatio)||0.5))));
-  const sufficient=current.coverage_days>=minimumCoverage&&previous.coverage_days>=minimumCoverage;
+  const sufficient=current.coverage_days===days&&previous.coverage_days===days;
 
-  const deltas={
+  const deltas=sufficient?{
     clicks:current.clicks-previous.clicks,
     impressions:current.impressions-previous.impressions,
     clicks_percent:pctDelta(current.clicks,previous.clicks),
     impressions_percent:pctDelta(current.impressions,previous.impressions),
     ctr_points:Math.round((current.ctr-previous.ctr)*10000)/100,
-  };
+  }:null;
 
   let change;
   if(!sufficient){
-    change={code:"insufficient_coverage",label:"Need more comparable days",kind:"neutral"};
+    change={code:"insufficient_coverage",label:"Need two complete windows",kind:"neutral"};
   }else if(previous.impressions===0&&current.impressions>0){
     change={code:"visibility_gained",label:"Filtered visibility appeared",kind:"positive"};
   }else if(previous.impressions>0&&current.impressions===0){
@@ -106,12 +104,12 @@ export function summarizeGscGenerativeAiTrend(rows=[],{
     status:sufficient?"ready":"insufficient_coverage",
     latest_date:latest,
     comparison_days:days,
-    minimum_coverage_days:minimumCoverage,
+    minimum_coverage_days:days,
     current,
     previous,
     deltas,
     change,
     disclaimer:
-      "Trend compares observed first-party Search Analytics windows filtered by the manually selected searchAppearance. Missing days reduce confidence; changes do not prove a site action caused them.",
+      "Trend compares complete first-party Search Analytics windows filtered by the selected searchAppearance. Incomplete windows do not produce change figures or recommendations. Changes do not prove a site action caused them.",
   };
 }
