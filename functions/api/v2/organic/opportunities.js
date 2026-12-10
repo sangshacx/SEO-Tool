@@ -1,5 +1,5 @@
 import { organicKeywordsCacheCandidates } from "../../../../src/v2/organic/organic-keywords-cache.js";
-import { organicPagesCacheCandidates } from "../../../../src/v2/organic/organic-pages-cache.js";
+import { organicPagesCacheCandidates, projectOrganicPagesDepth } from "../../../../src/v2/organic/organic-pages-cache.js";
 import { partitionRecommendationEvidence, RECOMMENDATION_POLICY_VERSION } from "../../../../src/v2/intelligence/recommendation-scope.js";
 import { readSiteRelevance } from "../../../../src/v2/storage/site-relevance-profile.js";
 import { gscCountryForLocation, matchedCountryEvidence } from "../../../../src/v2/intelligence/country-evidence.js";
@@ -37,13 +37,14 @@ function unwrap(entry) {
   return entry && typeof entry === "object" && Object.hasOwn(entry, "data") ? entry.data : entry;
 }
 
-async function readBest(cache, candidates) {
+async function readBest(cache, candidates, project) {
   for (const candidate of candidates) {
     const entry = await cache.get(candidate.key, "json");
     const data = unwrap(entry);
     if (!Array.isArray(data?.items)) continue;
+    const snapshot = project ? project(data, candidate.depth) : data;
     return {
-      data: { ...data, items: data.items.filter((row) => row && typeof row === "object" && !Array.isArray(row)) },
+      data: { ...snapshot, items: snapshot.items.filter((row) => row && typeof row === "object" && !Array.isArray(row)) },
       cached_at: entry?.cached_at ?? data.generated_at ?? null,
       depth: candidate.depth,
     };
@@ -120,7 +121,7 @@ export async function onRequestPost({ request, env }) {
       locationCode,
       languageCode,
       depth: 100,
-    })),
+    }), projectOrganicPagesDepth),
   ]);
 
   let gscStored = null;

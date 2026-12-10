@@ -37,7 +37,7 @@ test("cached competitors are enriched with saved Business Competitor labels at z
   globalThis.fetch=async()=>{throw new Error("provider must not execute");};
   const key=buildOrganicCompetitorsCacheKey({target:"example.com",locationCode:2840,languageCode:"en"});
   const cache=memoryCache({[key]:{data:{target:"example.com",competitors:[
-    {domain:"business.example",shared_keywords:30},
+    {domain:"business.example",shared_keywords:30,top_10:24},
     {domain:"seo-only.example",shared_keywords:20}
   ]},cached_at:"2026-09-19T02:00:00.000Z"}});
   const response=await onRequestPost({request:request({target:"example.com",location_code:2840,language_code:"en"}),env:{DB:fakeDb('["business.example"]'),CACHE:cache}});
@@ -45,6 +45,8 @@ test("cached competitors are enriched with saved Business Competitor labels at z
   assert.equal(response.status,200);
   assert.equal(payload.meta.cached,true);
   assert.equal(payload.data.competitors[0].business_competitor,true);
+  assert.equal(payload.data.competitors[0].top_10,null);
+  assert.equal(payload.data.competitors[0].shared_keywords,30);
   assert.equal(payload.data.competitors[0].competitor_type,"business_and_seo");
   assert.equal(payload.data.competitors[1].business_competitor,false);
   assert.equal(payload.meta.actual_cost_usd,0);

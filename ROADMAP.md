@@ -13,7 +13,7 @@
 
 ## P1：核心分析可用性
 
-- Organic/Top Pages/Position Changes：大数据分页、稳定排序、时间窗口与提供商样本对账。
+- Organic Keywords、Organic Competitors、Top Pages、Provider History 的累计排名已统一缺失口径。下一轮核查 Top Pages 和 Position Changes 的大数据分页、稳定排序，以及跨市场缓存样本与报表对账。
 - Keywords/Mapping/Topical Map：多国家多语言、意图与聚类证据、映射冲突、批量导出。
 - Backlinks/Referring Domains/Gap：缓存优先、来源证据、丢失/新增历史、导出与外联工作流。
 - Competitors/Opportunities：统一筛选与优先级解释，展示计算输入和局限，不发明行业阈值。

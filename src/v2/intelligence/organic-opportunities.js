@@ -243,7 +243,7 @@ function actionFor({ lost, down, up, quickWinCount, top10, keywords, traffic, gs
   if (up >= Math.max(3, down + 2) || (gscClicksChange !== null && gscClicksChange >= 20 && gscImpressions >= 50)) {
     return { code: "scale", label: "Scale", reason: "The page is gaining provider rankings or real GSC clicks and can be reviewed for adjacent expansion." };
   }
-  if ((keywords > 0 && top10 / keywords >= 0.5 && traffic > 0) || (gscPosition !== null && gscPosition <= 3 && gscClicks > 0)) {
+  if ((top10 !== null && keywords > 0 && top10 / keywords >= 0.5 && traffic > 0) || (gscPosition !== null && gscPosition <= 3 && gscClicks > 0)) {
     return { code: "protect", label: "Protect", reason: "The page already has strong first-page evidence and real organic value." };
   }
   return { code: "monitor", label: "Monitor", reason: "No strong cached risk or upside signal is present." };
@@ -410,7 +410,7 @@ export function buildOrganicOpportunities({
       down,
       up,
       quickWinCount: keyword.quick_win_keywords.length,
-      top10: finite(positions.top_10) ?? 0,
+      top10: finite(positions.top_10),
       keywords,
       traffic,
       gsc,

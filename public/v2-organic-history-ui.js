@@ -47,8 +47,9 @@ export function historyMetricValue(point, metric) {
 }
 
 export function buildHistoryChartPoints(points, metric, width = 840, height = 220) {
-  const rows = (Array.isArray(points) ? points : [])
-    .map((point) => ({ point, value: historyMetricValue(point, metric) }))
+  const series = Array.isArray(points) ? points : [];
+  const rows = series
+    .map((point, index) => ({ point, index, value: historyMetricValue(point, metric) }))
     .filter((row) => row.value !== null);
   if (!rows.length) return { rows: [], path: "", min: null, max: null };
 
@@ -63,16 +64,19 @@ export function buildHistoryChartPoints(points, metric, width = 840, height = 22
   const right = width - 14;
   const top = 18;
   const bottom = height - 30;
-  const x = (index) => rows.length === 1 ? (left + right) / 2 : left + (index / (rows.length - 1)) * (right - left);
+  const x = (index) => series.length === 1 ? (left + right) / 2 : left + (index / (series.length - 1)) * (right - left);
   const y = (value) => bottom - ((value - low) / (high - low || 1)) * (bottom - top);
-  const plotted = rows.map((row, index) => ({
+  const plotted = rows.map((row) => ({
     ...row,
-    x: x(index),
+    x: x(row.index),
     y: y(row.value),
   }));
   return {
     rows: plotted,
-    path: plotted.map((row, index) => (index ? "L" : "M") + row.x.toFixed(2) + " " + row.y.toFixed(2)).join(" "),
+    path: plotted.map((row, index) => {
+      const command = index > 0 && plotted[index - 1].index + 1 === row.index ? "L" : "M";
+      return command + row.x.toFixed(2) + " " + row.y.toFixed(2);
+    }).join(" "),
     min,
     max,
   };
@@ -208,7 +212,7 @@ export function mountOrganicHistoryTab({
     [45, 105, 165].forEach((y) => chart.append(svgNode("line", { x1: 42, y1: y, x2: 826, y2: y, class: "v2-history-grid" })));
     if (!plotted.rows.length) {
       const empty = svgNode("text", { x: 420, y: 112, "text-anchor": "middle" });
-      empty.textContent = "No history points for this metric";
+      empty.textContent = points.length ? "当前指标缺少可核实的历史值" : "No history points for this metric";
       chart.append(empty);
       chartMeta.textContent = "—";
       return;
@@ -224,6 +228,9 @@ export function mountOrganicHistoryTab({
     const first = plotted.rows[0]?.point;
     const last = plotted.rows.at(-1)?.point;
     chartMeta.textContent = pointDate(first) + " → " + pointDate(last) + " · min " + formatNumber(plotted.min) + " · max " + formatNumber(plotted.max);
+    if (plotted.rows.length < points.length) {
+      chartMeta.textContent += " · " + (points.length - plotted.rows.length) + " 个记录缺少此指标";
+    }
   };
 
   const renderTable = (data) => {

@@ -557,8 +557,11 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
     const scope = data ? reportScopeText(data.target, market, meta) : "尚未加载关键词。";
     keywordScopeLabel.textContent = scope;
     const update = data?.update_window?.last_updated_at ? " · SERP updated " + new Date(data.update_window.last_updated_at).toLocaleDateString("zh-CN") : "";
+    const missingPositions = data && [positions.top_3, positions.top_10, positions.top_20].some(value => value == null)
+      ? " · 部分累计排名缺少完整区间"
+      : "";
     section.querySelector("[data-v2-organic-summary]").textContent = data
-      ? [scope, "Depth " + (meta?.requested_depth ?? data.depth ?? "—"), "Returned " + (data.returned_count ?? rows.length), "Total " + (data.total_count ?? "—")].join(" · ") + update
+      ? [scope, "Depth " + (meta?.requested_depth ?? data.depth ?? "—"), "Returned " + (data.returned_count ?? rows.length), "Total " + (data.total_count ?? "—")].join(" · ") + update + missingPositions
       : "尚未加载 Organic Intelligence。";
   };
 

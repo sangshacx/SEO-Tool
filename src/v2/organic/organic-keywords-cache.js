@@ -1,4 +1,5 @@
 import { normalizeRankedKeywordsTarget, RANKED_KEYWORD_DEPTHS } from "../providers/dataforseo-ranked-keywords.js";
+import { readCachedPositionCounts } from "../providers/dataforseo-position-counts.js";
 
 function encode(value) {
   return encodeURIComponent(String(value));
@@ -43,6 +44,9 @@ export function projectOrganicKeywordsDepth(data, depth) {
   const items = Array.isArray(data?.items) ? data.items.slice(0, limit) : [];
   return {
     ...data,
+    ...(data?.organic?.positions ? { organic: {
+      ...data.organic, positions: readCachedPositionCounts(data.organic.positions, data.position_count_method),
+    } } : {}),
     depth: limit,
     returned_count: items.length,
     items,

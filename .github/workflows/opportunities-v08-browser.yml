@@ -400,7 +400,13 @@ jobs:
                       const market=(location_code,location_name,language_code,language_name)=>({domain:'own.example',location_code,location_name,language_code,language_name});
                       const context=createMarketContext(market(2840,'United States','en','English'));
                       const pending=[];
-                      mountOrganicIntelligence({root,context,fetchImpl:(url,{body})=>new Promise(resolve=>pending.push({url,request:JSON.parse(body),resolve}))});
+                      mountOrganicIntelligence({root,context,fetchImpl:(url,{body})=>{
+                          if(url.startsWith('/api/v2/organic/history'))return Promise.resolve(Response.json({
+                              ok:true,data:{points:[{period:'2026-06',positions:{top_10:4}},{period:'2026-07',positions:{top_10:null}},{period:'2026-08',positions:{top_10:0}}]},
+                              meta:{cached:true,actual_cost_usd:0}
+                          }));
+                          return new Promise(resolve=>pending.push({url,request:JSON.parse(body),resolve}));
+                      }});
                       window.organicFixture={
                           switchToItaly:()=>context.set(market(2380,'Italy','it','Italian')),
                           switchToUs:()=>context.set(market(2840,'United States','en','English')),
@@ -422,7 +428,8 @@ jobs:
                               const target=pending[index].request.target;
                               pending[index].resolve(new Response(JSON.stringify({
                                   ok:true,data:{target,depth:500,total_count:600,generated_at:'2026-12-09T08:30:00Z',
-                                      items:Array.from({length:51},(_,i)=>({keyword:prefix+i,position:10,url:'https://'+target+'/'+prefix+i,relative_url:'/'+prefix+i})),
+                                      organic:{positions:{top_3:0,top_10:null}},
+                                      items:Array.from({length:51},(_,i)=>({keyword:prefix+i,position:i===50?null:10,positions:{top_3:0,top_10:null},url:'https://'+target+'/'+prefix+i,relative_url:'/'+prefix+i})),
                                       competitors:[{domain:prefix+'competitor.example'}],
                                       change_summary:{aggregate:{new:32}},
                                       change_window:{previous_updated_at:'2026-12-01T00:00:00Z',last_updated_at:'2026-12-08T00:00:00Z'}
@@ -445,6 +452,9 @@ jobs:
                   page.evaluate("window.organicFixture.finish(1, 'italia-')")
                   organic.locator("[data-v2-organic-keyword]").first.wait_for()
                   assert "Italy · Italian" in organic.locator("[data-v2-organic-keywords-scope]").text_content()
+                  assert organic.locator('[data-v2-organic-metric="top3"]').text_content()=="0"
+                  assert organic.locator('[data-v2-organic-metric="top10"]').text_content()=="—"
+                  assert "部分累计排名缺少完整区间" in organic.locator("[data-v2-organic-summary]").text_content()
                   assert organic.locator("[data-v2-organic-keyword]").count()==50
                   organic.locator("[data-v2-organic-next]").click()
                   assert organic.locator("[data-v2-organic-keyword]").all_text_contents()==["italia-50"]
@@ -463,6 +473,7 @@ jobs:
                   assert exported[0]["Snapshot Captured At"]=="2026-12-09T08:30:00Z"
                   assert exported[0]["Loaded Rows"]=="51" and exported[0]["Provider Total"]=="600"
                   assert exported[0]["Page"]=="2" and exported[0]["Export Scope"]=="current_page"
+                  assert exported[0]["Organic Position"]==""
                   filename, exported=download_keywords(export_all)
                   assert filename=="organic-keywords-loaded-matches.csv"
                   assert len(exported)==51 and exported[0]["Page"]=="" and exported[-1]["Keyword"]=="italia-50"
@@ -498,6 +509,9 @@ jobs:
                       page.evaluate(f"window.organicFixture.finish({index+1}, 'fresh-')")
                       organic.locator(row).first.wait_for()
                       assert "United States · English" in organic.locator(f"[data-v2-organic-{tab}-scope]").text_content()
+                      if tab=="pages":
+                          cells=organic.locator('[data-v2-organic-pages-body] tr').first.locator("td").all_text_contents()
+                          assert cells[3:5]==["0","—"]
                       if tab=="changes":
                           assert organic.locator('[data-v2-change-count="new"]').text_content()=="32"
                           assert "Provider update:" in organic.locator("[data-v2-organic-change-window]").text_content()
@@ -542,6 +556,15 @@ jobs:
                   page.wait_for_function("document.querySelector('#organic-test [data-v2-opportunity-source=top_pages] b').textContent.includes('缓存 8 行')")
                   page.evaluate("window.organicFixture.switchSite()")
                   assert "缓存 8 行" not in pages_source.text_content()
+                  organic.locator('[data-v2-organic-tab="history"]').click()
+                  organic.locator("[data-v2-history-provider-load]").click()
+                  organic.locator("[data-v2-history-metric]").select_option("top10")
+                  chart=organic.locator("[data-v2-history-chart]")
+                  chart.locator("circle").first.wait_for()
+                  assert chart.locator("circle").count()==2
+                  history_path=chart.locator("path").get_attribute("d")
+                  assert history_path.count("M")==2 and "L" not in history_path
+                  assert "1 个记录缺少此指标" in organic.locator("[data-v2-history-chart-meta]").text_content()
                   page.locator("#organic-test").evaluate("(root)=>root.remove()")
                   page.locator(".v2-app-shell").evaluate("(shell)=>shell.hidden=false")
                   assert not errors,errors

@@ -57,6 +57,7 @@ test("Opportunity Center reads the deepest compatible keyword and page caches wi
   assert.equal(payload.data.sources.organic_keywords.input_rows,1);
   assert.equal(payload.data.sources.top_pages.depth,500);
   assert.equal(payload.data.opportunities[0].action.code,"optimize");
+  assert.equal(payload.data.opportunities[0].metrics.top_10,null);
   assert.equal(payload.meta.actual_cost_usd,0);
   assert.equal(payload.meta.provider_requests,0);
 });

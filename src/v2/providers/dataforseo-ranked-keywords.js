@@ -1,4 +1,5 @@
 import { readBoundedJson } from "./bounded-json.js";
+import { normalizePositionCounts, PROVIDER_POSITION_COUNT_METHOD } from "./dataforseo-position-counts.js";
 
 export const RANKED_KEYWORDS_ENDPOINT = "https://api.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live";
 export const RANKED_KEYWORD_DEPTHS = Object.freeze([100, 500, 1000]);
@@ -110,23 +111,6 @@ function normalizeItem(item, totalEtv) {
   };
 }
 
-function positionMetrics(organic = {}) {
-  const value = (key) => finite(organic?.[key]) ?? 0;
-  return {
-    top_1: value("pos_1"),
-    top_3: value("pos_1") + value("pos_2_3"),
-    top_10: value("pos_1") + value("pos_2_3") + value("pos_4_10"),
-    top_20: value("pos_1") + value("pos_2_3") + value("pos_4_10") + value("pos_11_20"),
-    top_50:
-      value("pos_1") + value("pos_2_3") + value("pos_4_10") + value("pos_11_20") +
-      value("pos_21_30") + value("pos_31_40") + value("pos_41_50"),
-    top_100:
-      value("pos_1") + value("pos_2_3") + value("pos_4_10") + value("pos_11_20") +
-      value("pos_21_30") + value("pos_31_40") + value("pos_41_50") + value("pos_51_60") +
-      value("pos_61_70") + value("pos_71_80") + value("pos_81_90") + value("pos_91_100"),
-  };
-}
-
 function latestIso(values) {
   return values
     .filter((value) => typeof value === "string" && Number.isFinite(Date.parse(value)))
@@ -144,6 +128,7 @@ function normalizeResult(result, request) {
 
   return {
     target: request.target,
+    position_count_method: PROVIDER_POSITION_COUNT_METHOD,
     target_type: request.targetType,
     historical_serp_mode: request.historicalSerpMode,
     depth: request.limit,
@@ -153,7 +138,7 @@ function normalizeResult(result, request) {
       ranked_keywords: finite(organic.count ?? result?.total_count),
       estimated_monthly_traffic: totalEtv,
       estimated_paid_traffic_cost_usd: finite(organic.estimated_paid_traffic_cost),
-      positions: positionMetrics(organic),
+      positions: normalizePositionCounts(organic),
       changes: {
         new: finite(organic.is_new),
         up: finite(organic.is_up),

@@ -1,5 +1,12 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-10：自然搜索报表排名区间
+
+- Organic Keywords、Organic Competitors、Top Pages 和 Provider History 使用相同的累计排名规则。供应商完整提供所需区间时计算累计值，保留明确返回的 0。未知区间的累计值返回 `null`。
+- 新缓存记录排名计算口径，旧缓存沿用已加载的词、页面、日期与非排名指标。旧累计排名缺少核实依据时显示未知，保留旧版可区分的直接 Top 1 正数。未修改缓存键、旧记录或费用逻辑。
+- Opportunity Center 读取 Top Pages 时使用相同口径。历史曲线在缺失观测处断线，关键词 CSV 缺失位置保持空白。
+- Windows 断网全仓测试 723/723。托管预览登录后的缓存和跨市场样本核对仍待完成。
+
 ## 2026-12-10：竞品快照与 Dashboard 排名统计
 
 - Dashboard 与竞品快照共用 Ranked Keywords 归一化。Top 3 和 Top 10 只有在所需的供应商区间均存在时才累加，保留明确的 0。

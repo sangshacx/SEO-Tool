@@ -30,7 +30,7 @@ test("Top Pages API requires explicit live confirmation on a cache miss", async 
 test("Top Pages API reuses a deeper cache at zero cost", async (context) => {
   const originalFetch=globalThis.fetch;context.after(()=>{globalThis.fetch=originalFetch;});
   let calls=0;globalThis.fetch=async()=>{calls+=1;throw new Error("provider must not execute");};
-  const items=Array.from({length:180},(_,i)=>({url:"https://example.com/"+i}));
+  const items=Array.from({length:180},(_,i)=>({url:"https://example.com/"+i,positions:{top_1:2,top_10:10}}));
   const key=buildOrganicPagesCacheKey({target:"example.com",locationCode:2840,languageCode:"en",depth:1000});
   const cache=memoryCache({[key]:{data:{target:"example.com",depth:1000,total_count:500,returned_count:180,items},cached_at:"2026-09-19T02:00:00.000Z"}});
   const response=await onRequestPost({request:request({target:"example.com",location_code:2840,language_code:"en",depth:100}),env:{DB:fakeDb(),CACHE:cache}});
@@ -39,6 +39,7 @@ test("Top Pages API reuses a deeper cache at zero cost", async (context) => {
   assert.equal(payload.meta.cached,true);
   assert.equal(payload.meta.cached_from_depth,1000);
   assert.equal(payload.data.items.length,100);
+  assert.deepEqual(payload.data.items[0].positions,{top_1:2,top_10:null});
   assert.equal(payload.data.total_count,500);
   assert.equal(calls,0);
 });
@@ -66,4 +67,14 @@ test("Top Pages API performs one confirmed request and caches it", async (contex
   assert.equal(payload.data.items[0].positions.top_10,3);
   assert.equal(calls,1);
   assert.equal(cache.store.size,1);
+  const cached=await onRequestPost({
+    request:request({target:"example.com",location_code:2840,language_code:"en",depth:100}),
+    env:{DB:fakeDb(),CACHE:cache,DATAFORSEO_ENABLED:"false"},
+  });
+  const cachedPayload=await cached.json();
+  assert.equal(cachedPayload.meta.cached,true);
+  assert.equal(cachedPayload.meta.actual_cost_usd,0);
+  assert.equal(cachedPayload.data.items[0].positions.top_10,3);
+  assert.equal(cachedPayload.data.items[0].positions.top_50,null);
+  assert.equal(calls,1);
 });

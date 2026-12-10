@@ -1,4 +1,5 @@
 import { readBoundedJson } from "./bounded-json.js";
+import { normalizePositionCounts, PROVIDER_POSITION_COUNT_METHOD } from "./dataforseo-position-counts.js";
 import { buildOrganicCompetitorRelevance } from "../intelligence/organic-competitor-relevance.js";
 
 export const ORGANIC_COMPETITORS_ENDPOINT = "https://api.dataforseo.com/v3/dataforseo_labs/google/competitors_domain/live";
@@ -43,10 +44,7 @@ function normalizedMetrics(item) {
     organic_keywords: finite(organic.count),
     organic_traffic: finite(organic.etv),
     traffic_value_usd: finite(organic.estimated_paid_traffic_cost),
-    top_10:
-      (finite(organic.pos_1) ?? 0) +
-      (finite(organic.pos_2_3) ?? 0) +
-      (finite(organic.pos_4_10) ?? 0),
+    top_10: normalizePositionCounts(organic, [10]).top_10,
   };
 }
 
@@ -80,6 +78,7 @@ function normalizeResult(result, target) {
 
   return {
     target,
+    position_count_method: PROVIDER_POSITION_COUNT_METHOD,
     total_count: finite(result?.total_count) ?? competitors.length,
     returned_count: competitors.length,
     discovery: {

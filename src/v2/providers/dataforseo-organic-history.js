@@ -1,4 +1,5 @@
 import { readBoundedJson } from "./bounded-json.js";
+import { normalizePositionCounts, PROVIDER_POSITION_COUNT_METHOD } from "./dataforseo-position-counts.js";
 
 export const ORGANIC_HISTORY_ENDPOINT = "https://api.dataforseo.com/v3/dataforseo_labs/google/historical_rank_overview/live";
 export const ORGANIC_HISTORY_MONTHS = Object.freeze([6, 12, 24, 36, 60]);
@@ -37,20 +38,6 @@ export function normalizeOrganicHistoryDomain(value) {
   }
 }
 
-function positionMetrics(organic = {}) {
-  const value = (key) => finite(organic?.[key]) ?? 0;
-  return {
-    top_1: value("pos_1"),
-    top_3: value("pos_1") + value("pos_2_3"),
-    top_10: value("pos_1") + value("pos_2_3") + value("pos_4_10"),
-    top_20: value("pos_1") + value("pos_2_3") + value("pos_4_10") + value("pos_11_20"),
-    top_100:
-      value("pos_1") + value("pos_2_3") + value("pos_4_10") + value("pos_11_20") +
-      value("pos_21_30") + value("pos_31_40") + value("pos_41_50") + value("pos_51_60") +
-      value("pos_61_70") + value("pos_71_80") + value("pos_81_90") + value("pos_91_100"),
-  };
-}
-
 function percentChange(current, previous) {
   const a = finite(current);
   const b = finite(previous);
@@ -70,7 +57,7 @@ function normalizePoints(items) {
       organic_keywords: finite(organic.count),
       organic_traffic: finite(organic.etv),
       traffic_value_usd: finite(organic.estimated_paid_traffic_cost),
-      positions: positionMetrics(organic),
+      positions: normalizePositionCounts(organic, [1, 3, 10, 20, 100]),
       changes: {
         new: finite(organic.is_new),
         up: finite(organic.is_up),
@@ -186,6 +173,7 @@ export async function fetchOrganicHistory({
   return {
     data: {
       target: domain,
+      position_count_method: PROVIDER_POSITION_COUNT_METHOD,
       months: Number(months),
       date_from: dateFrom,
       date_to: dateTo,

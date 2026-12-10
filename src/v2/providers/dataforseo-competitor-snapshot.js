@@ -1,21 +1,11 @@
-function count(value) {
-  return Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
+import { normalizePositionCounts, rankCount as count } from "./dataforseo-position-counts.js";
 
 function finite(value) {
   return Number.isFinite(value) ? value : null;
 }
 
 function positionCounts(buckets, observedTopOne = null) {
-  const topOne = buckets ? count(buckets.pos_1) : count(observedTopOne);
-  const positionsTwoAndThree = count(buckets?.pos_2_3);
-  const positionsFourToTen = count(buckets?.pos_4_10);
-  const topThree = topOne === null || positionsTwoAndThree === null ? null : count(topOne + positionsTwoAndThree);
-  return {
-    top_1: topOne,
-    top_3: topThree,
-    top_10: topThree === null || positionsFourToTen === null ? null : count(topThree + positionsFourToTen),
-  };
+  return normalizePositionCounts(buckets ?? { pos_1: observedTopOne }, [1, 3, 10]);
 }
 
 export function normalizeCompetitorSnapshotResult(result, domain, sampleLimit) {

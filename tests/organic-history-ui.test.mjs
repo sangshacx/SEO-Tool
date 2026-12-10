@@ -24,6 +24,18 @@ test("Organic History chart handles flat and changing series without NaN coordin
   assert.doesNotMatch(changing.path,/NaN/);
 });
 
+test("Organic History draws a gap for unavailable buckets and keeps observed zero", () => {
+  const points = [4, null, 0].map((top_10, index) => ({
+    period: "2026-0" + (index + 7),
+    positions: { top_10 },
+  }));
+  const chart = buildHistoryChartPoints(points, "top10");
+  assert.equal(chart.min, 0);
+  assert.deepEqual(chart.rows.map(row => row.point.period), ["2026-07", "2026-09"]);
+  assert.equal(chart.path.match(/M/g)?.length, 2);
+  assert.doesNotMatch(chart.path, /L/);
+});
+
 test("Organic History panel clearly separates free Project History from explicit Provider History", () => {
   const markup=organicHistoryPanelMarkup();
   assert.match(markup,/Project History 来自 SEO Pro V2/);
