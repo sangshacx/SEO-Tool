@@ -505,6 +505,34 @@ jobs:
                   page.locator(".v2-app-shell").evaluate("(shell)=>shell.hidden=false")
                   assert not errors,errors
                   page.screenshot(path=f"/tmp/evidence-{width}.png",full_page=True)
+                  def domain_route(r):
+                      name=r.request.url.split("domain=")[-1]
+                      states={
+                          "partial.example":[("ok",[{"data":"192.0.2.1"}]),("error",[])],
+                          "none.example":[("ok",[]),("ok",[])],
+                          "missing.example":[("DNS 3",[]),("DNS 3",[])],
+                      }
+                      dns={"ok":False,"error":"isolated resolver failure"}
+                      if name in states:
+                          dns={"ok":True,"data":{"items":[{"type":t,"status":s,"records":v} for t,(s,v) in zip(["A","AAAA"],states[name])]}}
+                      r.fulfill(json={"ok":True,"data":{"domain":name,"dns":dns}})
+                  page.route("**/api/domain-intelligence?*",domain_route)
+                  page.goto("http://127.0.0.1:8765/domain-intelligence.html",wait_until="networkidle")
+                  page.locator("#domains").fill("partial.example\nnone.example\nmissing.example\nfailed.example")
+                  page.locator("#run").click()
+                  page.wait_for_function("document.querySelector('#total').textContent==='4'")
+                  assert "192.0.2.1 · A/AAAA 证据不完整" in page.locator("#rows").text_content()
+                  assert "解析完成，未返回 A/AAAA 记录" in page.locator("#rows").text_content()
+                  assert "解析器返回 NXDOMAIN" in page.locator("#rows").text_content()
+                  assert "A/AAAA 查询失败或未取得" in page.locator("#rows").text_content()
+                  with page.expect_download() as domain_file:
+                      page.locator("#csv").click()
+                  with domain_file.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      domain_rows=list(csv.DictReader(stream))
+                  assert [r["dns_address_status"] for r in domain_rows]==["partial_addresses","no_address_records","nxdomain","lookup_failed"]
+                  assert domain_rows[-1]["dns_error"]=="isolated resolver failure"
+                  assert not errors,errors
+                  page.screenshot(path=f"/tmp/domain-{width}.png",full_page=True)
                   page.close()
               browser.close()
           PY
@@ -517,3 +545,4 @@ jobs:
             /tmp/organic-*.png
             /tmp/opportunities-*.png
             /tmp/gsc-coverage-*.png
+            /tmp/domain-*.png

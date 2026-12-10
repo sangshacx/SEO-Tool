@@ -1,5 +1,11 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-10：Domain Intelligence 分支与 DNS 证据
+
+- 对比 `feature/domain-intelligence` 的 12 个独有提交，API、页面、独立测试、工作流、README 和旧版导航的文件内容已等价。当前 V2 导航也可进入域名情报，无需整体合并。
+- DNS 服务错误或截断时尝试备用解析器。页面和 CSV 区分解析完成无 A/AAAA、NXDOMAIN、部分结果、查询失败；NXDOMAIN 仅代表解析器响应，不等同于未注册。参见 [Google DoH JSON 格式](https://developers.google.com/speed/public-dns/docs/doh/json)。
+- 本地三个视口核对了模拟 DNS 展示与真实 CSV 下载。全量断网回归 711/711。公开 RDAP/DNS 连通性与隔离回归分别记录。
+
 ## 2026-12-10：Prompt Tracker 站点与表单隔离
 
 - 读取列表和历史时检查站点、市场和请求顺序；换站时清空旧列表、历史和回答。表单修改后，旧保存回执不会关联 Tracker，旧回答不会渲染。模型列表也校验平台和请求顺序。

@@ -20,6 +20,8 @@
 
 ### Fixed
 
+- Domain Intelligence 区分无地址记录、NXDOMAIN、部分结果和查询失败。DNS 返回服务错误或截断时尝试备用解析器，CSV 保留证据状态。
+
 - Prompt Tracker 不再显示旧站点列表或旧表单的迟到结果。Prompt Test 的付费确认在提交时清除。
 
 - 第三方 AI Visibility 在站点、市场和平台变化时清除旧数据。过期响应不会恢复旧结果，付费确认只用于当次提交。

@@ -53,7 +53,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 | Technical SEO Audit | 部分实现 | technical evidence/validation 存在；尚未形成 Screaming Frog 级完整爬虫与覆盖报告 |
 | Content Strategy | 已实现基础能力 | clusters/brief/page mapping 存在，并包含证据检查清单；需真实站点人工复核 |
 | GEO Analysis | 部分实现 | GSC 对比要求两个完整窗口，稀疏观测保持中性；三个视口已验证。DataForSEO 与 Prompt Tracker 仍待分别核验。 |
-| Domain Intelligence | 独立实现存在 | 独立页面/分支成果尚未全部合入当前分支，需先做差异评审 |
+| Domain Intelligence | 已实现公共来源查询 | 独立分支的 API、页面、回归和工作流已等价存在，V2 导航可达。修复 DNS 结果状态及 CSV；实际 TLS 检查仍未实现。 |
 | MCP / API Integration | API 已实现，MCP 未发现 | 需先定义认证、只读/写入边界和成本控制，再建设 MCP |
 
 ## Git 与 PR 关系
@@ -62,7 +62,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 - `main`：相对当前开发谱系有 1 个独有提交；当前基线相对共同祖先有 792 个提交，不能直接覆盖或快进假定兼容。
 - PR #10：draft，`audit/opportunities-v05 -> seo-pro-v3`，43 个提交，GitHub 显示 unstable；是当前审计基线。
 - PR #9：draft，`fix/v3-release-verification -> seo-pro-v3`，与 PR #10 为兄弟分支，不是其依赖。PR #9 的部分工作流改动会弱化当前迁移校验，不能整体 cherry-pick。
-- 未合并分支 `feature/domain-intelligence`、`fix/v3-browser-modules`、`fix/v3-release-verification`、`ops/production-preflight` 均有独有提交，必须逐项差异评审。
+- `feature/domain-intelligence` 有 12 个独有提交，功能文件在本轮修复前已与当前分支一致，无需合并重复实现。其它独立修复分支仍待逐项差异评审。
 
 ## CI 与浏览器证据
 

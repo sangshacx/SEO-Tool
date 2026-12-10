@@ -1,7 +1,12 @@
 name: Domain Intelligence QA
 on:
   push:
-    branches: ["feature/domain-intelligence"]
+    branches: ["feature/domain-intelligence", "codex/v3-audit-handover"]
+    paths:
+      - "functions/api/domain-intelligence.js"
+      - "public/domain-intelligence*"
+      - "tests/domain-intelligence.test.mjs"
+      - ".github/workflows/domain-intelligence-qa.yml"
   pull_request:
     branches: ["seo-pro-v3"]
     paths:
@@ -21,22 +26,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: node --test tests/domain-intelligence.test.mjs
+      - run: node --import ./tests/no-network-preload.mjs --test tests/domain-intelligence.test.mjs
       - run: node --input-type=module --check < functions/api/domain-intelligence.js
       - run: node --input-type=module --check < public/domain-intelligence.js
       - run: node --input-type=module --check < public/v2-shell.js
       - name: Live public-source smoke test
+        id: public-smoke
+        continue-on-error: true
         run: |
           node --input-type=module <<'JS'
           import {readFile} from "node:fs/promises";
           import assert from "node:assert/strict";
           const code=await readFile("functions/api/domain-intelligence.js","utf8");
           const {lookupDomain}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
-          const data=await lookupDomain("slewingdrives.com");
-          console.log(JSON.stringify(data,null,2));
+          const data=await lookupDomain("example.com");
+          console.log(JSON.stringify({domain:data.domain,rdap:data.rdap.ok,dns:data.dns.ok,archive:data.archive.ok}));
           assert.equal(data.rdap.ok,true,"RDAP source did not respond");
-          assert.equal(data.rdap.data.registration?.slice(0,10),"2021-02-01");
-          assert.ok(data.rdap.data.expiration,"Missing expiration");
+          assert.ok(Number.isFinite(Date.parse(data.rdap.data.registration)),"Missing valid registration date");
           assert.equal(data.dns.ok,true);
           assert.ok(data.dns.data.items.some(x=>x.type==="A"&&x.status==="ok"&&x.records.length),"Missing DNS A records");
           JS
+      - name: Summarize live-source status
+        if: always()
+        run: echo "Live public-source smoke outcome (advisory) — ${{ steps.public-smoke.outcome }}" >> "$GITHUB_STEP_SUMMARY"

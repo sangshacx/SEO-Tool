@@ -44,15 +44,23 @@ export async function lookupDomain(input,{fetcher=(url,init)=>globalThis.fetch(u
     return {...summarizeRdap(doc,now),source:target};
   };
   const types=["A","AAAA","CNAME","NS","MX","TXT","CAA"];
+  const readDns = async (url, accept) => {
+    const data = await json(url, fetcher, 6500, accept);
+    if (!Number.isInteger(data?.Status) || (data.Answer != null && !Array.isArray(data.Answer))) {
+      throw Error("DNS 返回格式不正确");
+    }
+    if (data.TC === true) throw Error("DNS 响应被截断");
+    if (data.Status !== 0 && data.Status !== 3) throw Error("DNS 状态码 " + data.Status);
+    return data;
+  };
   const dnsTask=async()=>{
     const query=async type=>{
       try{
         const url="https://dns.google/resolve?name="+encodeURIComponent(domain)+"&type="+type;
         let d;let source="Google Public DNS";
-        try{d=await json(url,fetcher,6500);}catch(first){source="Cloudflare DNS";try{d=await json("https://cloudflare-dns.com/dns-query?name="+encodeURIComponent(domain)+"&type="+type,fetcher,6500,"application/dns-json");}catch(second){throw Error(first.message+"; "+second.message);}}
-        if(typeof d.Status!=="number")throw Error("DNS 返回格式不正确");
+        try{d=await readDns(url);}catch(first){source="Cloudflare DNS";try{d=await readDns("https://cloudflare-dns.com/dns-query?name="+encodeURIComponent(domain)+"&type="+type,"application/dns-json");}catch(second){throw Error("Google Public DNS: "+first.message+"; Cloudflare DNS: "+second.message);}}
         const code={A:1,AAAA:28,CNAME:5,NS:2,MX:15,TXT:16,CAA:257}[type];
-        return {type,source,status:d.Status===0?"ok":("DNS "+d.Status),records:(d.Answer??[]).filter(x=>x.type===code).map(x=>({name:x.name,data:x.data,ttl:x.TTL}))};
+        return {type,source,status:d.Status===0?"ok":"DNS 3",records:d.Status===0?(d.Answer??[]).filter(x=>x?.type===code&&typeof x.data==="string").map(x=>({name:x.name,data:x.data,ttl:x.TTL})):[]};
       }catch(e){return {type,status:"error",error:String(e.message??e),records:[]}}
     };
     const items=[];for(let i=0;i<types.length;i+=2)items.push(...await Promise.all(types.slice(i,i+2).map(query)));
