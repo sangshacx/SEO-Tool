@@ -1,5 +1,6 @@
 import { organicKeywordsCacheCandidates } from "../../../../src/v2/organic/organic-keywords-cache.js";
 import { organicPagesCacheCandidates, projectOrganicPagesDepth } from "../../../../src/v2/organic/organic-pages-cache.js";
+import { readCachedProviderTotal } from "../../../../src/v2/organic/provider-total.js";
 import { partitionRecommendationEvidence, RECOMMENDATION_POLICY_VERSION } from "../../../../src/v2/intelligence/recommendation-scope.js";
 import { readSiteRelevance } from "../../../../src/v2/storage/site-relevance-profile.js";
 import { gscCountryForLocation, matchedCountryEvidence } from "../../../../src/v2/intelligence/country-evidence.js";
@@ -55,15 +56,19 @@ async function readBest(cache, candidates, project) {
 function describeCacheEvidence(cache, inputRows) {
   if (!cache) return null;
   const sampleRows = cache.data.items.length;
-  const total = cache.data.total_count;
   return {
     available: sampleRows > 0,
     depth: cache.depth,
     cached_at: cache.cached_at,
     sample_rows: sampleRows,
     input_rows: inputRows.length,
-    provider_total: Number.isFinite(total) && total >= 0 ? total : null,
+    provider_total: readCachedProviderTotal(cache.data),
   };
+}
+
+function currentGscWindow(window) {
+  if (!window?.current_start || !window?.current_end) return null;
+  return { start: window.current_start, end: window.current_end };
 }
 
 export async function onRequestPost({ request, env }) {
@@ -379,6 +384,16 @@ export async function onRequestPost({ request, env }) {
   }
   const data = applyDecisionWorkflow(rawData, workflowRows, new Date());
   data.sources=sources; // source availability is distinct from score inputs
+  data.scoring_evidence = {
+    gsc: scoringSources.gsc_pages ? {
+      scope: scoringSources.gsc_pages.scope,
+      country: scoringSources.gsc_pages.country ?? null,
+      page_window: recommendationScope === "market" ? null : currentGscWindow(gscStored?.window),
+      query_page_window: recommendationScope === "market"
+        ? { start: countryEvidence.window.start, end: countryEvidence.window.end }
+        : currentGscWindow(gscQueryPageStored?.window),
+    } : null,
+  };
   const {rows:countryRows,baseline:countryBaseline,...countryMeta}=countryEvidence;
   data.country_evidence=countryMeta;
   data.relevance_storage={source:relevanceStorage,revision:savedRelevance?.revision??null,updated_at:savedRelevance?.updated_at??null,profile:savedRelevance?.profile??null,override:Object.hasOwn(body,"relevance_profile")};

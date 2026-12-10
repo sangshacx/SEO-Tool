@@ -322,6 +322,7 @@ function buildActionQueue(opportunities = [], limit = 5) {
       query_source: item.next_best_action?.query_source ?? null,
       why_now: item.next_best_action?.why_now ?? item.action.reason ?? "",
       evidence: item.next_best_action?.evidence ?? null,
+      scoring_inputs: item.evidence,
     }));
 }
 
@@ -422,6 +423,8 @@ export function buildOrganicOpportunities({
       top_pages: Boolean(sources.top_pages && providerPageUrls.has(url)),
       organic_keywords: Boolean(sources.organic_keywords && keyword.sampled_keywords),
       gsc_pages: Boolean(sources.gsc_pages && (gsc || gscQueries.length)),
+      gsc_page_aggregate: Boolean(sources.gsc_pages && gsc),
+      gsc_query_page: Boolean(sources.gsc_pages && gscQueries.length),
     };
     // Two provider endpoints are not independent; GSC and DFS have different market scopes.
     const confidence = pageEvidence.gsc_pages || pageEvidence.top_pages ||

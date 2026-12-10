@@ -43,7 +43,7 @@ test("Opportunity Center reads the deepest compatible keyword and page caches wi
   const pagesKey=buildOrganicPagesCacheKey({target:"example.com",locationCode:2840,languageCode:"en",depth:500});
   const cache=memoryCache({
     [keywordKey]:{data:{items:[{keyword:"term",ranking_url:"https://example.com/page/",position:8,search_volume:500,keyword_difficulty:30,estimated_traffic:20,intent:{primary:"commercial"}}]},cached_at:"2026-09-19T01:00:00.000Z"},
-    [pagesKey]:{data:{items:[{url:"https://example.com/page/",organic_traffic:100,organic_keywords:10,positions:{top_10:2},changes:{up:1,down:0,lost:0}}]},cached_at:"2026-09-19T01:05:00.000Z"},
+    [pagesKey]:{data:{total_count:1,items:[{url:"https://example.com/page/",organic_traffic:100,organic_keywords:10,positions:{top_10:2},changes:{up:1,down:0,lost:0}}]},cached_at:"2026-09-19T01:05:00.000Z"},
   });
   const response=await onRequestPost({
     request:request({target:"example.com",location_code:2840,language_code:"en"}),
@@ -56,7 +56,9 @@ test("Opportunity Center reads the deepest compatible keyword and page caches wi
   assert.equal(payload.data.sources.organic_keywords.sample_rows,1);
   assert.equal(payload.data.sources.organic_keywords.input_rows,1);
   assert.equal(payload.data.sources.top_pages.depth,500);
+  assert.equal(payload.data.sources.top_pages.provider_total,null);
   assert.equal(payload.data.opportunities[0].action.code,"optimize");
+  assert.equal(payload.data.action_queue[0].scoring_inputs.top_pages,true);
   assert.equal(payload.data.opportunities[0].metrics.top_10,null);
   assert.equal(payload.meta.actual_cost_usd,0);
   assert.equal(payload.meta.provider_requests,0);
@@ -70,7 +72,7 @@ test("Opportunity Center distinguishes missing caches, empty samples and out-of-
   const keywords = buildOrganicKeywordsCacheKey({ ...keyFields, depth: 1000 });
   const pages = buildOrganicPagesCacheKey({ ...keyFields, depth: 500 });
   const rows = memoryCache({
-    [keywords]: { data: { items: [], total_count: 0 }, cached_at: "2026-09-19T01:00:00.000Z" },
+    [keywords]: { data: { items: [], total_count: 0, provider_total_count: 0 }, cached_at: "2026-09-19T01:00:00.000Z" },
   });
   const load = async (scope) => (await onRequestPost({
     request: request({ ...market, recommendation_scope: scope }),
@@ -839,7 +841,13 @@ test("Market API adds only eligible country-specific query/page evidence, never 
  const run=async()=> (await (await onRequestPost({request:request({target:"example.com",location_code:2380,language_code:"it",recommendation_scope:"market"}),env})).json()).data;
  const data=await run();assert.equal(data.country_evidence.available,true);assert.equal(data.country_evidence.country,"ITA");assert.equal(data.country_evidence.matched_rows,1);
  const item=data.opportunities.find(x=>x.url===page);assert.ok(item.components.gsc_reality_points>0);
+ assert.equal(item.evidence.gsc_query_page,true);
+ assert.equal(item.evidence.gsc_page_aggregate,false);
+ assert.equal(data.scoring_evidence.gsc.country,"ITA");
+ assert.equal(data.scoring_evidence.gsc.query_page_window.end,end.toISOString().slice(0,10));
+ assert.equal(data.scoring_evidence.gsc.page_window,null);
  assert.equal(item.gsc_query_opportunities.length,1);assert.equal(item.gsc_query_opportunities[0].impressions,280);assert.equal(item.gsc_query_opportunities[0].clicks,28);
  await d1.prepare("UPDATE gsc_sync_runs SET truncated_sets_json=? WHERE target_date=?").bind(JSON.stringify([set]),end.toISOString().slice(0,10)).run();
  const insufficient=await run();assert.equal(insufficient.country_evidence.available,false);assert.equal(insufficient.opportunities.find(x=>x.url===page).components.gsc_reality_points,0);
+ assert.equal(insufficient.scoring_evidence.gsc,null);
 });

@@ -144,6 +144,7 @@ export function organicOpportunityPanelMarkup() {
           <button type="button" data-v2-next-best-open-page>Open Page Keywords</button>
           <button type="button" data-v2-next-best-research>Research Recommended Query</button>
         </div>
+        <div data-v2-next-best-provenance></div>
       </div>
 
       <section class="v2-action-queue" data-v2-action-queue>
@@ -228,10 +229,73 @@ export function formatOpportunityCacheEvidence(evidence, scope) {
     Number.isFinite(evidence.sample_rows) ? `缓存 ${evidence.sample_rows} 行` : "已读取缓存",
     scope === "global_gsc" ? "全站 GSC 模式不使用此来源"
       : Number.isFinite(evidence.input_rows) ? `评估输入 ${evidence.input_rows} 行` : null,
-    Number.isFinite(evidence.provider_total) ? `提供商总数 ${evidence.provider_total}` : null,
+    Number.isFinite(evidence.provider_total) ? `提供商总数 ${evidence.provider_total}` : "提供商总数未知",
     Number.isFinite(evidence.depth) ? `采集深度 ${evidence.depth}` : null,
     evidence.cached_at ? `缓存时间 ${evidence.cached_at}` : "缓存时间未知",
   ].filter(Boolean).join(" · ");
+}
+
+const QUERY_SOURCE_LABELS = new Map([
+  ["dataforseo_cache", "DataForSEO 缓存"],
+  ["gsc_query_page", "GSC Query+Page"],
+  ["dataforseo_ai_history", "AI History · D1"],
+  ["ai_prompt_tracker_d1", "Prompt Tracker · D1"],
+  ["gsc_generative_ai_d1", "GSC Generative · D1"],
+]);
+
+export function opportunityEvidenceLines(item, data) {
+  const lines = [];
+  const inputs = item.scoring_inputs ?? (item.url ? item.evidence : null) ?? {};
+  const scope = data?.analysis_scope?.dataforseo;
+  for (const [key, label] of [["organic_keywords", "Organic Keywords"], ["top_pages", "Top Pages"]]) {
+    if (inputs[key] !== true || data?.recommendation_scope === "global_gsc") continue;
+    const cachedAt = data?.sources?.[key]?.cached_at;
+    const market = scope?.location_code && scope?.language_code
+      ? `市场 ${scope.location_code} / ${scope.language_code}` : "市场未知";
+    lines.push(`DataForSEO ${label} · ${market} · ${cachedAt ? "缓存 " + cachedAt : "缓存时间未知"}`);
+  }
+  const gsc = data?.scoring_evidence?.gsc;
+  if (gsc && (data?.recommendation_scope !== "market" || gsc.scope === "country_exact_keyword_page")) {
+    for (const [key, label, window] of [
+      ["gsc_page_aggregate", "GSC 页面汇总", gsc.page_window],
+      ["gsc_query_page", "GSC Query+Page", gsc.query_page_window],
+    ]) {
+      if (inputs[key] !== true) continue;
+      const geography = gsc.country ? "国家 " + gsc.country : gsc.scope === "property_global" ? "全站" : "地域未知";
+      const range = window?.start && window?.end ? window.start + " → " + window.end : "日期范围未知";
+      lines.push(`${label} · ${geography} · ${range} · 搜索语言未知`);
+    }
+  }
+  const focus = item.next_best_action ?? item;
+  if (focus.query) {
+    const evidence = focus.evidence ?? {};
+    const facts = [
+      finite(evidence.position) !== null ? "排名 " + num(evidence.position) : null,
+      focus.query_source === "gsc_query_page" && finite(evidence.impressions) !== null ? "曝光 " + num(evidence.impressions) : null,
+      focus.query_source === "gsc_query_page" && finite(evidence.clicks) !== null ? "点击 " + num(evidence.clicks) : null,
+      focus.query_source === "dataforseo_cache" && finite(evidence.search_volume) !== null ? "月均搜索量 " + num(evidence.search_volume) : null,
+    ].filter(Boolean);
+    lines.push([focus.query, QUERY_SOURCE_LABELS.get(focus.query_source) ?? "查询来源未知", ...facts].join(" · "));
+  }
+  if (item.confidence_reason) lines.push(item.confidence_reason);
+  return lines;
+}
+
+function opportunityEvidenceDetails(item, data) {
+  const lines = opportunityEvidenceLines(item, data);
+  if (!lines.length) return null;
+  const details = document.createElement("details");
+  details.className = "v2-opportunity-evidence-details";
+  const summary = document.createElement("summary");
+  summary.textContent = "查看依据";
+  const list = document.createElement("ul");
+  for (const line of lines) {
+    const entry = document.createElement("li");
+    entry.textContent = line;
+    list.append(entry);
+  }
+  details.append(summary, list);
+  return details;
 }
 
 export function mountOrganicOpportunityTab({
@@ -255,6 +319,7 @@ export function mountOrganicOpportunityTab({
   const nextBestPage = section.querySelector("[data-v2-next-best-action-page]");
   const nextBestQuery = section.querySelector("[data-v2-next-best-action-query]");
   const nextBestSource = section.querySelector("[data-v2-next-best-action-source]");
+  const nextBestProvenance = section.querySelector("[data-v2-next-best-provenance]");
   const nextBestOpenPage = section.querySelector("[data-v2-next-best-open-page]");
   const nextBestResearch = section.querySelector("[data-v2-next-best-research]");
   const actionQueueBody = section.querySelector("[data-v2-action-queue-body]");
@@ -390,6 +455,7 @@ export function mountOrganicOpportunityTab({
 
   const renderNextBestAction = (data) => {
     const next = data?.next_best_action;
+    nextBestProvenance.replaceChildren();
     if (!next?.page) {
       nextBestCard.hidden = true;
       nextBestOpenPage.dataset.v2OpportunityPage = "";
@@ -400,6 +466,8 @@ export function mountOrganicOpportunityTab({
       return;
     }
     nextBestCard.hidden = false;
+    const provenance = opportunityEvidenceDetails(next, data);
+    if (provenance) nextBestProvenance.append(provenance);
     nextBestActionLabel.textContent = next.action_label || next.action || "Review";
     nextBestActionLabel.dataset.action = next.action || "monitor";
     nextBestWhy.textContent = next.why_now || "Top-ranked transparent opportunity from current local evidence.";
@@ -540,6 +608,8 @@ export function mountOrganicOpportunityTab({
       const score=document.createElement("td");score.textContent=num(item.priority_score);
       const confidence=document.createElement("td");confidence.textContent=item.confidence||"—";
       confidence.title=item.confidence_reason||"Evidence coverage, not probability";
+      const provenance=opportunityEvidenceDetails(item,data);
+      if(provenance)confidence.append(provenance);
       const workflow=document.createElement("td");workflow.className="v2-workflow-cell";workflow.append(workflowBadge(item),workflowControls(item));
       const why=document.createElement("td");why.className="v2-action-queue-why";why.textContent=item.why_now||"—";why.title=item.why_now||"";
       const next=document.createElement("td"),actions=document.createElement("div");actions.className="v2-organic-competitor-actions";
@@ -788,6 +858,8 @@ export function mountOrganicOpportunityTab({
       breakdown.textContent="Base "+num(item.components?.base_score)+" · Risk "+num(item.components?.risk_points)+" · QW "+num(item.components?.quick_win_points)+" · Traffic "+num(item.components?.traffic_points)+" · Intent "+num(item.components?.business_intent_points)+" · GSC +"+num(item.components?.gsc_reality_points);
       const confidence=document.createElement("td");confidence.textContent=item.confidence||"—";
       confidence.title=item.confidence_reason||"Evidence coverage, not probability";
+      const provenance=opportunityEvidenceDetails(item,data);
+      if(provenance)confidence.append(provenance);
       const workflow=document.createElement("td");workflow.className="v2-workflow-cell";workflow.append(workflowBadge(item));
       if((item.action?.code||"monitor")!=="monitor")workflow.append(workflowControls(item));
 

@@ -6,6 +6,8 @@
 
 ### Added
 
+- Opportunity Center 可展开首选建议、行动队列和页面机会的来源、市场、缓存时间及实际使用的 GSC 日期范围。
+
 - Top Pages 和 Position Changes 增加加载样本的本地排序、当前页 CSV 和全部已加载匹配项 CSV，并区分供应商总量、加载条数和筛选结果。
 
 - Organic Keywords 支持导出当前页或全部已加载的筛选结果。CSV 每行携带市场、来源、采集时间和样本范围，导出不触发外部请求。

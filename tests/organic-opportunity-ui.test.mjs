@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { formatOpportunityCacheEvidence, organicOpportunityPanelMarkup, summarizeOpportunityCounts } from "../public/v2-organic-opportunity-ui.js";
+import { formatOpportunityCacheEvidence, opportunityEvidenceLines, organicOpportunityPanelMarkup, summarizeOpportunityCounts } from "../public/v2-organic-opportunity-ui.js";
 
 const opportunityUiSource = await readFile(new URL("../public/v2-organic-opportunity-ui.js", import.meta.url), "utf8");
 
@@ -29,6 +29,47 @@ test("Opportunity source labels distinguish missing, cached zero and rows submit
   assert.match(formatOpportunityCacheEvidence(sample, "market"), /缓存 5 行.*评估输入 2 行.*提供商总数 87/);
   assert.match(formatOpportunityCacheEvidence(sample, "global_gsc"), /全站 GSC 模式不使用此来源/);
   assert.doesNotMatch(formatOpportunityCacheEvidence(sample, "global_gsc"), /评估输入 2 行/);
+  assert.match(formatOpportunityCacheEvidence({ ...sample, provider_total: null }, "market"), /提供商总数未知/);
+});
+
+test("market action evidence discloses the matched country and period without attributing global or suggested-only data", () => {
+  const item = {
+    scoring_inputs: { organic_keywords: true, top_pages: false, gsc_page_aggregate: false, gsc_query_page: true },
+    query: "membrana", query_source: "gsc_query_page",
+    evidence: { position: 8, impressions: 280, clicks: 0, search_volume: 500 },
+  };
+  const data = {
+    recommendation_scope: "market",
+    analysis_scope: { dataforseo: { location_code: 2380, language_code: "it" } },
+    sources: {
+      organic_keywords: { cached_at: "2026-12-09T05:00:00Z" },
+      top_pages: { cached_at: "2026-12-08T05:00:00Z" },
+    },
+    scoring_evidence: { gsc: {
+      scope: "country_exact_keyword_page", country: "ITA",
+      query_page_window: { start: "2026-11-09", end: "2026-12-06" },
+    } },
+  };
+  const lines = opportunityEvidenceLines(item, data).join("\n");
+  assert.match(lines, /Organic Keywords.*2380 \/ it.*2026-12-09/);
+  assert.match(lines, /GSC Query\+Page.*ITA.*2026-11-09.*2026-12-06.*搜索语言未知/);
+  assert.match(lines, /membrana.*曝光 280.*点击 0/);
+  assert.doesNotMatch(lines, /Top Pages|全站|月均搜索量/);
+  const wrongScope = { ...data, scoring_evidence: { gsc: { scope: "property_global" } } };
+  assert.doesNotMatch(opportunityEvidenceLines(item, wrongScope).join("\n"), /全站|日期范围/);
+});
+
+test("site-wide GSC disclosures report the used page period without claiming keyword evidence", () => {
+  const data = {
+    recommendation_scope: "global_gsc",
+    sources: { organic_keywords: { cached_at: "2026-12-09T00:00:00Z" } },
+    scoring_evidence: { gsc: { scope: "property_global", page_window: { start: "2026-11-01", end: "2026-11-28" } } },
+  };
+  const lines = opportunityEvidenceLines({
+    url: "https://example.com/", evidence: { organic_keywords: true, gsc_page_aggregate: true },
+  }, data).join("\n");
+  assert.match(lines, /GSC 页面汇总.*全站.*2026-11-01.*2026-11-28/);
+  assert.doesNotMatch(lines, /Organic Keywords|GSC Query\+Page/);
 });
 
 

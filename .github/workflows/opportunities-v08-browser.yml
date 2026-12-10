@@ -413,14 +413,23 @@ jobs:
                           switchSite:()=>context.set({...context.get(),domain:'new-site.example'}),
                           calls:()=>pending.map(({url,request})=>({url,request})),
                           failOpportunity:(index)=>pending[index].resolve(new Response(JSON.stringify({ok:false,error:{message:'stale-error'}}),{status:503})),
-                          finishOpportunity:(index, sampleRows=5)=>{
+                          finishOpportunity:(index, sampleRows=5, withEvidence=false)=>{
                               const scope=pending[index].request.recommendation_scope;
+                              const inputs={organic_keywords:true,top_pages:true,gsc_query_page:true};
+                              const page='https://example.com/review/';
+                              const action={page,action:'optimize',query:'membrana',query_source:'gsc_query_page',
+                                  evidence:{position:8,impressions:280,clicks:0},scoring_inputs:inputs};
                               pending[index].resolve(new Response(JSON.stringify({ok:true,data:{
-                                  recommendation_scope:scope,ready:false,opportunities:[],
+                                  recommendation_scope:scope,ready:withEvidence,
+                                  opportunities:withEvidence?[{url:page,action:{code:'optimize'},evidence:inputs,next_best_action:action}]:[],
+                                  action_queue:withEvidence?[action]:[],next_best_action:withEvidence?action:null,
+                                  analysis_scope:{dataforseo:{location_code:2380,language_code:'it'}},
+                                  scoring_evidence:withEvidence?{gsc:{scope:'country_exact_keyword_page',country:'ITA',
+                                      query_page_window:{start:'2026-11-09',end:'2026-12-06'}}}:null,
                                   missing_sources:[],empty_sources:['organic_keywords'],
                                   sources:{
-                                      organic_keywords:{available:false,sample_rows:0,input_rows:0,depth:1000,provider_total:0,cached_at:'2026-12-09T08:30:00Z'},
-                                      top_pages:{available:true,sample_rows:sampleRows,input_rows:0,depth:500,provider_total:87}
+                                      organic_keywords:{available:withEvidence,sample_rows:withEvidence?2:0,input_rows:withEvidence?1:0,depth:1000,provider_total:withEvidence?400:0,cached_at:'2026-12-09T08:30:00Z'},
+                                      top_pages:{available:true,sample_rows:sampleRows,input_rows:withEvidence?1:0,depth:500,provider_total:withEvidence?null:87,cached_at:'2026-12-09T09:30:00Z'}
                                   }
                               }})));
                           },
@@ -582,10 +591,21 @@ jobs:
                   organic.locator("[data-v2-organic-target]").fill("different.example")
                   assert "缓存 7 行" not in pages_source.text_content()
                   organic.locator("[data-v2-organic-opportunities-run]").click()
-                  page.evaluate("window.organicFixture.finishOpportunity(13, 8)")
+                  page.evaluate("window.organicFixture.finishOpportunity(13, 8, true)")
                   page.wait_for_function("document.querySelector('#organic-test [data-v2-opportunity-source=top_pages] b').textContent.includes('缓存 8 行')")
+                  assert "提供商总数未知" in pages_source.text_content()
+                  calls_before=len(page.evaluate("window.organicFixture.calls()"))
+                  for selector in ["[data-v2-next-best-provenance]", "[data-v2-action-queue-body]", "[data-v2-organic-opportunities-body]"]:
+                      disclosure=organic.locator(selector).locator(".v2-opportunity-evidence-details")
+                      disclosure.locator("summary").click()
+                      details=disclosure.locator("ul").inner_text()
+                      assert "市场 2380 / it" in details and "2026-12-09T09:30:00Z" in details
+                      assert "国家 ITA" in details and "2026-11-09" in details and "2026-12-06" in details
+                      assert "搜索语言未知" in details and "点击 0" in details
+                  assert len(page.evaluate("window.organicFixture.calls()"))==calls_before
                   page.evaluate("window.organicFixture.switchSite()")
                   assert "缓存 8 行" not in pages_source.text_content()
+                  assert organic.locator("[data-v2-next-best-provenance] li").count()==0
                   organic.locator('[data-v2-organic-tab="history"]').click()
                   organic.locator("[data-v2-history-provider-load]").click()
                   organic.locator("[data-v2-history-metric]").select_option("top10")
