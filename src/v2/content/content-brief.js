@@ -1,4 +1,6 @@
-export const CONTENT_BRIEF_VERSION = "content-brief-v0.2";
+import { buildContentTemplateFields, isContentBriefTemplate } from "./content-brief-templates.js";
+
+export const CONTENT_BRIEF_VERSION = "content-brief-v0.3";
 
 const INTENT_PROFILES = {
   transactional: {
@@ -39,12 +41,12 @@ function titleCase(value) {
 }
 
 function slugify(value) {
-  return value
+  const slug = value
     .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
+    .normalize("NFKC")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "");
+  return [...slug].slice(0, 80).join("").replace(/-+$/g, "");
 }
 
 function metaDescription(keyword, intent) {
@@ -86,7 +88,9 @@ function faqFor(keyword) {
 
 export function generateContentBrief(input) {
   const keyword = input.keyword.trim().replace(/\s+/g, " ");
-  const intent = INTENT_PROFILES[input.intent] ? input.intent : "informational";
+  const intentKnown = Object.hasOwn(INTENT_PROFILES, input.intent);
+  const intent = intentKnown ? input.intent : "informational";
+  const template = isContentBriefTemplate(input.template) ? input.template : "standard";
   const waterproofing=input.industry_profile==="waterproofing";
   const original=INTENT_PROFILES[intent];
   const profile=waterproofing?original:{...original,titleSuffix:intent==="transactional"?"Features, Use Cases & Selection":intent==="commercial"?"Options, Trade-offs & Selection":"Overview, Key Questions & Practical Guidance",cta:intent==="transactional"?"Choose a next step appropriate to the confirmed offering.":"Explore the relevant verified resource or next step.",angle:"Address the specific audience question; confirm intent and facts before writing."};
@@ -98,8 +102,10 @@ export function generateContentBrief(input) {
   return {
     version: CONTENT_BRIEF_VERSION,
     target_keyword: keyword,
+    template,
     slug: slugify(keyword),
     search_intent: intent,
+    intent_source: intentKnown ? "input" : "template_default",
     page_type: pageType,
     funnel_stage: funnel,
     priority_score: Number.isFinite(input.priority) ? Math.round(input.priority) : null,
@@ -121,5 +127,6 @@ export function generateContentBrief(input) {
     source: input.source || "content-plan",
     competitor_reference_url: input.competitor_url || null,
     generated_at: new Date().toISOString(),
+    ...buildContentTemplateFields(keyword, template, input.target_language, intent),
   };
 }

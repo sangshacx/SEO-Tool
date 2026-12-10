@@ -7,6 +7,8 @@
 
 ## 当前结论
 
+- Content Plan 的 Content Brief 支持四种新模板。简报保留按站点和市场隔离的版本，并导出带草稿语言和核验状态的 Markdown。
+
 - Content Plan 已接入 PR #2 的本地 XLSX 关键词导入，支持按序号选择工作表，并保留站点、市场和语言隔离。
 
 - Opportunity Center 的三处建议视图支持展开评分依据。预览 D1 已确认两组市场快照，KV 逐词核对仍受权限限制。

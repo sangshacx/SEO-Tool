@@ -22,7 +22,7 @@
 ## P2：深度分析
 
 - Technical SEO：定义可复现的爬取范围、robots/canonical/status/indexability/结构化数据检查和证据导出。
-- Content Strategy：真实 SERP/GSC/现有页面交叉验证、内容重复/蚕食提示与人工确认门槛。
+- Content Strategy：已接入四种简报模板及多版本 Markdown。下一步完善真实 SERP/GSC/现有页面交叉验证、内容重复及人工复核。
 - GEO/AI Visibility：区分观察、模型推断与第一方点击证据，明确样本、模型、时间和置信度。
 - Domain Intelligence：评审独有分支，按测试和迁移依赖拆分整合。
 

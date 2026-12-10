@@ -6,6 +6,8 @@
 
 ### Added
 
+- Content Brief 增加 B2B 采购、内容站、Affiliate 评测和工具页模板，同一关键词可保留多版本并导出 H1/H2/H3 Markdown。
+
 - Content Plan 支持从 XLSX 工作表本地导入关键词，按当前站点和市场保存并跳过重复项或明显不匹配的行。
 
 - Opportunity Center 可展开首选建议、行动队列和页面机会的来源、市场、缓存时间及实际使用的 GSC 日期范围。

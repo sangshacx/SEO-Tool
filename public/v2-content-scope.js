@@ -12,6 +12,52 @@ export function writeScopedPlan(storage,scope,items,clusters){
  storage.setItem("seo-pro-v2-content-workspace:"+scope.key,JSON.stringify({items,clusters}));
 }
 
+export function contentBriefVariant(item, template) {
+  const stored = item?.brief_variants;
+  if (stored && Object.hasOwn(stored, template)) return stored[template];
+  return (item?.brief?.template ?? "standard") === template ? item?.brief ?? null : null;
+}
+
+export function rememberContentBrief(item, brief) {
+  const previous = item.brief ? { [item.brief.template ?? "standard"]: item.brief } : {};
+  item.brief_variants = { ...item.brief_variants, ...previous, [brief.template ?? "standard"]: brief };
+  item.brief = brief;
+}
+
+function markdownText(value) {
+  return String(value ?? "—").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/([\\`*_[\]<>#])/g, "\\$1");
+}
+
+export function contentBriefMarkdown(brief) {
+  const title = markdownText(brief.working_title);
+  const intent = markdownText(brief.search_intent) + (brief.intent_source === "template_default" ? " (template default)" : "");
+  const lines = [
+    "# " + title, "",
+    "- Target keyword: " + markdownText(brief.target_keyword),
+    "- Brief template: " + markdownText(brief.template_label ?? "Standard"),
+    "- Draft language: " + markdownText(brief.draft_language),
+    "- Target language: " + markdownText(brief.target_language),
+    "- Evidence status: " + markdownText(brief.evidence_status ?? "unverified"),
+    "- Search intent: " + intent,
+    "- Page type: " + markdownText(brief.page_type),
+    "- Funnel: " + markdownText(brief.funnel_stage),
+    "- Priority: " + markdownText(brief.priority_score),
+    "- Suggested URL path: " + (brief.slug ? "/" + markdownText(brief.slug) + "/" : "—"),
+    "", "## Title options", "", ...(brief.title_options ?? []).map(option => "- " + markdownText(option)),
+    "", "## Meta description", "", markdownText(brief.meta_description),
+    "", "## Content angle", "", markdownText(brief.content_angle), "",
+  ];
+  for (const row of brief.outline ?? []) {
+    lines.push("## " + markdownText(row.heading), "");
+    if (row.subheading) lines.push("### " + markdownText(row.subheading), "");
+    if (row.goal && row.goal !== row.subheading) lines.push(markdownText(row.goal), "");
+  }
+  if (brief.faq_questions?.length) lines.push("## FAQ", "", ...brief.faq_questions.map(item => "- " + markdownText(item)), "");
+  lines.push("## Primary CTA", "", markdownText(brief.primary_cta), "", "## Evidence checklist", "",
+    ...(brief.evidence_checklist ?? ["Verify the draft before publication."]).map(item => "- [ ] " + markdownText(item)), "");
+  return lines.join("\n");
+}
+
 const KNOWN_INTENTS = new Set(["informational", "commercial", "transactional", "navigational"]);
 const topicKey = (value) => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 

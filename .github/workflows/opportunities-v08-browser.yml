@@ -205,6 +205,36 @@ jobs:
                   imported_row=next(row for row in exported_plan if row["Keyword"]=="imported-membrane")
                   assert imported_row["Input Source"]=="xlsx" and imported_row["Priority"]==""
                   assert imported_row["Market Scope"].startswith("topics.example:")
+                  brief_calls=[]
+                  def brief_route(r):
+                      body=r.request.post_data_json
+                      brief_calls.append(body)
+                      template=body["template"]
+                      r.fulfill(json={"ok":True,"data":{
+                          "target_keyword":body["keyword"],"template":template,"template_label":template.upper(),
+                          "evidence_status":"unverified","draft_language":"en","target_language":body["target_language"],
+                          "working_title":"Imported membrane brief","slug":"imported-membrane",
+                          "outline":[{"heading":"Testable inputs","subheading":"Known units and limits"}]
+                      }})
+                  page.route("**/api/v2/content/brief",brief_route)
+                  draft_row=page.locator("#planBody tr").filter(has_text="imported-membrane")
+                  page.locator("#briefTemplate").select_option("tool")
+                  draft_row.locator(".briefbtn").click()
+                  page.wait_for_function("document.querySelector('#briefKeyword').textContent.includes('TOOL')")
+                  assert "SERP 与事实待核验" in page.locator("#briefStatus").text_content()
+                  with page.expect_download() as brief_file:
+                      page.locator("#exportBrief").click()
+                  assert brief_file.value.suggested_filename=="imported-membrane-tool-brief.md"
+                  markdown=brief_file.value.path().read_text(encoding="utf-8")
+                  assert "## Testable inputs" in markdown and "### Known units and limits" in markdown
+                  page.locator("#briefTemplate").select_option("affiliate")
+                  assert not page.locator("#briefPanel").is_visible()
+                  draft_row.locator(".briefbtn").click()
+                  page.wait_for_function("document.querySelector('#briefKeyword').textContent.includes('AFFILIATE')")
+                  page.locator("#briefTemplate").select_option("tool")
+                  draft_row.locator(".briefbtn").click()
+                  assert "TOOL" in page.locator("#briefKeyword").text_content()
+                  assert [call["template"] for call in brief_calls]==["tool","affiliate"]
                   gsc_requests=[]
                   gsc_coverage={"days":4}
                   def generative_route(r):
