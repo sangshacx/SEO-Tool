@@ -84,21 +84,22 @@ function normalizeItem(item) {
 
 function normalizeResult(result, { target, limit, offset, sort }) {
   const items = Array.isArray(result?.items) ? result.items.map(normalizeItem).filter((item) => item.domain) : [];
-  const totalCount = finite(result?.total_count) ?? 0;
+  const totalCount = Number.isSafeInteger(result?.total_count) && result.total_count >= 0 ? result.total_count : null;
   return {
     target,
     scope: "domain_with_subdomains",
     status: "live",
     sort,
     pagination: {
-      total_count: totalCount,
+      total_count: totalCount ?? 0,
+      provider_total_count: totalCount,
       items_count: items.length,
       limit,
       offset,
       page: Math.floor(offset / limit) + 1,
       total_pages: totalCount ? Math.ceil(totalCount / limit) : 0,
       has_previous: offset > 0,
-      has_next: offset + items.length < totalCount,
+      has_next: totalCount === null ? Array.isArray(result?.items) && result.items.length === limit : offset + limit < totalCount,
     },
     summary: summarizeReferringDomains(items),
     items,

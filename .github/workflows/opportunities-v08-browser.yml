@@ -517,6 +517,58 @@ jobs:
                   assert page.locator("#backlinkGapPriority").input_value()=="all"
                   assert page.locator("#backlinkGapSort").input_value()=="opportunity"
                   assert len(gap_calls)==6 and gap_calls[5]["own_domain"]=="other.com" and not gap_calls[5]["allow_live_request"]
+                  ref_calls=[]
+                  def referring_route(r):
+                      request=r.request.post_data_json
+                      ref_calls.append(request)
+                      offset=request["offset"]
+                      if offset==25 and not request["allow_live_request"]:
+                          r.fulfill(status=409,json={"ok":False,"error":{"code":"LIVE_REQUEST_CONFIRMATION_REQUIRED"}})
+                          return
+                      items=[
+                          {"domain":f"match-{offset}.example","rank":0,"quality":{"code":"review","label":"Review"}},
+                          {"domain":f"match-strong-{offset}.example","quality":{"code":"strong"}},
+                          {"domain":f"other-{offset}.example","quality":{"code":"review"}}
+                      ]
+                      r.fulfill(json={"ok":True,"data":{"target":request["domain"],"scope":"domain_with_subdomains","sort":request["sort"],
+                          "generated_at":"2026-12-09T08:30:00Z","items":items,
+                          "pagination":{"page":offset//25+1,"offset":offset,"limit":25,"total_count":73,
+                          "provider_total_count":73,"total_pages":3,"has_previous":offset>0,"has_next":offset<50}},
+                          "meta":{"cached":offset==0,"actual_cost_usd":0}})
+                  page.route("**/api/v2/backlinks/referring-domains",referring_route)
+                  page.locator('[data-v2-backlink-tab="referring"]').click()
+                  page.locator("#refDomain").fill("own.example")
+                  page.locator("#refLimit").select_option("25")
+                  page.locator("#refSort").select_option("backlinks")
+                  page.locator("#refBtn").click()
+                  page.wait_for_function("document.getElementById('refPageLabel').textContent==='第 1 / 3 页'")
+                  page.locator("#refFilter").fill("match")
+                  page.locator("#refRisk").select_option("review")
+                  assert page.locator("#refMatched").text_content()=="1"
+                  page.locator("#refAllowPaid").check()
+                  page.locator("#refNext").click()
+                  page.wait_for_function("document.getElementById('refStatus').textContent.includes('第 2 页没有缓存')")
+                  assert not page.locator("#refAllowPaid").is_checked()
+                  assert page.locator("#refPageLabel").text_content()=="第 1 / 3 页"
+                  page.locator("#refAllowPaid").check()
+                  page.locator("#refBtn").click()
+                  page.wait_for_function("document.getElementById('refPageLabel').textContent==='第 2 / 3 页'")
+                  assert page.locator("#refFilter").input_value()=="match"
+                  assert page.locator("#refRisk").input_value()=="review"
+                  with page.expect_download() as referring_csv:
+                      page.locator("#refExport").click()
+                  with referring_csv.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      referring_rows=list(csv.DictReader(stream))
+                  assert len(referring_rows)==1 and referring_rows[0]["Referring Domain"]=="match-25.example"
+                  assert referring_rows[0]["Snapshot At"]=="2026-12-09T08:30:00Z" and referring_rows[0]["Rank"]=="0"
+                  assert (referring_rows[0]["Provider Total"],referring_rows[0]["Loaded Page Rows"],referring_rows[0]["Exported Rows"])==("73","3","1")
+                  assert referring_rows[0]["Target"]=="own.example" and referring_rows[0]["Provider Sort"]=="backlinks"
+                  assert [(call["offset"],call["allow_live_request"]) for call in ref_calls]==[(0,False),(25,False),(25,True)]
+                  page.locator("#refFilter").fill("no match")
+                  assert page.locator("#refExport").is_disabled()
+                  page.locator("#refSort").select_option("rank")
+                  assert not page.locator("#refResult").is_visible()
+                  assert not page.locator("#refAllowPaid").is_checked()
                   await_scope = """async()=>{
                       const {createOrganicIntelligenceWorkspace,mountOrganicIntelligence}=await import('/v2-organic-intelligence.js');
                       const {createMarketContext}=await import('/v2-market-context.js');
