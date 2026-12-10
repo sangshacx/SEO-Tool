@@ -3,15 +3,25 @@ const DEFAULT_PAGE_SIZE = 10;
 export const KEYWORD_GAP_DECISION_VERSION = "keyword-gap-decision-v0.1";
 
 function finiteNumber(value) {
-  if (value === null || value === undefined || value === "") return null;
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
 
+function validRank(value) {
+  const rank = finiteNumber(value);
+  return Number.isInteger(rank) && rank >= 1 ? rank : null;
+}
+
+function validDifficulty(value) {
+  const difficulty = finiteNumber(value);
+  return difficulty !== null && difficulty >= 0 && difficulty <= 100 ? difficulty : null;
+}
+
 export function classifyKeywordGapDecision(item) {
   const priority = finiteNumber(item?.intelligence?.gap_priority?.score);
-  const difficulty = finiteNumber(item?.metrics?.keyword_difficulty);
-  const rank = finiteNumber(item?.competitor_position);
+  const difficulty = validDifficulty(item?.metrics?.keyword_difficulty);
+  const rank = validRank(item?.competitor_position);
   const thresholds = Object.freeze({
     gap_priority_min: 65,
     keyword_difficulty_max: 35,
@@ -100,8 +110,7 @@ export function classifyKeywordGapDecision(item) {
 }
 
 function numericValue(value, fallback) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
+  return finiteNumber(value) ?? fallback;
 }
 
 export function filterAndSortKeywordGap(rows, { query = "", intent = "", preset = "all", sort = "priority" } = {}) {
@@ -111,8 +120,6 @@ export function filterAndSortKeywordGap(rows, { query = "", intent = "", preset 
     const keyword = String(item?.keyword || "").toLowerCase();
     const primaryIntent = String(item?.intent?.primary || "").toLowerCase();
     const priority = numericValue(item?.intelligence?.gap_priority?.score, 0);
-    const difficulty = numericValue(item?.metrics?.keyword_difficulty, Infinity);
-    const rank = numericValue(item?.competitor_position, Infinity);
     if (normalizedQuery && !keyword.includes(normalizedQuery)) return false;
     if (normalizedIntent && primaryIntent !== normalizedIntent) return false;
     if (preset === "high" && priority < 75) return false;
@@ -122,9 +129,9 @@ export function filterAndSortKeywordGap(rows, { query = "", intent = "", preset 
   const values = {
     priority: (item) => -numericValue(item?.intelligence?.gap_priority?.score, -Infinity),
     volume: (item) => -numericValue(item?.metrics?.search_volume, -Infinity),
-    difficulty: (item) => numericValue(item?.metrics?.keyword_difficulty, Infinity),
+    difficulty: (item) => validDifficulty(item?.metrics?.keyword_difficulty) ?? Infinity,
     cpc: (item) => -numericValue(item?.metrics?.cpc_usd, -Infinity),
-    rank: (item) => numericValue(item?.competitor_position, Infinity),
+    rank: (item) => validRank(item?.competitor_position) ?? Infinity,
   };
   const valueFor = values[sort] || values.priority;
   return [...filtered].sort((left, right) => valueFor(left) - valueFor(right) || String(left.keyword || "").localeCompare(String(right.keyword || "")));
@@ -231,7 +238,7 @@ export function createKeywordGapTable({
       const values = [
         (model.page - 1) * model.page_size + index + 1,
         item.keyword,
-        displayCell(item.competitor_position),
+        displayCell(validRank(item.competitor_position)),
         displayNumber(item.metrics?.search_volume),
         displayCell(item.metrics?.keyword_difficulty),
         item.metrics?.cpc_usd == null ? "—" : `$${Number(item.metrics.cpc_usd).toFixed(2)}`,

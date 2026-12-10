@@ -43,6 +43,7 @@ test("keyword gap requests 50 opportunities in one paid provider task", async ()
         competitor_domain: "competitor.example",
         location_code: 2840,
         language_code: "en",
+        allow_live_request: true,
       }),
       env: {
         DATAFORSEO_LOGIN: "configured-login",
@@ -58,6 +59,32 @@ test("keyword gap requests 50 opportunities in one paid provider task", async ()
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("keyword gap cache misses fail closed unless the request explicitly confirms cost", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  let providerCalls = 0;
+  globalThis.fetch = async () => { providerCalls++; throw new Error("unexpected provider request"); };
+  const base = { own_domain: "own.example", competitor_domain: "competitor.example", location_code: 2840, language_code: "en" };
+  const env = { CACHE: { async get() { return null; } }, DB: dbStub(), DATAFORSEO_LOGIN: "test", DATAFORSEO_PASSWORD: "test" };
+  for (const consent of [undefined, false, "true", 1]) {
+    const response = await keywordGap({ request: request({ ...base, allow_live_request: consent }), env });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).meta.provider_requests, 0);
+  }
+  assert.equal(providerCalls, 0);
+});
+
+test("keyword gap sorts missing metrics after real zero and rejects invalid rank as an easy win", async () => {
+  const { classifyKeywordGapDecision, filterAndSortKeywordGap } = await import("../public/v2-keyword-gap.js");
+  const item = (keyword, rank, difficulty) => ({ keyword, competitor_position: rank,
+    metrics: { keyword_difficulty: difficulty }, intelligence: { gap_priority: { score: 80 } } });
+  const known = item("known", 2, 0);
+  const missing = item("missing", null, null);
+  assert.deepEqual(filterAndSortKeywordGap([missing, known], { sort: "rank" }), [known, missing]);
+  assert.deepEqual(filterAndSortKeywordGap([missing, known], { sort: "difficulty" }), [known, missing]);
+  assert.equal(classifyKeywordGapDecision(item("unknown", 0, 0)).easy_win, false);
 });
 
 test("keyword gap opportunities paginate locally after global scoring order", async () => {
@@ -248,7 +275,7 @@ test("V2 mounts the zero-request pager while bulk actions keep all gap rows", as
   assert.match(html, /id="gapSort"/);
   assert.match(html, /v2-keyword-gap\.js/);
   assert.match(html, /keywordGapTable\.setRows\(gapRows\)/);
-  assert.match(html, /最多返回 50 个高价值机会/);
+  assert.match(html, /按搜索量及竞品排名取最多 50 条/);
   assert.match(html, /gapRows\.forEach\(item=>selectedGap\.add\(item\.keyword\)\)/);
   assert.match(html, /header,\.\.\.gapRows\.map/);
 

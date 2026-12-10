@@ -47,7 +47,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 | Backlinks | 已实现 | 桌面预览缓存分析为 0 美元。Backlink Gap 跨页保留筛选及排序、仅导出可见行，已在三种视口用隔离数据验证。真实预览移动端验收仍受 Access 核验限制。 |
 | Referring Domains | 已实现 | 独立端点和测试存在；需与提供商样本对账 |
 | Competitor Analysis | 已实现 | Organic Competitors 已验证切换市场时清理旧结果；其它竞品模块及多市场真实数据仍需对账 |
-| Keyword Gap | 已实现 | 独立 API/UI，尚待真实数据分页验收 |
+| Keyword Gap | 已实现 | 缓存优先，实时请求需要单次确认。已标注提供商范围和最大样本数。真实数据分页对账待完成。 |
 | Opportunities | 已实现、持续优化 | Opportunity Center 已区分缓存覆盖与评分输入，空缓存不会标为就绪；全站 GSC 明确排除 DataForSEO。真实建议仍待逐条对账。 |
 | Google Search Console | 已实现 | OAuth、属性、映射、同步、intelligence 端点存在；不能在无用户授权下做生产连接验证 |
 | Technical SEO Audit | 部分实现 | technical evidence/validation 存在；尚未形成 Screaming Frog 级完整爬虫与覆盖报告 |

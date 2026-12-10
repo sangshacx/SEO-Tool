@@ -1,5 +1,11 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-10：Keyword Gap 费用守卫与样本覆盖
+
+- 路由只接受布尔值 `true` 授权付费。其他缓存未命中返回 409，费用和提供商请求数均为 0。网页勾选在提交时消耗，范围更新时清除结果及确认。
+- 明确区分 DataForSEO 所选市场中的观测范围、提供商匹配数和最多 50 条的已加载样本。未知排名或 KD 排在有效值后，排名 0 不会进入 Easy Win。评分公式未改。
+- 依据 [DataForSEO Domain Intersection](https://docs.dataforseo.com/v3/dataforseo_labs/google/domain_intersection/live/)。本地断网回归 704/704，远程浏览器用例覆盖 409、勾选后单次提交和切换目标。
+
 ## 2026-12-10：Opportunity Center 范围切换
 
 - 本地浏览器已复现切换推荐范围后继续显示上次缓存来源。现在目标、市场、语言、推荐范围或 GSC 筛选变化时立即清理旧评估输出。
