@@ -40,7 +40,7 @@
 
 V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 Cloudflare Pages Functions、D1/KV 存储、DataForSEO 与 GSC 集成、V2 单页前端及 31 个迁移。接管时的 Linux CI 基线为 692/692，该记录已复核，当前阶段断网回归为 756/756；本次接管在 Windows 暴露出 5 个跨平台测试问题并已修复，另增加 2 个 CI 契约测试。
 
-生产 `main` 未被修改；生产数据库、生产部署、现有 PR 和付费 API 均未操作。
+PR #11 经项目所有者批准合并到 `seo-pro-v3`。生产 `main`、生产数据库和生产部署未改动，未触发付费 API。
 
 ## 架构盘点
 
@@ -94,7 +94,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 
 - `audit/opportunities-v05`：`d07618c`，相对 `seo-pro-v3` 前进 43 个提交。
 - `main`：相对当前开发谱系有 1 个独有提交；当前基线相对共同祖先有 792 个提交，不能直接覆盖或快进假定兼容。
-- PR #10：draft，`audit/opportunities-v05 -> seo-pro-v3`，43 个提交，GitHub 显示 unstable；是当前审计基线。
+- PR #10 的 43 个基线提交已随 PR #11 合入 `seo-pro-v3`，GitHub 自动将 #10 标记为已合并。
 - PR #9：draft，`fix/v3-release-verification -> seo-pro-v3`，与 PR #10 为兄弟分支，不是其依赖。PR #9 的部分工作流改动会弱化当前迁移校验，不能整体 cherry-pick。
 - `feature/domain-intelligence` 与 `fix/v3-browser-modules` 的独有提交已做文件级审查，现有分支已保留对应功能，不需要重复合并。旧 release-verification 只作参考。生产预检的历史写入工作流仍保留在原分支，详情见交接记录。
 
