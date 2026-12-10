@@ -1,3 +1,5 @@
+import { encodeCsvRows } from "./v2-organic-keywords-export.js";
+
 const DEFAULT_PAGE_SIZE = 10;
 
 export const KEYWORD_GAP_DECISION_VERSION = "keyword-gap-decision-v0.1";
@@ -154,6 +156,37 @@ export function paginateKeywordGap(rows, requestedPage, pageSize = DEFAULT_PAGE_
   };
 }
 
+export function keywordGapProviderTotal(data = {}, loadedCount = 0) {
+  if (Object.hasOwn(data, "provider_total_gap_keywords")) {
+    const count = finiteNumber(data.provider_total_gap_keywords);
+    return Number.isInteger(count) && count >= loadedCount ? count : null;
+  }
+  const legacy = finiteNumber(data.total_gap_keywords);
+  return Number.isInteger(legacy) && legacy > loadedCount ? legacy : null;
+}
+
+export function keywordGapCsv(rows, { data, meta, market, page, exportScope, loadedCount, filteredCount, filters }) {
+  const columns = [
+    "Keyword", "Competitor Position", "Search Volume", "KD", "CPC USD", "Intent", "Gap Priority", "Opportunity",
+    "Competitor URL", "Own Domain", "Competitor Domain", "Location Code", "Language Code", "Source", "Snapshot At",
+    "Provider Total", "Requested Sample Limit", "Loaded Rows", "Filtered Rows", "Exported Rows", "Export Scope",
+    "Page", "Keyword Filter", "Intent Filter", "Preset", "Sort", "Market", "Language",
+  ];
+  const provenance = [
+    data.own_domain, data.competitor_domain, meta.location_code, meta.language_code,
+    meta.cached === true ? "DataForSEO cache" : meta.cached === false ? "DataForSEO live" : null,
+    data.generated_at ?? meta.cached_at, keywordGapProviderTotal(data, loadedCount), data.sample_limit,
+    loadedCount, filteredCount, rows.length, exportScope, page,
+    filters.query, filters.intent, filters.preset, filters.sort, market?.location_name, market?.language_name,
+  ];
+  return encodeCsvRows([columns, ...rows.map(row => [
+    row.keyword, validRank(row.competitor_position), finiteNumber(row.metrics?.search_volume),
+    validDifficulty(row.metrics?.keyword_difficulty), finiteNumber(row.metrics?.cpc_usd), row.intent?.primary,
+    finiteNumber(row.intelligence?.gap_priority?.score), row.intelligence?.gap_priority?.label, row.competitor_url,
+    ...provenance,
+  ])]);
+}
+
 export function openKeywordGapKeyword(keyword, {
   documentLike = globalThis.document,
   locationLike = globalThis.location,
@@ -189,6 +222,7 @@ export function createKeywordGapTable({
   pageLabel,
   selectedKeywords,
   onSelectionChange = () => {},
+  onViewChange = () => {},
   onKeywordOpen = (item) => openKeywordGapKeyword(item?.keyword),
   queryInput,
   intentSelect,
@@ -199,14 +233,19 @@ export function createKeywordGapTable({
   let rows = [];
   let page = 1;
 
-  const render = () => {
-    const visibleRows = filterAndSortKeywordGap(rows, {
+  const getView = () => {
+    const filters = {
       query: queryInput?.value,
       intent: intentSelect?.value,
       preset: presetSelect?.value,
-      sort: sortSelect?.value,
-    });
-    const model = paginateKeywordGap(visibleRows, page);
+      sort: sortSelect?.value || "priority",
+    };
+    const visibleRows = filterAndSortKeywordGap(rows, filters);
+    return { filters, visibleRows, model: paginateKeywordGap(visibleRows, page) };
+  };
+
+  const render = () => {
+    const { visibleRows, model } = getView();
     page = model.page;
     body.replaceChildren();
     if (!model.rows.length) {
@@ -296,6 +335,7 @@ export function createKeywordGapTable({
     previousButton.disabled = !model.has_previous;
     nextButton.disabled = !model.has_next;
     pageLabel.textContent = `第 ${model.page} / ${model.total_pages} 页 · ${model.total_rows} 条机会`;
+    onViewChange({ pageRows: model.rows.length, filteredRows: visibleRows.length });
     return model;
   };
 
@@ -311,6 +351,7 @@ export function createKeywordGapTable({
       page = 1;
       return render();
     },
+    getView,
     render,
   });
 }

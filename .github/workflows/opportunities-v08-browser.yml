@@ -60,7 +60,12 @@ jobs:
                       if not request["allow_live_request"]:
                           r.fulfill(status=409,json={"ok":False,"error":{"code":"LIVE_REQUEST_CONFIRMATION_REQUIRED"}})
                           return
-                      r.fulfill(json={"ok":True,"data":{"own_domain":request["own_domain"],"competitor_domain":request["competitor_domain"],"total_gap_keywords":74,"opportunities":[{"keyword":"isolated fixture","competitor_position":5}]},"meta":{"cached":False,"actual_cost_usd":0,"location_code":request["location_code"],"language_code":request["language_code"],"cached_at":"2026-12-09T08:30:00Z"}})
+                      items=[{"keyword":f"isolated fixture {i:02}","competitor_position":5,"metrics":{"search_volume":i}} for i in range(23)]
+                      items.append({"keyword":"separate phrase","competitor_position":7})
+                      r.fulfill(json={"ok":True,"data":{"own_domain":request["own_domain"],"competitor_domain":request["competitor_domain"],
+                          "total_gap_keywords":74,"provider_total_gap_keywords":74,"sample_limit":50,"opportunities":items},
+                          "meta":{"cached":False,"actual_cost_usd":0,"location_code":request["location_code"],
+                          "language_code":request["language_code"],"cached_at":"2026-12-09T08:30:00Z"}})
                   page.route("**/api/v2/competitors/keyword-gap",keyword_gap_route)
                   page.evaluate("location.hash = 'competitors'")
                   page.locator('[data-v2-competitor-tab="gap"]').click()
@@ -72,10 +77,37 @@ jobs:
                   assert not page.locator("#gapResult").is_visible()
                   page.locator("#gapAllowPaid").check()
                   page.locator("#gapBtn").click()
-                  page.locator("#gapBody .keywordgaplink").wait_for()
+                  page.locator("#gapBody .keywordgaplink").first.wait_for()
                   assert [x["allow_live_request"] for x in keyword_gap_calls]==[False,True]
                   assert not page.locator("#gapAllowPaid").is_checked()
                   assert "2026-12-09T08:30:00Z" in page.locator("#gapMeta").text_content()
+                  page.locator("#gapFilter").fill("isolated")
+                  page.locator("#gapSort").select_option("volume")
+                  assert page.locator("#gapMatched").text_content()=="23"
+                  page.locator("#gapNext").click()
+                  assert page.locator("#gapBody .keywordgaplink").first.text_content()=="isolated fixture 12"
+                  with page.expect_download() as keyword_page:
+                      page.locator("#exportGap").click()
+                  with keyword_page.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      keyword_page_rows=list(csv.DictReader(stream))
+                  assert keyword_page.value.suggested_filename=="keyword-gap-page-2.csv"
+                  assert len(keyword_page_rows)==10 and keyword_page_rows[0]["Keyword"]=="isolated fixture 12"
+                  assert keyword_page_rows[0]["Export Scope"]=="current_page" and keyword_page_rows[0]["Page"]=="2"
+                  with page.expect_download() as keyword_all:
+                      page.locator("#exportGapMatches").click()
+                  with keyword_all.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      keyword_all_rows=list(csv.DictReader(stream))
+                  assert len(keyword_all_rows)==23 and keyword_all_rows[0]["Keyword"]=="isolated fixture 22"
+                  assert keyword_all_rows[-1]["Search Volume"]=="0"
+                  sample=keyword_all_rows[0]
+                  assert (sample["Provider Total"],sample["Loaded Rows"],sample["Filtered Rows"],sample["Exported Rows"])==("74","24","23","23")
+                  assert sample["Location Code"]==str(keyword_gap_calls[-1]["location_code"]) and sample["Language Code"]==keyword_gap_calls[-1]["language_code"]
+                  assert sample["Source"]=="DataForSEO live" and sample["Requested Sample Limit"]=="50"
+                  assert sample["Own Domain"]=="own.example" and sample["Competitor Domain"]=="rival.example"
+                  assert sample["Export Scope"]=="all_loaded_matches" and sample["Page"]==""
+                  assert len(keyword_gap_calls)==2
+                  page.locator("#gapFilter").fill("no matches")
+                  assert page.locator("#exportGap").is_disabled() and page.locator("#exportGapMatches").is_disabled()
                   page.locator("#gapCompetitorDomain").fill("other.example")
                   assert not page.locator("#gapResult").is_visible()
                   def snapshot_route(r):

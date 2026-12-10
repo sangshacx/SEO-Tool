@@ -113,6 +113,8 @@ function normalizeResult(result, competitorDomain, ownDomain) {
     competitor_domain: competitorDomain,
     own_domain: ownDomain,
     total_gap_keywords: result?.total_count ?? opportunities.length,
+    provider_total_gap_keywords: Number.isInteger(result?.total_count) ? result.total_count : null,
+    sample_limit: RESULT_LIMIT,
     generated_at: new Date().toISOString(),
     opportunities,
   };
