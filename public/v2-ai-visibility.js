@@ -360,7 +360,7 @@ function usdLabel(value) {
   return Number.isFinite(number) ? "$" + number.toFixed(6).replace(/0+$/, "").replace(/\.$/, "") : "—";
 }
 
-function renderGscGenerativeVisibility(section, data = null) {
+function renderGscGenerativeVisibility(section, data = null, { siteDomain = "", loading = false } = {}) {
   const summary = data?.summary ?? null;
   const note = section.querySelector("[data-v2-ai-gsc-note]");
   const body = section.querySelector("[data-v2-ai-gsc-pages]");
@@ -441,7 +441,9 @@ function renderGscGenerativeVisibility(section, data = null) {
     const cell = document.createElement("td");
     cell.colSpan = 3;
     cell.className = "v2-ai-empty";
-    cell.textContent = data?.selected_appearance
+    cell.textContent = loading ? "正在读取当前站点的 GSC 页面数据。"
+      : !data ? "当前站点尚无可显示的 GSC 页面数据。"
+      : data.selected_appearance
       ? "已选择 raw searchAppearance，但 D1 还没有 filtered page 数据。请在 GSC Settings 手工同步。"
       : "尚未配置 GSC Generative AI raw searchAppearance。";
     row.append(cell);
@@ -466,7 +468,8 @@ function renderGscGenerativeVisibility(section, data = null) {
   }
 
   if (note) {
-    note.textContent = !data
+    const message = loading ? "正在读取当前站点的 D1 数据。"
+      : !data
       ? "GSC first-party view unavailable."
       : !data.selected_appearance
         ? "需要先在 GSC Settings 运行 searchAppearance discovery 并手工选择 raw value。"
@@ -475,6 +478,7 @@ function renderGscGenerativeVisibility(section, data = null) {
             " · latest " + summary.latest_date +
             " · D1 read $0. 这是 filtered Search Analytics，不是推算的 AI traffic。"
           : "已选择 " + data.selected_appearance + "；等待在 GSC Settings 手工同步 filtered Search Analytics。";
+    note.textContent = siteDomain ? `${siteDomain} · 站点全局 · ${message}` : message;
   }
 }
 
@@ -1017,6 +1021,8 @@ export function mountAiVisibility({
   const gscPagesBody = section.querySelector("[data-v2-ai-gsc-pages]");
   let scope = context.get?.() ?? {};
   let requestId = 0;
+  let gscRequestId = 0;
+  let gscDomain;
   let destroyed = false;
   let savedTrackers = [];
   let currentTrackerId = null;
@@ -1082,20 +1088,22 @@ export function mountAiVisibility({
   };
 
   const loadGscGenerative = async () => {
-    if (!scope?.domain) return renderGscGenerativeVisibility(section, null);
+    const siteDomain = scope?.domain ?? "";
+    const current = ++gscRequestId;
+    gscDomain = siteDomain;
+    const isCurrent = () => !destroyed && current === gscRequestId && siteDomain === (scope?.domain ?? "");
+    renderGscGenerativeVisibility(section, null, { siteDomain, loading: Boolean(siteDomain) });
+    if (!siteDomain) return;
     try {
       const { response, payload } = await getJson(fetchImpl, ENDPOINTS.gscGenerative, {
-        site_domain: scope.domain,
+        site_domain: siteDomain,
         days: "28",
         limit: "10",
       });
-      if (!response.ok || !payload.ok) {
-        renderGscGenerativeVisibility(section, null);
-        return;
-      }
-      renderGscGenerativeVisibility(section, payload.data);
+      if (!isCurrent()) return;
+      renderGscGenerativeVisibility(section, response.ok && payload.ok ? payload.data : null, { siteDomain });
     } catch {
-      renderGscGenerativeVisibility(section, null);
+      if (isCurrent()) renderGscGenerativeVisibility(section, null, { siteDomain });
     }
   };
 
@@ -1513,7 +1521,6 @@ export function mountAiVisibility({
       renderComparison(compareBody, []);
       renderPages(pagesBody, []);
       renderCitationExplorer(mentionsList, []);
-  renderGscGenerativeVisibility(section, null);
       syncScope();
       loadOverview();
       loadStoredHistory();
@@ -1534,7 +1541,7 @@ export function mountAiVisibility({
     syncScope();
     loadOverview();
     loadStoredHistory();
-    loadGscGenerative();
+    if ((scope?.domain ?? "") !== gscDomain) loadGscGenerative();
     loadSavedTrackers();
   });
 

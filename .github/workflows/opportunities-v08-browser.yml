@@ -157,6 +157,46 @@ jobs:
                   gsc_refresh.click()
                   page.wait_for_function("document.querySelector('[data-v2-ai-gsc-impressions]').textContent==='—'")
                   assert all(method=="GET" for method in gsc_requests)
+                  page.evaluate("""(async()=>{
+                      const {createAiVisibilityWorkspace,mountAiVisibility}=await import('/v2-ai-visibility.js');
+                      const {createMarketContext}=await import('/v2-market-context.js');
+                      const root=document.createElement('div'); root.id='gsc-switch-fixture'; document.body.append(root);
+                      root.append(createAiVisibilityWorkspace());
+                      const context=createMarketContext({domain:'first.example',location_code:2840,language_code:'en'});
+                      const pending=[];
+                      const cleanup=mountAiVisibility({root,context,fetchImpl:(url,init)=>{
+                          const u=new URL(url,location.href);
+                          if(u.pathname!=='/api/v2/gsc/generative-ai-sync')return Promise.resolve(new Response('{"ok":false}',{status:503}));
+                          return new Promise(resolve=>pending.push({site:u.searchParams.get('site_domain'),method:init?.method??'GET',resolve}));
+                      }});
+                      window.gscSwitch={
+                          site:domain=>context.set({...context.get(),domain}),
+                          market:()=>context.set({...context.get(),location_code:2380,language_code:'it'}),
+                          finish:(i,impressions)=>pending[i].resolve(new Response(JSON.stringify({ok:true,data:{
+                              selected_appearance:'AI_OVERVIEW',summary:{latest_date:'2026-12-08',coverage_days:7,metrics:{impressions,clicks:0}}
+                          }}))),
+                          requests:()=>pending.map(({site,method})=>[site,method]),
+                          cleanup:()=>{cleanup();root.remove();}
+                      };
+                  })()""")
+                  gsc_switch=page.locator("#gsc-switch-fixture")
+                  gsc_switch_metric=gsc_switch.locator("[data-v2-ai-gsc-impressions]")
+                  page.evaluate("window.gscSwitch.finish(0,100)")
+                  page.wait_for_function("document.querySelector('#gsc-switch-fixture [data-v2-ai-gsc-impressions]').textContent==='100'")
+                  page.evaluate("window.gscSwitch.site('second.example')")
+                  assert gsc_switch_metric.text_content()=="—"
+                  page.evaluate("window.gscSwitch.site('first.example')")
+                  page.evaluate("window.gscSwitch.finish(2,5)")
+                  page.wait_for_function("document.querySelector('#gsc-switch-fixture [data-v2-ai-gsc-impressions]').textContent==='5'")
+                  page.evaluate("window.gscSwitch.finish(1,999)")
+                  page.evaluate("new Promise(requestAnimationFrame)")
+                  assert gsc_switch_metric.text_content()=="5"
+                  assert "first.example" in gsc_switch.locator("[data-v2-ai-gsc-note]").text_content()
+                  page.evaluate("window.gscSwitch.market()")
+                  gsc_switch.locator("[data-v2-ai-platform]").select_option("chat_gpt")
+                  assert page.evaluate("window.gscSwitch.requests()")==[["first.example","GET"],["second.example","GET"],["first.example","GET"]]
+                  assert gsc_switch_metric.text_content()=="5"
+                  page.evaluate("window.gscSwitch.cleanup()")
                   gap_calls=[]
                   def gap_route(r):
                       b=r.request.post_data_json;gap_calls.append(b);off=b["offset"]
