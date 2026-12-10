@@ -263,6 +263,35 @@ jobs:
                   gsc_refresh.click()
                   page.wait_for_function("document.querySelector('[data-v2-ai-gsc-impressions]').textContent==='—'")
                   assert all(method=="GET" for method in gsc_requests)
+                  geo=page.locator(".v2-ai-manual-geo")
+                  geo.locator("summary").first.click()
+                  observed="\n".join([
+                      "engine,prompt,market,language,observed_at,answer,citations,citations_status,source",
+                      "ChatGPT 5,US test,US,en,2026-12-02,Acme replied,https://topics.example/guide,captured,Manual log 1",
+                      "ChatGPT 5,US test 2,US,en,2026-12-03,,,captured,Manual log 2",
+                      "Gemini,Domanda,IT,it,2026-12-04,Acme,,unknown,Manual log 3"
+                  ])
+                  api_before=len(workbook_api)
+                  with page.expect_download() as geo_template:
+                      geo.get_by_role("button",name="下载空白 CSV 模板").click()
+                  assert geo_template.value.path().read_text().startswith("engine,prompt,market,language")
+                  geo.locator('[name="brand"]').fill("Acme")
+                  geo.locator('[name="observations"]').set_input_files({"name":"geo.csv","mimeType":"text/csv","buffer":observed.encode()})
+                  geo.get_by_role("button",name="分析文件").click()
+                  geo.get_by_text("有效 3 条",exact=False).wait_for()
+                  assert "本站引用率 1/2" in geo.locator("[data-geo-metrics]").text_content()
+                  geo.locator("[data-geo-group]").select_option(label="Gemini · IT · it")
+                  assert "2026-12-04" in geo.locator("[data-geo-metrics]").text_content()
+                  assert "本站引用率 —" in geo.locator("[data-geo-metrics]").text_content()
+                  geo.locator("[data-geo-preview]").click()
+                  assert "Manual log 3" in geo.locator("[data-geo-rows]").text_content()
+                  with page.expect_download() as geo_json:
+                      geo.locator("[data-geo-export]").click()
+                  geo_report=json.loads(geo_json.value.path().read_text(encoding="utf-8"))
+                  assert geo_report["source"]=="manual_csv" and geo_report["domain"]=="topics.example"
+                  assert geo_report["scope"]["market"]=="IT" and geo_report["scope"]["citationSamples"]==0
+                  assert len(workbook_api)==api_before, workbook_api[api_before:]
+                  page.screenshot(path=f"/tmp/geo-observations-{width}.png",full_page=True)
                   page.evaluate("""(async()=>{
                       const {createAiVisibilityWorkspace,mountAiVisibility}=await import('/v2-ai-visibility.js');
                       const {createMarketContext}=await import('/v2-market-context.js');
@@ -746,4 +775,5 @@ jobs:
             /tmp/organic-*.png
             /tmp/opportunities-*.png
             /tmp/gsc-coverage-*.png
+            /tmp/geo-observations-*.png
             /tmp/domain-*.png

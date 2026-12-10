@@ -1,3 +1,5 @@
+import { createManualGeoPanel, mountManualGeo } from "./v2-geo-manual-panel.js";
+
 const ENDPOINTS = Object.freeze({
   overview: "/api/v2/ai/visibility",
   compare: "/api/v2/ai/compare",
@@ -982,6 +984,7 @@ export function createAiVisibilityWorkspace() {
       </div>
     </section>
   `;
+  section.querySelector("[data-v2-ai-status]").after(createManualGeoPanel());
   return section;
 }
 
@@ -993,6 +996,7 @@ export function mountAiVisibility({
   const section = root?.querySelector?.(".v2-ai-visibility");
   if (!section || !context || typeof fetchImpl !== "function") return () => {};
 
+  const stopManualGeo = mountManualGeo(section.querySelector(".v2-ai-manual-geo"), context);
   const platform = section.querySelector("[data-v2-ai-platform]");
   const paid = section.querySelector("[data-v2-ai-allow-paid]");
   const status = section.querySelector("[data-v2-ai-status]");
@@ -1637,6 +1641,7 @@ export function mountAiVisibility({
 
   return () => {
     destroyed = true;
+    stopManualGeo();
     unsubscribe?.();
     listeners.forEach(([node, type, handler]) => node?.removeEventListener(type, handler));
   };
