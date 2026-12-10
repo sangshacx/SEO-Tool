@@ -429,7 +429,7 @@ export function renderDashboard(root, payload, scope = {}, trendRange = 90, now 
 
 export function createDashboardOverview() {
   const section = document.createElement("section"); section.className = "v2-dashboard panel"; section.dataset.v2View = "overview"; section.dataset.v2Dashboard = "";
-  section.innerHTML = '<div class="v2-dashboard-header"><div><div class="label">缓存数据总览</div><h1 id="v2DashboardSite">网站总览</h1><p class="lead" data-v2-dashboard-updated>正在准备总览…</p></div><div class="v2-dashboard-actions"><button type="button" data-v2-dashboard-refresh>更新总览数据</button><button type="button" data-v2-dashboard-retry hidden>重试读取总览</button></div></div><p class="v2-dashboard-status" data-v2-dashboard-status role="status"></p><p class="v2-dashboard-warning" data-v2-dashboard-warning role="alert" hidden></p><section class="v2-dashboard-decision" data-v2-dashboard-decision><div class="v2-dashboard-decision-head"><div><span>DECISION INTELLIGENCE · $0</span><h2>Next Best Action</h2></div><b data-v2-dashboard-decision-state>CHECKING</b></div><div class="v2-dashboard-decision-grid"><article><span>Action</span><b data-v2-dashboard-decision-action>—</b></article><article><span>Priority</span><b data-v2-dashboard-decision-score>—</b></article><article><span>Page</span><b data-v2-dashboard-decision-page>—</b></article><article><span>Recommended Query</span><b data-v2-dashboard-decision-query>—</b></article><article><span>Source</span><b data-v2-dashboard-decision-source>—</b></article><article><span>Workflow</span><b data-v2-dashboard-decision-workflow>—</b></article></div><div class="v2-dashboard-execution"><span><b data-v2-dashboard-execution-completed>—</b> Completed · 7d</span><span><b data-v2-dashboard-execution-progress>—</b> In Progress</span><span><b data-v2-dashboard-execution-snoozed>—</b> Snoozed</span></div><div class="v2-dashboard-outcomes"><span>OUTCOMES · observational</span><b data-v2-dashboard-outcome-ready>—</b><small>ready</small><b data-v2-dashboard-outcome-improved>—</b><small>improved</small><b data-v2-dashboard-outcome-waiting>—</b><small>waiting</small><i></i><b data-v2-dashboard-overlap-reviews>—</b><small>overlap reviews</small></div><p data-v2-dashboard-decision-why>正在读取本地 Opportunity evidence…</p><div class="v2-dashboard-decision-actions"><button type="button" data-v2-dashboard-open-opportunity>Open Opportunity Center</button><button type="button" data-v2-dashboard-research-query disabled>Research Recommended Query</button></div></section><div data-v2-dashboard-body></div>';
+  section.innerHTML = '<div class="v2-dashboard-header"><div><div class="label">缓存数据总览</div><h1 id="v2DashboardSite">网站总览</h1><p class="lead" data-v2-dashboard-updated>正在准备总览…</p></div><div class="v2-dashboard-actions"><button type="button" data-v2-dashboard-refresh>更新总览数据</button><button type="button" data-v2-dashboard-retry hidden>重试读取总览</button></div></div><p class="v2-dashboard-status" data-v2-dashboard-status role="status"></p><p class="v2-dashboard-warning" data-v2-dashboard-warning role="alert" hidden></p><section class="v2-dashboard-decision" data-v2-dashboard-decision><div class="v2-dashboard-decision-head"><div><span>DECISION INTELLIGENCE · $0</span><h2>Next Best Action</h2></div><b data-v2-dashboard-decision-state>CHECKING</b></div><div class="v2-dashboard-decision-grid"><article><span>Action</span><b data-v2-dashboard-decision-action>—</b></article><article><span>Priority</span><b data-v2-dashboard-decision-score>—</b></article><article><span>Page</span><b data-v2-dashboard-decision-page>—</b></article><article><span>Recommended Query</span><b data-v2-dashboard-decision-query>—</b></article><article><span>Source</span><b data-v2-dashboard-decision-source>—</b><small data-v2-dashboard-decision-scope hidden></small></article><article><span>Workflow</span><b data-v2-dashboard-decision-workflow>—</b></article></div><div class="v2-dashboard-execution"><span><b data-v2-dashboard-execution-completed>—</b> Completed · 7d</span><span><b data-v2-dashboard-execution-progress>—</b> In Progress</span><span><b data-v2-dashboard-execution-snoozed>—</b> Snoozed</span></div><div class="v2-dashboard-outcomes"><span>OUTCOMES · observational</span><b data-v2-dashboard-outcome-ready>—</b><small>ready</small><b data-v2-dashboard-outcome-improved>—</b><small>improved</small><b data-v2-dashboard-outcome-waiting>—</b><small>waiting</small><i></i><b data-v2-dashboard-overlap-reviews>—</b><small>overlap reviews</small></div><p data-v2-dashboard-decision-why>正在读取本地 Opportunity evidence…</p><div class="v2-dashboard-decision-actions"><button type="button" data-v2-dashboard-open-opportunity>Open Opportunity Center</button><button type="button" data-v2-dashboard-research-query disabled>Research Recommended Query</button></div></section><div data-v2-dashboard-body></div>';
   return section;
 }
 
@@ -448,6 +448,7 @@ export function mountDashboardDecision({
   const page = panel.querySelector("[data-v2-dashboard-decision-page]");
   const query = panel.querySelector("[data-v2-dashboard-decision-query]");
   const source = panel.querySelector("[data-v2-dashboard-decision-source]");
+  const sourceScope = panel.querySelector("[data-v2-dashboard-decision-scope]");
   const workflow = panel.querySelector("[data-v2-dashboard-decision-workflow]");
   const completed7d = panel.querySelector("[data-v2-dashboard-execution-completed]");
   const inProgress = panel.querySelector("[data-v2-dashboard-execution-progress]");
@@ -470,6 +471,9 @@ export function mountDashboardDecision({
     text(page, "—");
     text(query, "—");
     text(source, "—");
+    sourceScope.textContent = "";
+    sourceScope.hidden = true;
+    state.dataset.state = "";
     text(workflow, "—");
     workflow.dataset.status = "";
     text(completed7d, "—");
@@ -531,6 +535,18 @@ export function mountDashboardDecision({
             : next.query_source === "gsc_generative_ai_d1"
               ? "GSC Generative · D1"
               : "Page evidence");
+    const gsc = data?.scoring_evidence?.gsc;
+    let scopeLabel = "";
+    if (next.query_source === "gsc_query_page") {
+      if (gsc?.scope === "country_exact_keyword_page" && gsc.country) {
+        scopeLabel = gsc.country + " · 搜索语言未知";
+      } else if (gsc?.scope === "property_global" ||
+                 (data?.recommendation_scope !== "market" && data?.analysis_scope?.gsc?.scope === "property_global")) {
+        scopeLabel = "全站 GSC · 搜索语言未知";
+      }
+    }
+    sourceScope.hidden = !scopeLabel;
+    sourceScope.textContent = scopeLabel;
     const workflowStatus=next.workflow?.status||"new";
     text(workflow, workflowStatus==="in_progress"?"In Progress":workflowStatus==="done"?"Done":workflowStatus==="snoozed"?"Snoozed":"New");
     workflow.dataset.status=workflowStatus;
@@ -542,15 +558,14 @@ export function mountDashboardDecision({
   };
 
   const load = async (scope) => {
+    const current = ++requestId;
     const body = buildDashboardDecisionRequest(scope);
     if (!body.target || !body.location_code || !body.language_code) {
       clear("当前网站或市场上下文不完整。");
       return;
     }
-    const current = ++requestId;
-    text(state, "CHECKING");
+    clear("正在读取 KV/D1 Opportunity evidence；本次费用 $0。", "CHECKING");
     state.dataset.state = "loading";
-    text(why, "正在读取 KV/D1 Opportunity evidence；本次费用 $0。");
     try {
       const response = await fetchImpl(DECISION_ENDPOINT, {
         method: "POST",

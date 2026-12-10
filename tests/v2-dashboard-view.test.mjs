@@ -292,6 +292,7 @@ function dashboardHarness() {
   const decisionPage = new FakeElement("b"); decisionPage.dataset.v2DashboardDecisionPage = "";
   const decisionQuery = new FakeElement("b"); decisionQuery.dataset.v2DashboardDecisionQuery = "";
   const decisionSource = new FakeElement("b"); decisionSource.dataset.v2DashboardDecisionSource = "";
+  const decisionScope = new FakeElement("small"); decisionScope.dataset.v2DashboardDecisionScope = "";
   const decisionWorkflow = new FakeElement("b"); decisionWorkflow.dataset.v2DashboardDecisionWorkflow = "";
   const decisionCompleted = new FakeElement("b"); decisionCompleted.dataset.v2DashboardExecutionCompleted = "";
   const decisionProgress = new FakeElement("b"); decisionProgress.dataset.v2DashboardExecutionProgress = "";
@@ -303,12 +304,12 @@ function dashboardHarness() {
   const decisionWhy = new FakeElement("p"); decisionWhy.dataset.v2DashboardDecisionWhy = "";
   const decisionOpen = new FakeElement("button"); decisionOpen.dataset.v2DashboardOpenOpportunity = "";
   const decisionResearch = new FakeElement("button"); decisionResearch.dataset.v2DashboardResearchQuery = "";
-  decision.append(decisionState, decisionAction, decisionScore, decisionPage, decisionQuery, decisionSource, decisionWorkflow, decisionCompleted, decisionProgress, decisionSnoozed, outcomeReady, outcomeImproved, outcomeWaiting, overlapReviews, decisionWhy, decisionOpen, decisionResearch);
+  decision.append(decisionState, decisionAction, decisionScore, decisionPage, decisionQuery, decisionSource, decisionScope, decisionWorkflow, decisionCompleted, decisionProgress, decisionSnoozed, outcomeReady, outcomeImproved, outcomeWaiting, overlapReviews, decisionWhy, decisionOpen, decisionResearch);
   const body = new FakeElement("div");
   body.dataset.v2DashboardBody = "";
   dashboard.append(title, updated, status, warning, refresh, retry, decision, body);
   root.append(dashboard);
-  return { root, dashboard, title, updated, status, warning, refresh, retry, decision, decisionState, decisionAction, decisionScore, decisionPage, decisionQuery, decisionSource, decisionWorkflow, decisionCompleted, decisionProgress, decisionSnoozed, outcomeReady, outcomeImproved, outcomeWaiting, overlapReviews, decisionWhy, decisionOpen, decisionResearch, body };
+  return { root, dashboard, title, updated, status, warning, refresh, retry, decision, decisionState, decisionAction, decisionScore, decisionPage, decisionQuery, decisionSource, decisionScope, decisionWorkflow, decisionCompleted, decisionProgress, decisionSnoozed, outcomeReady, outcomeImproved, outcomeWaiting, overlapReviews, decisionWhy, decisionOpen, decisionResearch, body };
 }
 
 test("distinguishes unavailable metrics from an explicitly sourced zero", () => {
@@ -713,7 +714,7 @@ test("mountDashboard cleanup suppresses late loader callbacks from the old mount
 
 test("Dashboard Decision Intelligence reads only the internal Opportunity API and supports Keyword Explorer handoff", async () => {
   await withFakeDocument(async () => {
-    const { root, decision, decisionState, decisionAction, decisionScore, decisionPage, decisionQuery, decisionSource, decisionWorkflow, decisionCompleted, decisionProgress, decisionSnoozed, outcomeReady, outcomeImproved, outcomeWaiting, decisionWhy, decisionResearch } = dashboardHarness();
+    const { root, decision, decisionState, decisionAction, decisionScore, decisionPage, decisionQuery, decisionSource, decisionScope, decisionWorkflow, decisionCompleted, decisionProgress, decisionSnoozed, outcomeReady, outcomeImproved, outcomeWaiting, decisionWhy, decisionResearch } = dashboardHarness();
     const keywordInput = new FakeElement("input");
     keywordInput.id = "keyword";
     root.append(keywordInput);
@@ -727,6 +728,7 @@ test("Dashboard Decision Intelligence reads only the internal Opportunity API an
           ok: true,
           data: {
             ready: true,
+            scoring_evidence: { gsc: { scope: "property_global" } },
             workflow_stats:{
               current:{in_progress:3,snoozed:2},
               last_7_days:{completed:4},
@@ -775,6 +777,7 @@ test("Dashboard Decision Intelligence reads only the internal Opportunity API an
     assert.equal(decisionPage.textContent, "https://example.com/page/");
     assert.equal(decisionQuery.textContent, "waterproof membrane supplier");
     assert.equal(decisionSource.textContent, "GSC Query+Page");
+    assert.equal(decisionScope.textContent, "全站 GSC · 搜索语言未知");
     assert.equal(decisionWorkflow.textContent, "In Progress");
     assert.equal(decisionWorkflow.dataset.status, "in_progress");
     assert.equal(decisionCompleted.textContent, "4");
@@ -990,3 +993,38 @@ test("Dashboard labels GSC Generative D1 decisions and routes them to AI Visibil
 });
 
 test("Trend selection excludes stale and future snapshots instead of shifting the rolling window",()=>{const points=[{captured_at:"2026-08-01T00:00:00Z"},{captured_at:"2026-08-31T00:00:00Z"},{captured_at:"2026-09-01T00:00:00Z"},{captured_at:"invalid"}];assert.deepEqual(selectDashboardTrendPoints(points,90,fixtureNow),points.slice(0,2));assert.equal(selectDashboardTrendPoints(points.slice(0,2),90,new Date("2026-12-09T00:00:00Z")).length,0);});
+
+test("Dashboard clears prior recommendations immediately when the market changes", async () => {
+  await withFakeDocument(async () => {
+    const { root, decisionState, decisionPage, decisionScope, decisionResearch } = dashboardHarness();
+    let changeScope;
+    const pending = [];
+    const cleanup = mountDashboardDecision({
+      root,
+      context: { subscribe(handler) { changeScope = handler; return () => {}; } },
+      fetchImpl: () => new Promise(resolve => pending.push(resolve)),
+      locationLike: { hash: "" },
+    });
+    const fixture = page => ({
+      ok: true, json: async () => ({ ok: true, data: {
+        scoring_evidence: { gsc: { scope: "property_global" } },
+        next_best_action: { page, query: "tpo", query_source: "gsc_query_page" },
+      } }),
+    });
+    const first = changeScope(dashboardScope());
+    pending[0](fixture("https://example.com/hr/roof"));
+    await first;
+    assert.match(decisionPage.textContent, /\/hr\//);
+    assert.equal(decisionResearch.disabled, false);
+    const second = changeScope({ ...dashboardScope(), location_code: 2380, language_code: "it" });
+    assert.equal(decisionState.textContent, "CHECKING");
+    assert.equal(decisionPage.textContent, "—");
+    assert.equal(decisionScope.textContent, "");
+    assert.equal(decisionResearch.disabled, true);
+    await changeScope({});
+    pending[1](fixture("https://example.com/it/roof"));
+    await second;
+    assert.equal(decisionPage.textContent, "—");
+    cleanup();
+  });
+});

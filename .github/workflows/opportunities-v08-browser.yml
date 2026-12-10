@@ -790,6 +790,35 @@ jobs:
                   assert "stale-other-site-query" not in report.locator("[data-v2-gsc-performance-body]").text_content()
                   assert all(method=="GET" for _,method in page.evaluate("gscExport.requests()"))
                   page.evaluate("gscExport.close()")
+                  page.evaluate("""async()=>{
+                      const {createDashboardOverview,mountDashboardDecision}=await import('/v2-dashboard.js');
+                      const root=document.createElement('div');root.id='dashboard-decision-scope-fixture';document.body.append(root);
+                      root.append(createDashboardOverview());
+                      let setScope;
+                      const pending=[];
+                      const context={subscribe(fn){setScope=fn;return ()=>{};}};
+                      const cleanup=mountDashboardDecision({root,context,fetchImpl:()=>new Promise(resolve=>pending.push(resolve))});
+                      window.dashboardDecisionScope={
+                          finish:(index,page)=>pending[index](Response.json({ok:true,data:{
+                              scoring_evidence:{gsc:{scope:'property_global'}},
+                              next_best_action:{page,query:'tpo',query_source:'gsc_query_page',action:'review_cannibalization'}
+                          }})),
+                          change:(location_code,language_code)=>{setScope({domain:'own.example',location_code,language_code});},
+                          close:()=>{cleanup();root.remove();}
+                      };
+                  }""")
+                  decision=page.locator("#dashboard-decision-scope-fixture")
+                  page.evaluate("dashboardDecisionScope.change(2380,'it'); dashboardDecisionScope.finish(0,'https://own.example/hr/tpo/')")
+                  decision.get_by_text("全站 GSC · 搜索语言未知",exact=True).wait_for()
+                  assert decision.locator("[data-v2-dashboard-decision-query]").text_content()=="tpo"
+                  page.screenshot(path=f"/tmp/dashboard-scope-{width}.png",full_page=True)
+                  page.evaluate("dashboardDecisionScope.change(2840,'en')")
+                  assert decision.locator("[data-v2-dashboard-decision-page]").text_content()=="—"
+                  assert not decision.locator("[data-v2-dashboard-decision-scope]").is_visible()
+                  assert decision.locator("[data-v2-dashboard-research-query]").is_disabled()
+                  page.evaluate("dashboardDecisionScope.finish(1,'https://own.example/en/tpo/')")
+                  decision.get_by_text("https://own.example/en/tpo/",exact=True).wait_for()
+                  page.evaluate("dashboardDecisionScope.close()")
                   page.locator(".v2-app-shell").evaluate("(shell)=>shell.hidden=false")
                   assert not errors,errors
                   page.screenshot(path=f"/tmp/evidence-{width}.png",full_page=True)
@@ -856,5 +885,6 @@ jobs:
             /tmp/opportunities-*.png
             /tmp/gsc-coverage-*.png
             /tmp/gsc-export-*.png
+            /tmp/dashboard-scope-*.png
             /tmp/geo-observations-*.png
             /tmp/domain-*.png
