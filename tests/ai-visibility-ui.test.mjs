@@ -229,7 +229,10 @@ test("LLM Mentions platform changes do not reinitialize independent Custom Promp
   const start=ui.indexOf(marker);
   const end=ui.indexOf("}],",start);
   const block=ui.slice(start,end);
-  assert.match(block,/renderCitationExplorer/);
+  assert.match(block,/resetVisibilityScope/);
+  const reset=ui.slice(ui.indexOf("const resetVisibilityScope"),ui.indexOf("const beginVisibilityRequest"));
+  assert.match(reset,/renderCitationExplorer/);
+  assert.doesNotMatch(reset,/loadPromptModels|renderPromptTestResult/);
   assert.match(block,/loadOverview/);
   assert.match(block,/loadStoredHistory/);
   assert.doesNotMatch(block,/loadPromptModels/);

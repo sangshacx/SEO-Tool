@@ -197,6 +197,48 @@ jobs:
                   assert page.evaluate("window.gscSwitch.requests()")==[["first.example","GET"],["second.example","GET"],["first.example","GET"]]
                   assert gsc_switch_metric.text_content()=="5"
                   page.evaluate("window.gscSwitch.cleanup()")
+                  page.evaluate("""(async()=>{
+                      const {createAiVisibilityWorkspace,mountAiVisibility}=await import('/v2-ai-visibility.js');
+                      const {createMarketContext}=await import('/v2-market-context.js');
+                      const root=document.createElement('div'); root.id='ai-switch-fixture'; document.body.append(root);
+                      root.append(createAiVisibilityWorkspace());
+                      const context=createMarketContext({domain:'first.example',location_code:2840,language_code:'en'});
+                      const pending=[];
+                      const cleanup=mountAiVisibility({root,context,fetchImpl:(url,init)=>{
+                          if(url==='/api/v2/ai/compare'){
+                              const body=JSON.parse(init.body);
+                              return new Promise(resolve=>pending.push({resolve,body}));
+                          }
+                          if(url==='/api/v2/ai/visibility'){
+                              const body=JSON.parse(init.body);
+                              return Promise.resolve(new Response(JSON.stringify({ok:true,data:{platform:body.platform,metrics:{total:{mentions:body.target==='first.example'?100:5}}},meta:{cached:true}})));
+                          }
+                          return Promise.resolve(new Response('{"ok":false}',{status:503}));
+                      }});
+                      window.aiSwitch={
+                          site:domain=>context.set({...context.get(),domain}),
+                          finish:(i,target)=>pending[i].resolve(new Response(JSON.stringify({ok:true,data:{items:[{target}]},meta:{cached:true}}))),
+                          fail:i=>pending[i].resolve(new Response('{"ok":false}',{status:503})),
+                          requests:()=>pending.map(({body})=>body),
+                          cleanup:()=>{cleanup();root.remove();}
+                      };
+                  })()""")
+                  ai_switch=page.locator("#ai-switch-fixture")
+                  ai_switch.locator("[data-v2-ai-competitors]").fill("competitor.example")
+                  ai_switch.locator("[data-v2-ai-read-compare]").click()
+                  page.evaluate("window.aiSwitch.site('second.example')")
+                  page.wait_for_function("document.querySelector('#ai-switch-fixture [data-v2-ai-mentions]').textContent==='5'")
+                  page.evaluate("window.aiSwitch.finish(0,'stale.example')")
+                  page.evaluate("new Promise(requestAnimationFrame)")
+                  assert "stale.example" not in ai_switch.locator("[data-v2-ai-compare-body]").text_content()
+                  ai_switch.locator("[data-v2-ai-allow-paid]").check()
+                  ai_switch.locator("[data-v2-ai-refresh-compare]").click()
+                  assert not ai_switch.locator("[data-v2-ai-allow-paid]").is_checked()
+                  page.evaluate("window.aiSwitch.fail(1)")
+                  ai_switch.locator("[data-v2-ai-refresh-compare]").click()
+                  assert len(page.evaluate("window.aiSwitch.requests()"))==2
+                  assert page.evaluate("window.aiSwitch.requests()[1].allow_live_request") is True
+                  page.evaluate("window.aiSwitch.cleanup()")
                   gap_calls=[]
                   def gap_route(r):
                       b=r.request.post_data_json;gap_calls.append(b);off=b["offset"]

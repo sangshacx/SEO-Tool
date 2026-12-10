@@ -1020,7 +1020,10 @@ export function mountAiVisibility({
   const trackerHistoryBody = section.querySelector("[data-v2-ai-prompt-history-body]");
   const gscPagesBody = section.querySelector("[data-v2-ai-gsc-pages]");
   let scope = context.get?.() ?? {};
-  let requestId = 0;
+  let visibilityKey;
+  let visibilityGeneration = 0;
+  let visibilityPending = 0;
+  let generalBusy = false;
   let gscRequestId = 0;
   let gscDomain;
   let destroyed = false;
@@ -1028,13 +1031,50 @@ export function mountAiVisibility({
   let currentTrackerId = null;
 
   const buttons = [...section.querySelectorAll("button")];
-  const busy = (value) => buttons.forEach((button) => { button.disabled = value; });
+  const syncBusy = () => buttons.forEach((button) => { button.disabled = generalBusy || visibilityPending > 0; });
+  const busy = (value) => { generalBusy = value; syncBusy(); };
   const setStatus = (message, state = "") => {
     status.textContent = message;
     status.dataset.state = state;
   };
 
-  const availability = () => aiPlatformAvailability(scope, platform.value);
+  const resetVisibilityScope = () => {
+    const key = JSON.stringify([scope?.domain, scope?.location_code, scope?.language_code, platform.value]);
+    if (key === visibilityKey) return false;
+    visibilityKey = key;
+    visibilityGeneration++;
+    visibilityPending = 0;
+    paid.checked = false;
+    syncBusy();
+    for (const name of ["mentions", "volume", "platform-label", "freshness"]) {
+      setText(section.querySelector(`[data-v2-ai-${name}]`), "—");
+    }
+    emptyList(section.querySelector("[data-v2-ai-sources]"), "先读取当前范围的 AI Visibility 缓存。");
+    renderComparison(compareBody, []);
+    renderPages(pagesBody, []);
+    renderHistory(historyBody, [], []);
+    renderCitationExplorer(mentionsList, []);
+    return true;
+  };
+
+  const beginVisibilityRequest = (live = false) => {
+    const generation = visibilityGeneration;
+    const isCurrent = () => !destroyed && generation === visibilityGeneration;
+    if (live) paid.checked = false;
+    visibilityPending++;
+    syncBusy();
+    return {
+      isCurrent,
+      finish() {
+        if (!isCurrent()) return;
+        visibilityPending--;
+        syncBusy();
+      },
+    };
+  };
+
+  const availability = () => scope?.domain ? aiPlatformAvailability(scope, platform.value)
+    : { available: false, message: "请先选择站点。" };
   const syncScope = () => {
     setText(domain, scope?.domain);
     setText(market, [scope?.location_name, scope?.language_name].filter(Boolean).join(" · "));
@@ -1059,15 +1099,14 @@ export function mountAiVisibility({
     if (live && !ensureLive()) return;
     const check = availability();
     if (!check.available) return setStatus(check.message, "warning");
-    const current = ++requestId;
-    busy(true);
+    const request = beginVisibilityRequest(live);
     setStatus(live ? "正在请求付费 AI Visibility 数据…" : "正在读取 AI Visibility 缓存…", "loading");
     try {
       const { response, payload } = await post(fetchImpl, ENDPOINTS.overview, buildAiVisibilityBody(scope, platform.value, live ? {
         allow_live_request: true,
         force_refresh: true,
       } : {}));
-      if (destroyed || current !== requestId) return;
+      if (!request.isCurrent()) return;
       if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") {
         setStatus("当前没有可用缓存。需要数据时勾选付费确认，再点击“付费刷新”。", "warning");
         return;
@@ -1081,9 +1120,9 @@ export function mountAiVisibility({
       renderSourceList(section.querySelector("[data-v2-ai-sources]"), metrics?.source_domains);
       setStatus(payload.meta?.cached ? "已读取 14 天缓存，本次费用 $0。" : "AI Visibility 已刷新并写入 14 天缓存。", "success");
     } catch (error) {
-      if (!destroyed && current === requestId) setStatus(error?.message || "AI Visibility 读取失败。", "error");
+      if (request.isCurrent()) setStatus(error?.message || "AI Visibility 读取失败。", "error");
     } finally {
-      if (!destroyed && current === requestId) busy(false);
+      request.finish();
     }
   };
 
@@ -1114,7 +1153,7 @@ export function mountAiVisibility({
     let targets;
     try { targets = parseAiCompetitorDomains(competitorInput.value, scope.domain); }
     catch (error) { return setStatus(error.message, "warning"); }
-    busy(true);
+    const request = beginVisibilityRequest(live);
     setStatus(live ? "正在刷新 AI 竞品对比…" : "正在读取 AI 竞品对比缓存…", "loading");
     try {
       const { response, payload } = await post(fetchImpl, ENDPOINTS.compare, {
@@ -1124,6 +1163,7 @@ export function mountAiVisibility({
         platform: platform.value,
         ...(live ? { allow_live_request: true, force_refresh: true } : {}),
       });
+      if (!request.isCurrent()) return;
       if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") {
         setStatus("这组竞品还没有缓存。勾选付费确认后再刷新。", "warning");
         return;
@@ -1132,9 +1172,9 @@ export function mountAiVisibility({
       renderComparison(compareBody, payload.data?.items);
       setStatus(payload.meta?.cached ? "已读取竞品缓存，本次费用 $0。" : "竞品 AI Visibility 已刷新。", "success");
     } catch (error) {
-      setStatus(error?.message || "AI 竞品对比读取失败。", "error");
+      if (request.isCurrent()) setStatus(error?.message || "AI 竞品对比读取失败。", "error");
     } finally {
-      busy(false);
+      request.finish();
     }
   };
 
@@ -1142,13 +1182,14 @@ export function mountAiVisibility({
     if (live && !ensureLive()) return;
     const check = availability();
     if (!check.available) return setStatus(check.message, "warning");
-    busy(true);
+    const request = beginVisibilityRequest(live);
     setStatus(live ? "正在刷新 Top Mentioned Pages…" : "正在读取页面缓存…", "loading");
     try {
       const { response, payload } = await post(fetchImpl, ENDPOINTS.pages, buildAiVisibilityBody(scope, platform.value, {
         limit: Number(pageLimit.value),
         ...(live ? { allow_live_request: true, force_refresh: true } : {}),
       }));
+      if (!request.isCurrent()) return;
       if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") {
         setStatus("当前深度没有页面缓存。勾选付费确认后再刷新。", "warning");
         return;
@@ -1157,16 +1198,16 @@ export function mountAiVisibility({
       renderPages(pagesBody, payload.data?.items);
       setStatus(payload.meta?.cached ? "已读取页面缓存，本次费用 $0。" : "Top Mentioned Pages 已刷新。", "success");
     } catch (error) {
-      setStatus(error?.message || "Top Mentioned Pages 读取失败。", "error");
+      if (request.isCurrent()) setStatus(error?.message || "Top Mentioned Pages 读取失败。", "error");
     } finally {
-      busy(false);
+      request.finish();
     }
   };
 
   const loadStoredHistory = async () => {
     const check = availability();
     if (!check.available) return setStatus(check.message, "warning");
-    busy(true);
+    const request = beginVisibilityRequest();
     setStatus("正在从 D1 读取 AI Visibility 历史，本次费用 $0…", "loading");
     try {
       const { response, payload } = await getJson(fetchImpl, ENDPOINTS.history, {
@@ -1175,7 +1216,7 @@ export function mountAiVisibility({
         language_code: scope.language_code ?? "",
         platform: platform.value,
       });
-      if (destroyed) return;
+      if (!request.isCurrent()) return;
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "AI Visibility 历史读取失败。");
       renderHistory(historyBody, payload.data?.historical, payload.data?.new_lost);
       setStatus(
@@ -1185,15 +1226,15 @@ export function mountAiVisibility({
         payload.data?.ready ? "success" : "warning",
       );
     } catch (error) {
-      if (!destroyed) setStatus(error?.message || "AI Visibility 历史读取失败。", "error");
+      if (request.isCurrent()) setStatus(error?.message || "AI Visibility 历史读取失败。", "error");
     } finally {
-      if (!destroyed) busy(false);
+      request.finish();
     }
   };
 
   const refreshHistorySeries = async (series) => {
     if (!ensureLive()) return;
-    busy(true);
+    const request = beginVisibilityRequest(true);
     setStatus(
       series === "new_lost" ? "正在付费回填 AI New/Lost…" : "正在付费回填 AI Historical…",
       "loading",
@@ -1205,14 +1246,13 @@ export function mountAiVisibility({
         allow_live_request: true,
         force_refresh: true,
       }));
-      if (destroyed) return;
+      if (!request.isCurrent()) return;
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "AI Visibility 历史回填失败。");
-      paid.checked = false;
       await loadStoredHistory();
     } catch (error) {
-      if (!destroyed) setStatus(error?.message || "AI Visibility 历史回填失败。", "error");
+      if (request.isCurrent()) setStatus(error?.message || "AI Visibility 历史回填失败。", "error");
     } finally {
-      if (!destroyed) busy(false);
+      request.finish();
     }
   };
 
@@ -1220,20 +1260,20 @@ export function mountAiVisibility({
     if (live && !ensureLive()) return;
     const check = availability();
     if (!check.available) return setStatus(check.message, "warning");
-    busy(true);
+    const request = beginVisibilityRequest(live);
     setStatus(live ? "正在刷新 Citation Explorer…" : "正在读取 Citation Explorer 缓存…", "loading");
     try {
       const { response, payload } = await post(fetchImpl, ENDPOINTS.mentions, buildAiVisibilityBody(scope, platform.value, {
         limit: Number(mentionLimit.value),
         ...(live ? { allow_live_request: true, force_refresh: true } : {}),
       }));
+      if (!request.isCurrent()) return;
       if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") {
         setStatus("当前深度没有 Citation Explorer 缓存。需要数据时勾选付费确认后再刷新。", "warning");
         return;
       }
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "Citation Explorer 读取失败。");
       renderCitationExplorer(mentionsList, payload.data?.items);
-      if (live) paid.checked = false;
       setStatus(
         payload.meta?.cached
           ? "已读取 Citation Explorer 缓存，本次费用 $0。"
@@ -1241,9 +1281,9 @@ export function mountAiVisibility({
         "success",
       );
     } catch (error) {
-      setStatus(error?.message || "Citation Explorer 读取失败。", "error");
+      if (request.isCurrent()) setStatus(error?.message || "Citation Explorer 读取失败。", "error");
     } finally {
-      busy(false);
+      request.finish();
     }
   };
 
@@ -1518,9 +1558,7 @@ export function mountAiVisibility({
       renderPromptTestResult(section, null);
     }],
     [platform, "change", () => {
-      renderComparison(compareBody, []);
-      renderPages(pagesBody, []);
-      renderCitationExplorer(mentionsList, []);
+      if (!resetVisibilityScope()) return;
       syncScope();
       loadOverview();
       loadStoredHistory();
@@ -1539,21 +1577,16 @@ export function mountAiVisibility({
     clearCurrentTracker();
     trackerHistory.hidden = true;
     syncScope();
-    loadOverview();
-    loadStoredHistory();
+    if (resetVisibilityScope()) {
+      loadOverview();
+      loadStoredHistory();
+    }
     if ((scope?.domain ?? "") !== gscDomain) loadGscGenerative();
     loadSavedTrackers();
   });
 
-  emptyList(section.querySelector("[data-v2-ai-sources]"), "先读取当前网站的 AI Visibility 缓存。");
-  renderComparison(compareBody, []);
-  renderPages(pagesBody, []);
-  renderHistory(historyBody, [], []);
-  renderCitationExplorer(mentionsList, []);
-
   return () => {
     destroyed = true;
-    requestId += 1;
     unsubscribe?.();
     listeners.forEach(([node, type, handler]) => node?.removeEventListener(type, handler));
   };
