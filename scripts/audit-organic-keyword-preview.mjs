@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { dashboardCurrentModuleSql, dashboardSampleSql, previewKvFailure, previewKvReadSettings, readPreviewDeploymentEvidence } from "./preview-parity-evidence.mjs";
 import { readOrganicKeywordsCache } from "../src/v2/organic/organic-keywords-cache.js";
+import { auditOrganicCsv } from "./audit-organic-csv-parity.mjs";
 
 const target = "great-ocean-waterproof.com";
 const markets = [
@@ -31,6 +32,8 @@ const cache = {
 const iso = (value) => typeof value === "string" && Number.isFinite(Date.parse(value))
   ? new Date(value).toISOString() : null;
 
+let parityFailed = false;
+const cachedDates = new Map();
 for (const market of markets) {
   try {
     const snapshot = await readOrganicKeywordsCache(cache, { target, ...market, depth: 100 });
@@ -39,6 +42,12 @@ for (const market of markets) {
       continue;
     }
     const { items, update_window: updates } = snapshot.data;
+    cachedDates.set(market.locationCode, iso(snapshot.data.generated_at ?? snapshot.cachedAt));
+    if (items.length) {
+      const parity = auditOrganicCsv(snapshot, market);
+      parityFailed ||= !parity.current_page || !parity.all_loaded_matches;
+      console.log(JSON.stringify({ ...market, state: "organic_csv_parity", ...parity }));
+    }
     console.log(JSON.stringify({
       ...market, state: "cache_hit", sample_rows: items.length, source_depth: snapshot.cachedFromDepth,
       cached_at: iso(snapshot.cachedAt), newest_serp_update_in_source: iso(updates?.last_updated_at),
@@ -112,6 +121,8 @@ try {
       organic_available: organic ? Boolean(organic.available) : null,
       ranked_keywords_known: organic ? Boolean(organic.ranked_keywords_known) : null,
       organic_updated_at: iso(organic?.updated_at),
+      organic_time_matches_keyword_cache: cachedDates.get(market.locationCode) && iso(organic?.updated_at)
+        ? cachedDates.get(market.locationCode) === iso(organic.updated_at) : null,
       top_keywords_available: keywords ? Boolean(keywords.available) : null,
       top_keywords_updated_at: iso(keywords?.updated_at),
       top_keyword_sample_rows: keywords?.sample_rows ?? null,
@@ -133,3 +144,5 @@ try {
 } catch {
   console.log(JSON.stringify({ state: "preview_deployment_unavailable" }));
 }
+
+if (parityFailed) process.exitCode = 1;

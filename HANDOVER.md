@@ -1,5 +1,11 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-10：真实 Organic Keywords 缓存与 CSV
+
+- [专用凭据实测](https://github.com/sangshacx/SEO-Tool/actions/runs/48567513645/attempts/2) 在隔离预览 KV 成功读取美国英语 13 条、意大利语 9 条。两组行均有排名与搜索量，美国英语 3 条 CPC 未知，意大利语 9 条有 CPC。来源缓存深度均为 500，实际加载样本较小。
+- 只读预检内使用产品现有过滤和 CSV 生成代码逐行比对当前页与全部已加载行，并核对 D1 自然搜索模块时间和缓存时间。只输出计数及一致性结果，不上传源数据或 CSV。
+- 当前断网测试 760/760。托管页面凭据会话和 Opportunity Center 的真实建议尚需独立验收。
+
 ## 2026-12-10：预览 KV 凭据复验
 
 - 维护者保存旧令牌设置后，[原预检重跑](https://github.com/sangshacx/SEO-Tool/actions/runs/48564799663) 仍显示两组市场 KV 401，Pages 和预览 D1 可读。GitHub 保存的预检凭据是否对应旧令牌尚未证实。

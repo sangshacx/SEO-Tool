@@ -38,7 +38,7 @@
 - 开发分支已让 `DATAFORSEO_ENABLED=false` 在 API 实时出口生效。显式确认后的请求仍会被阻断，已缓存的 Keyword Gap 和 Dashboard 报告可继续读取。Cloudflare 生产部署和生产验证待项目所有者批准。
 - 独立验收的 Wrangler 作业使用临时 KV/D1，通过 Pages Functions 实际 HTTP 路由验证停用和缓存命中。托管预览须核对成功部署的分支、提交及变量配置，结果以只读就绪检查为准。
 
-V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 Cloudflare Pages Functions、D1/KV 存储、DataForSEO 与 GSC 集成、V2 单页前端及 31 个迁移。接管时的 Linux CI 基线为 692/692，该记录已复核，当前阶段断网回归为 758/758；本次接管在 Windows 暴露出 5 个跨平台测试问题并已修复，另增加 2 个 CI 契约测试。
+V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 Cloudflare Pages Functions、D1/KV 存储、DataForSEO 与 GSC 集成、V2 单页前端及 31 个迁移。接管时的 Linux CI 基线为 692/692，该记录已复核，当前阶段断网回归为 760/760；本次接管在 Windows 暴露出 5 个跨平台测试问题并已修复，另增加 2 个 CI 契约测试。
 
 PR #11 经项目所有者批准合并到 `seo-pro-v3`。生产 `main`、生产数据库和生产部署未改动，未触发付费 API。
 
@@ -70,7 +70,7 @@ PR #11 经项目所有者批准合并到 `seo-pro-v3`。生产 `main`、生产�
 | 模块 | 代码状态 | 本阶段证据与缺口 |
 |---|---|---|
 | SEO Overview | 已实现 | 桌面预览已加载 D1/KV 快照并显示来源、市场、语言和时间；趋势仅一个快照时明确不可用 |
-| Organic Keywords | 已实现 | 缓存键与迟到响应已修复。当前页和全部已加载匹配项 CSV 通过隔离浏览器下载验证。预览 D1 确认两市场有快照，KV 返回 401，逐关键词对账待完成。 |
+| Organic Keywords | 已实现 | 缓存键与迟到响应已修复。当前页和全部已加载匹配项 CSV 通过隔离浏览器下载验证。隔离预览 KV 已核实美国英语 13 条、意大利语 9 条。CSV 导出程序可就这些实际样本执行只读对账，托管浏览器验收单列。 |
 | Keyword Research | 已实现 | ideas/overview/SERP weakness/competitors 端点存在；付费实时路径未触发 |
 | Keyword Mapping | 已实现 | 已区分 SERP 观察和缓存写入时间，提供复核原因，隔离浏览器已验证。真实页面映射与冲突仍需人工核验。 |
 | Topical Map | 部分实现 | 词汇候选与已核验页面分开。旧版计划的未知意图和 CSV 已经三种视口下载验证；真实 URL 映射仍需 SERP 或人工证据。 |
