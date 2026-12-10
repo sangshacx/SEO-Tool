@@ -24,7 +24,7 @@ PR #1–#6 依次叠加，与当前开发分支的共同祖先为 `68f39da`。#6
 | PR | 当前已有能力 | 独立采纳目标和依赖 |
 |---|---|---|
 | #1 | 环境停用开关、单次付费确认、D1 记账和 Dashboard 刷新协调 | 对比 `src/server/ledger.js` 和 `policy.js` 的预算预留、结算和并发去重，再以当前 `api_usage` 和现有租约为基础设计。旧分支的通用代理请求、页面和数据契约与 V3 不同。 |
-| #2 | 现有关键词研究、缓存分页、CSV、关键词映射和内容工作区 | 优先评估本地 XLSX 导入和验证逻辑，检查 `public/js/keywords/files.js`、`xlsx-worker.js` 及文件和测试夹具。词频、聚类、导出接入前对齐当前站点和市场范围。 |
+| #2 | 现有关键词研究、缓存分页、CSV、关键词映射和内容工作区。Content Plan 已接入同版本 XLSX 解析器。 | 保留本地工作表导入与站点市场隔离。词频、聚类及 XLSX 导出仍需对齐当前工作区的数据范围。 |
 | #3 | V3 已有 GSC OAuth、属性映射、分区同步、存储和表现报表 | 使用当前 OAuth 和 GSC 迁移。对比旧版站点地图与 URL 检查的交互，保留 V3 已有 URL Inspection 接口。按用户绑定账号属于独立数据模型工作。 |
 | #4 | 内容规划、主题候选、页面映射、WordPress 公开证据和文章简报 | 对比 `public/js/content/strategy.js` 的站点类型简报和 Markdown 大纲，复用已存在的市场、页面与证据口径。 |
 | #5 | AI Visibility、Prompt Tracker、GSC Generative AI 与页面证据 | 优先评估 `public/js/geo/observations.js` 的手工答案样本导入、提及和引用分母。保留人工样本来源，与在线观测分开。 |

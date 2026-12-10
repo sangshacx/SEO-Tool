@@ -6,6 +6,8 @@
 
 ### Added
 
+- Content Plan 支持从 XLSX 工作表本地导入关键词，按当前站点和市场保存并跳过重复项或明显不匹配的行。
+
 - Opportunity Center 可展开首选建议、行动队列和页面机会的来源、市场、缓存时间及实际使用的 GSC 日期范围。
 
 - Top Pages 和 Position Changes 增加加载样本的本地排序、当前页 CSV 和全部已加载匹配项 CSV，并区分供应商总量、加载条数和筛选结果。

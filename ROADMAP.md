@@ -14,7 +14,7 @@
 ## P1：核心分析可用性
 
 - Organic Keywords、Organic Competitors、Top Pages、Provider History 的累计排名已统一缺失口径。Top Pages 和 Position Changes 已覆盖深样本排序、分页和 CSV 导出，跨市场真实缓存样本对账仍待完成。
-- Keywords/Mapping/Topical Map：多国家多语言、意图与聚类证据、映射冲突、批量导出。
+- Keywords/Mapping/Topical Map：已接入 Content Plan 本地 XLSX 关键词导入。继续核查多国家多语言、意图与聚类证据、映射冲突和批量导出。
 - Backlinks/Referring Domains/Gap：缓存优先、来源证据、丢失/新增历史、导出与外联工作流。
 - Competitors/Opportunities：继续统一筛选与优先级解释。Opportunity Center 已能展开建议依据，下一步用授权的真实缓存逐条复核。
 - GSC：OAuth 安全、属性范围、增量同步、查询/页面/国家/设备维度与数据延迟说明。

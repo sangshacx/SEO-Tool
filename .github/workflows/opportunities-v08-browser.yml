@@ -170,6 +170,41 @@ jobs:
                   mapping.get_by_role("checkbox").first.uncheck()
                   assert "选择已改变，请重新分析" in mapping.text_content()
                   assert "两次 SERP 观察相差超过 3 天" not in mapping.text_content()
+                  workbook=page.evaluate("""async()=>{
+                      const {writeSheet}=await import('/vendor/keyword-xlsx.js');
+                      const market=window.seoProV2MarketContext.get();
+                      const scope=[market.domain,market.location_code,market.language_code.toLowerCase()].join(':');
+                      const cells=rows=>rows.map(row=>row.map(value=>({type:String,value})));
+                      const file=await writeSheet([
+                          {sheet:'Ignore',data:cells([['Keyword'],['ignore-first-sheet']])},
+                          {sheet:'Import',data:cells([
+                              ['关键词','Market Scope'],['imported-membrane',scope],['roof',scope],['wrong-market','other.example:2840:en']
+                          ])}
+                      ]).toBlob();
+                      return Array.from(new Uint8Array(await file.arrayBuffer()));
+                  }""")
+                  workbook_api=[]
+                  page.on("request",lambda event:workbook_api.append(event.url) if "/api/" in event.url else None)
+                  page.locator('.plan-import summary').click()
+                  page.locator("#planXlsxFile").set_input_files({"name":"scope.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":bytes(workbook)})
+                  page.locator("#planXlsxSheet").fill("2")
+                  page.locator("#planXlsxSubmit").click()
+                  page.wait_for_function("document.querySelector('#planXlsxStatus').textContent.includes('已添加 1 个')")
+                  assert "重复 1 个 · 市场不匹配 1 个" in page.locator("#planXlsxStatus").text_content()
+                  plan_rows=page.locator("#planBody .keywordcell").all_text_contents()
+                  assert sorted(plan_rows)==["imported-membrane","membrana test","roof"]
+                  assert workbook_api==[]
+                  old_market=page.evaluate("()=>{const c=window.seoProV2MarketContext;const old=c.get();c.set({...old,domain:'import-other.example'});return old}")
+                  assert page.locator("#planBody .keywordcell").count()==0
+                  page.evaluate("old=>window.seoProV2MarketContext.set(old)",old_market)
+                  assert "imported-membrane" in page.locator("#planBody .keywordcell").all_text_contents()
+                  with page.expect_download() as plan_csv:
+                      page.locator("#exportPlan").click()
+                  with plan_csv.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      exported_plan=list(csv.DictReader(stream))
+                  imported_row=next(row for row in exported_plan if row["Keyword"]=="imported-membrane")
+                  assert imported_row["Input Source"]=="xlsx" and imported_row["Priority"]==""
+                  assert imported_row["Market Scope"].startswith("topics.example:")
                   gsc_requests=[]
                   gsc_coverage={"days":4}
                   def generative_route(r):

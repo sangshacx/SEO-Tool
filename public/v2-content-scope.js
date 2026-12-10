@@ -21,6 +21,30 @@ export function topicCandidateIntent(keyword, items) {
   return KNOWN_INTENTS.has(value) ? value : null;
 }
 
+function contentCsv(headers, rows) {
+  const cell = (value) => {
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    const text = String(value ?? "");
+    const safe = /^(?:\s*[=+\-@]|\s*[\t\r\n])/.test(text) ? "'" + text : text;
+    return '"' + safe.replaceAll('"', '""') + '"';
+  };
+  return [headers, ...rows].map((row) => row.map(cell).join(",")).join("\r\n");
+}
+
+export function contentPlanCsv(items, scope) {
+  const headers = [
+    "Keyword", "Page Type", "Funnel", "Priority", "Content Direction", "Status", "Brief Ready",
+    "Working Title", "Slug", "Primary CTA", "Cluster ID", "Cluster Role", "Manual Target URL",
+    "Market Scope", "Input Source",
+  ];
+  const rows = items.map(item => [
+    item.keyword, item.page_type, item.funnel, item.priority, item.angle, item.status,
+    item.brief ? "Yes" : "No", item.brief?.working_title, item.brief?.slug, item.brief?.primary_cta,
+    item.cluster_id, item.cluster_role, item.target_url, scope.key, item.source,
+  ]);
+  return contentCsv(headers, rows);
+}
+
 export function topicCandidateCsv(plan, items, scope) {
   const headers = [
     "Cluster", "Cluster ID", "Candidate Role", "Keyword", "Recorded Intent", "Priority",
@@ -35,11 +59,5 @@ export function topicCandidateCsv(plan, items, scope) {
     "lexical_topic_candidates_only", "not_verified", scope.domain, scope.location_code, scope.language_code,
     plan.version, plan.generated_at,
   ]));
-  const cell = (value) => {
-    if (typeof value === "number" && Number.isFinite(value)) return String(value);
-    const text = String(value ?? "");
-    const safe = /^(?:\s*[=+\-@]|\s*[\t\r\n])/.test(text) ? "'" + text : text;
-    return '"' + safe.replaceAll('"', '""') + '"';
-  };
-  return [headers, ...rows].map((row) => row.map(cell).join(",")).join("\r\n");
+  return contentCsv(headers, rows);
 }
