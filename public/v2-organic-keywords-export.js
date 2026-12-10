@@ -15,6 +15,10 @@ function csvCell(value) {
   return '"' + safeText.replaceAll('"', '""') + '"';
 }
 
+export function encodeCsvRows(records) {
+  return records.map(record => record.map(csvCell).join(",")).join("\r\n");
+}
+
 function reportCsv(rows, columns, valuesFor, {
   target, market, source, capturedAt, depth, cacheDepth, providerTotal,
   scope, page, loadedCount, matchCount,
@@ -24,8 +28,7 @@ function reportCsv(rows, columns, valuesFor, {
     source, capturedAt, depth, cacheDepth, loadedCount, matchCount, rows.length, providerTotal, scope, page,
   ];
   const records = rows.map(row => [...valuesFor(row), ...provenance]);
-  return [[...columns, ...PROVENANCE_COLUMNS], ...records]
-    .map(record => record.map(csvCell).join(",")).join("\r\n");
+  return encodeCsvRows([[...columns, ...PROVENANCE_COLUMNS], ...records]);
 }
 
 export function organicKeywordCsv(rows, metadata) {

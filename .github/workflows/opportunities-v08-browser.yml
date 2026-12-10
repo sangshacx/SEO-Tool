@@ -710,6 +710,86 @@ jobs:
                   assert history_path.count("M")==2 and "L" not in history_path
                   assert "1 个记录缺少此指标" in organic.locator("[data-v2-history-chart-meta]").text_content()
                   page.locator("#organic-test").evaluate("(root)=>root.remove()")
+                  page.evaluate("""async()=>{
+                      const {createOrganicIntelligenceWorkspace,mountOrganicIntelligence}=await import('/v2-organic-intelligence.js');
+                      const {createMarketContext}=await import('/v2-market-context.js');
+                      const root=document.createElement('div');root.id='gsc-export-fixture';document.body.append(root);
+                      root.append(createOrganicIntelligenceWorkspace());
+                      const context=createMarketContext({domain:'own.example',location_code:2840,language_code:'en'});
+                      const pending=[], calls=[];
+                      const close=mountOrganicIntelligence({root,context,fetchImpl:(url,init)=>{
+                          calls.push([url,init?.method??'GET']);
+                          if(url==='/api/v2/gsc/status')return Promise.resolve(Response.json({ok:true,data:{connected:true,mappings:[]}}));
+                          return new Promise(resolve=>pending.push({params:new URL(url,location.href).searchParams,resolve}));
+                      }});
+                      window.gscExport={
+                          requests:()=>calls.slice(),
+                          count:()=>pending.length,
+                          switchSite:()=>context.set({...context.get(),domain:'other.example'}),
+                          resolve:(index,rows)=>{
+                              const {params,resolve}=pending[index];
+                              const days=Number(params.get('days'));
+                              resolve(Response.json({ok:true,data:{
+                                  site_domain:params.get('site_domain'),view:params.get('view'),latest_date:'2026-12-06',
+                                  window:{current_start:'2026-11-09',current_end:'2026-12-06'},
+                                  coverage:{current_days:6,previous_days:0,requested_days:days},summary:{requested_days:days},
+                                  disclaimer:'Stored sample may be incomplete.',rows
+                              }}));
+                          },
+                          close:()=>{close();root.remove();}
+                      };
+                  }""")
+                  report=page.locator("#gsc-export-fixture")
+                  export_button=report.locator("[data-v2-gsc-performance-export]")
+                  report.locator('[data-v2-organic-tab="gsc"]').click()
+                  page.wait_for_function("window.gscExport.count()===1")
+                  assert export_button.is_disabled()
+                  report.locator("[data-v2-gsc-performance-days]").select_option("7")
+                  page.wait_for_function("window.gscExport.count()===2")
+                  page.evaluate("""()=>gscExport.resolve(1,[{primary_key:'防水',clicks:0,impressions:25,ctr:0,position:null}])""")
+                  export_button.wait_for()
+                  report.get_by_text("防水",exact=True).wait_for()
+                  page.evaluate("""()=>gscExport.resolve(0,[{primary_key:'stale-28-day-query'}])""")
+                  page.evaluate("new Promise(requestAnimationFrame)")
+                  assert "stale-28-day-query" not in report.locator("[data-v2-gsc-performance-body]").text_content()
+                  calls_before_download=page.evaluate("gscExport.requests()")
+                  with page.expect_download() as gsc_csv:
+                      export_button.click()
+                  assert gsc_csv.value.suggested_filename=="gsc-own.example-queries-2026-12-06.csv"
+                  with gsc_csv.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      query_row=next(csv.DictReader(stream))
+                  assert query_row["Query"]=="防水" and query_row["Clicks"]=="0" and query_row["Position"]==""
+                  assert query_row["Requested Days"]=="7" and query_row["Stored Current Days"]=="6"
+                  assert query_row["Source"]=="Google Search Console" and query_row["Storage"]=="D1"
+                  assert page.evaluate("gscExport.requests()")==calls_before_download
+                  report.locator('[data-v2-gsc-performance-view="pages"]').click()
+                  assert export_button.is_disabled()
+                  page.wait_for_function("window.gscExport.count()===3")
+                  page.evaluate("""()=>gscExport.resolve(2,[{primary_key:'https://own.example/a/'},{primary_key:'https://own.example/b/'}])""")
+                  drill=report.locator("[data-v2-gsc-page-queries]")
+                  drill.first.click()
+                  page.wait_for_function("window.gscExport.count()===4")
+                  drill.last.click()
+                  page.wait_for_function("window.gscExport.count()===5")
+                  page.evaluate("""()=>gscExport.resolve(4,[{primary_key:'current-page-query',clicks:1}])""")
+                  report.get_by_text("current-page-query",exact=True).wait_for()
+                  page.evaluate("""()=>gscExport.resolve(3,[{primary_key:'stale-page-query'}])""")
+                  with page.expect_download() as drill_csv:
+                      report.locator("[data-v2-gsc-page-query-export]").click()
+                  with drill_csv.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      drill_row=next(csv.DictReader(stream))
+                  assert drill_row["Page Filter"]=="https://own.example/b/" and drill_row["Query"]=="current-page-query"
+                  report.locator("[data-v2-gsc-page-query-close]").click()
+                  page.screenshot(path=f"/tmp/gsc-export-{width}.png",full_page=True)
+                  report.locator('[data-v2-gsc-performance-view="cannibalization"]').click()
+                  page.wait_for_function("window.gscExport.count()===6")
+                  page.evaluate("gscExport.switchSite()")
+                  page.evaluate("""()=>gscExport.resolve(5,[{query:'stale-other-site-query'}])""")
+                  page.evaluate("new Promise(requestAnimationFrame)")
+                  assert export_button.is_disabled()
+                  assert "stale-other-site-query" not in report.locator("[data-v2-gsc-performance-body]").text_content()
+                  assert all(method=="GET" for _,method in page.evaluate("gscExport.requests()"))
+                  page.evaluate("gscExport.close()")
                   page.locator(".v2-app-shell").evaluate("(shell)=>shell.hidden=false")
                   assert not errors,errors
                   page.screenshot(path=f"/tmp/evidence-{width}.png",full_page=True)
@@ -775,5 +855,6 @@ jobs:
             /tmp/organic-*.png
             /tmp/opportunities-*.png
             /tmp/gsc-coverage-*.png
+            /tmp/gsc-export-*.png
             /tmp/geo-observations-*.png
             /tmp/domain-*.png

@@ -1,5 +1,11 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-10：GSC Performance CSV 导出
+
+- Queries、Pages、Potential Cannibalization 及单页 Page Queries 支持下载当前已加载的最多 100 行。CSV 保留站点、GSC/D1 来源、实际日期、当前及对比期覆盖天数、限制说明和导出范围。GSC 使用全国家数据，搜索语言不可用；未提供的指标留空。
+- 保存当前视图的报表快照，切站、切视图、清空或改选日期时禁用过期导出。单页钻取切换时丢弃迟到响应。下载在浏览器内生成，不要求额外数据请求。
+- 沿用当前 GSC OAuth、属性映射、技术诊断中的 URL Inspection。PR #3 早于这些代码，其站点地图只读列表仍待独立接入与真实 OAuth 验证。当前断网全仓测试 743/743。隔离浏览器证据含报表和单页 CSV 下载验证。
+
 ## 2026-12-10：本机 MCP 入口
 
 - 对照 PR #6 的工具发现和调用契约，先实现本机 stdio，复用 V3 Content Brief 与 Content Clusters 的输入验证和输出。README 含客户端配置示例。
