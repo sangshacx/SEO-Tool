@@ -239,6 +239,47 @@ jobs:
                   assert len(page.evaluate("window.aiSwitch.requests()"))==2
                   assert page.evaluate("window.aiSwitch.requests()[1].allow_live_request") is True
                   page.evaluate("window.aiSwitch.cleanup()")
+                  page.evaluate("""(async()=>{
+                      const {createAiVisibilityWorkspace,mountAiVisibility}=await import('/v2-ai-visibility.js');
+                      const {createMarketContext}=await import('/v2-market-context.js');
+                      const root=document.createElement('div'); root.id='prompt-scope-fixture'; document.body.append(root);
+                      root.append(createAiVisibilityWorkspace());
+                      const context=createMarketContext({domain:'first.example',location_code:2840,language_code:'en'});
+                      const lists=[], tests=[];
+                      const json=data=>new Response(JSON.stringify({ok:true,data}));
+                      const cleanup=mountAiVisibility({root,context,fetchImpl:(url,init)=>{
+                          const path=new URL(url,location.href).pathname;
+                          if(path==='/api/v2/ai/prompt-models')return Promise.resolve(json({models:[{model_name:'fixture-model',web_search_supported:true}]}));
+                          if(path==='/api/v2/ai/prompt-tracker')return new Promise(resolve=>lists.push(resolve));
+                          if(path==='/api/v2/ai/prompt-test')return new Promise(resolve=>tests.push({resolve,body:JSON.parse(init.body)}));
+                          return Promise.resolve(new Response('{"ok":false}',{status:503}));
+                      }});
+                      window.promptScope={
+                          site:domain=>context.set({...context.get(),domain}),
+                          list:(i,name)=>lists[i](json({items:[{id:i+1,name,prompt:'fixture',platform:'chat_gpt',model_name:'fixture-model'}]})),
+                          answer:i=>tests[i].resolve(json({answer:'Stale fixture answer'})),
+                          requests:()=>tests.map(({body})=>body),
+                          cleanup:()=>{cleanup();root.remove();}
+                      };
+                  })()""")
+                  prompt_scope=page.locator("#prompt-scope-fixture")
+                  page.evaluate("window.promptScope.site('second.example')")
+                  page.evaluate("window.promptScope.list(1,'Second site prompt')")
+                  prompt_scope.get_by_text("Second site prompt",exact=True).wait_for()
+                  page.evaluate("window.promptScope.list(0,'Stale first prompt')")
+                  page.evaluate("new Promise(requestAnimationFrame)")
+                  assert "Stale first prompt" not in prompt_scope.text_content()
+                  prompt_text=prompt_scope.locator("[data-v2-ai-prompt-text]")
+                  prompt_text.fill("Initial fixture prompt")
+                  prompt_scope.locator("[data-v2-ai-allow-paid]").check()
+                  prompt_scope.locator("[data-v2-ai-prompt-run]").click()
+                  assert not prompt_scope.locator("[data-v2-ai-allow-paid]").is_checked()
+                  prompt_text.fill("Edited fixture prompt")
+                  page.evaluate("window.promptScope.answer(0)")
+                  prompt_scope.locator("[data-v2-ai-prompt-run]").click()
+                  assert not prompt_scope.locator("[data-v2-ai-prompt-result]").is_visible()
+                  assert len(page.evaluate("window.promptScope.requests()"))==1
+                  page.evaluate("window.promptScope.cleanup()")
                   gap_calls=[]
                   def gap_route(r):
                       b=r.request.post_data_json;gap_calls.append(b);off=b["offset"]
