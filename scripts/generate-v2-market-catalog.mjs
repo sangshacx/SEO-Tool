@@ -108,6 +108,10 @@ const generatedFiles = new Map([
 const checkOnly = process.argv.slice(2).includes("--check");
 const unknownArguments = process.argv.slice(2).filter((argument) => argument !== "--check");
 
+function normalizeNewlines(value) {
+  return value.replaceAll("\r\n", "\n");
+}
+
 if (unknownArguments.length) {
   throw new Error(`Unknown argument(s): ${unknownArguments.join(", ")}`);
 }
@@ -115,7 +119,7 @@ if (unknownArguments.length) {
 if (checkOnly) {
   const staleFiles = [];
   for (const [path, content] of generatedFiles) {
-    if (await readFile(path, "utf8") !== content) staleFiles.push(path);
+    if (normalizeNewlines(await readFile(path, "utf8")) !== normalizeNewlines(content)) staleFiles.push(path);
   }
   if (staleFiles.length) {
     throw new Error(`Generated market catalog is stale: ${staleFiles.join(", ")}`);

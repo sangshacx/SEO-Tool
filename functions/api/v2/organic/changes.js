@@ -1,3 +1,4 @@
+import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
 import {
   RankedKeywordsProviderError,
   RANKED_KEYWORD_DEPTHS,
@@ -5,9 +6,8 @@ import {
   normalizeRankedKeywordsTarget,
 } from "../../../../src/v2/providers/dataforseo-ranked-keywords.js";
 import {
-  organicKeywordsCacheCandidates,
   buildOrganicKeywordsCacheKey,
-  projectOrganicKeywordsDepth,
+  readOrganicKeywordsCache,
 } from "../../../../src/v2/organic/organic-keywords-cache.js";
 import { buildOrganicPositionChanges } from "../../../../src/v2/organic/organic-position-changes.js";
 import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
@@ -40,20 +40,6 @@ async function logUsage(env, values) {
       error: error instanceof Error ? error.message : String(error),
     }));
   }
-}
-
-async function readHierarchicalCache(cache, input) {
-  for (const candidate of organicKeywordsCacheCandidates(input)) {
-    const entry = await cache.get(candidate.key, "json");
-    if (!entry) continue;
-    const data = entry && typeof entry === "object" && Object.hasOwn(entry, "data") ? entry.data : entry;
-    return {
-      data: buildOrganicPositionChanges(projectOrganicKeywordsDepth(data, input.depth)),
-      cachedAt: entry?.cached_at ?? data?.generated_at ?? null,
-      cachedFromDepth: candidate.depth,
-    };
-  }
-  return null;
 }
 
 export async function onRequestPost({ request, env }) {
@@ -91,7 +77,7 @@ export async function onRequestPost({ request, env }) {
     historicalSerpMode: "all",
     depth,
   };
-  const cached = await readHierarchicalCache(env.CACHE, cacheInput);
+  const cached = await readOrganicKeywordsCache(env.CACHE, cacheInput);
   if (cached) {
     await logUsage(env, {
       requestId, taskCount: 0, resultCount: cached.data.items?.length ?? 0,
@@ -99,7 +85,7 @@ export async function onRequestPost({ request, env }) {
       durationMs: Date.now() - startedAt,
     });
     return json({
-      ok: true, data: cached.data,
+      ok: true, data: buildOrganicPositionChanges(cached.data),
       meta: {
         request_id: requestId, cached: true, cached_at: cached.cachedAt,
         cached_from_depth: cached.cachedFromDepth, requested_depth: depth,
@@ -118,6 +104,9 @@ export async function onRequestPost({ request, env }) {
   }
 
   try {
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
+
     const provider = await fetchRankedKeywords({
       login: env.DATAFORSEO_LOGIN,
       password: env.DATAFORSEO_PASSWORD,

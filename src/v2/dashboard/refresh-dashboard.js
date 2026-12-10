@@ -15,6 +15,12 @@ import {
 import { backlinkGapCacheKey, backlinkSnapshotCacheKey } from "../backlinks/domain.js";
 import { fetchBacklinkGap } from "../providers/dataforseo-backlink-gap.js";
 import { fetchBacklinkSummary } from "../providers/dataforseo-backlinks.js";
+import { normalizeCompetitorSnapshotResult } from "../providers/dataforseo-competitor-snapshot.js";
+import {
+  DATAFORSEO_DISABLED_CODE,
+  DATAFORSEO_DISABLED_MESSAGE,
+  isDataForSeoDisabled,
+} from "../providers/dataforseo-switch.js";
 import { readBoundedJson } from "../providers/bounded-json.js";
 import { recordBacklinkSnapshot } from "../storage/backlink-history.js";
 import { recordApiUsage } from "../storage/keyword-overview.js";
@@ -29,6 +35,7 @@ import {
 
 const INFLIGHT = new Map();
 const COMPETITOR_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60;
+const DASHBOARD_SAMPLE_LIMIT = 10;
 const KEYWORD_GAP_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60;
 const BACKLINK_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60;
 const DEFAULT_LEASE_MS = 60 * 1000;
@@ -125,34 +132,6 @@ function backlinksSnapshotModule(scope, payload, updatedAt, source) {
   };
 }
 
-function normalizeCompetitorSnapshotResult(result, domain) {
-  const organic = result?.metrics?.organic ?? {};
-  const topKeywords = (result?.items ?? []).map((item) => {
-    const data = item.keyword_data ?? {};
-    const info = data.keyword_info ?? {};
-    const serp = item.ranked_serp_element?.serp_item ?? {};
-    return {
-      keyword: data.keyword ?? null,
-      position: serp.rank_group ?? null,
-      search_volume: info.search_volume ?? null,
-      keyword_difficulty: data.keyword_properties?.keyword_difficulty ?? null,
-      cpc_usd: info.cpc ?? null,
-      intent: data.search_intent_info?.main_intent ?? null,
-      ranking_url: serp.url ?? null,
-      estimated_traffic: item.etv ?? serp.etv ?? null,
-    };
-  }).filter((item) => item.keyword);
-  return {
-    domain,
-    organic: {
-      estimated_monthly_traffic: organic.etv ?? null,
-      ranked_keywords: organic.count ?? result?.total_count ?? null,
-      estimated_paid_traffic_cost_usd: organic.estimated_paid_traffic_cost ?? null,
-    },
-    top_keywords: topKeywords,
-  };
-}
-
 async function fetchCompetitorSnapshotLive(env, scope, domain, signal) {
   if (!env.DATAFORSEO_LOGIN || !env.DATAFORSEO_PASSWORD) {
     throw Object.assign(new Error("PROVIDER_CREDENTIALS_MISSING"), {
@@ -174,7 +153,7 @@ async function fetchCompetitorSnapshotLive(env, scope, domain, signal) {
       item_types: ["organic"],
       ignore_synonyms: true,
       include_clickstream_data: false,
-      limit: 10,
+      limit: DASHBOARD_SAMPLE_LIMIT,
       order_by: ["ranked_serp_element.serp_item.rank_group,asc", "keyword_data.keyword_info.search_volume,desc"],
       tag: "seo-pro-v2-dashboard-organic",
     }]),
@@ -190,7 +169,7 @@ async function fetchCompetitorSnapshotLive(env, scope, domain, signal) {
     });
   }
   return {
-    data: normalizeCompetitorSnapshotResult(task?.result?.[0], domain),
+    data: normalizeCompetitorSnapshotResult(task?.result?.[0], domain, DASHBOARD_SAMPLE_LIMIT),
     task_count: Number.isInteger(payload?.tasks_count) ? payload.tasks_count : null,
     actual_cost_usd: numberOrNull(payload?.cost) ?? numberOrNull(task?.cost),
     result_count: Number.isInteger(task?.result_count) ? task.result_count : task?.result?.length ?? 0,
@@ -385,6 +364,9 @@ function createAttemptTracker({ env, requestId, leaseGuard }) {
     countFor,
     warningFor,
     async provider(moduleId, call) {
+      if (isDataForSeoDisabled(env)) {
+        throw Object.assign(new Error(DATAFORSEO_DISABLED_MESSAGE), { code: DATAFORSEO_DISABLED_CODE });
+      }
       let attempted = false;
       let started;
       try {
@@ -853,6 +835,8 @@ export async function refreshDashboard({
     return zeroCostFailure(503, "BINDING_MISSING", "Preview dashboard bindings are not configured.", scope);
   }
   const dependencies = defaultDependencies(dependencyOverrides);
+  const dataForSeoDisabled = isDataForSeoDisabled(env);
+  const allowedLiveModules = dataForSeoDisabled ? new Set() : confirmedLiveModules;
 
   let preflight;
   try {
@@ -861,11 +845,14 @@ export async function refreshDashboard({
   } catch {
     return zeroCostFailure(503, "DASHBOARD_CACHE_STATE_UNAVAILABLE", "Dashboard refresh state is temporarily unavailable.", scope);
   }
-  if (liveConfirmationMissing(preflight.modules, confirmedLiveModules)) {
+  if (liveConfirmationMissing(preflight.modules, allowedLiveModules)) {
+    if (dataForSeoDisabled) {
+      return zeroCostFailure(503, DATAFORSEO_DISABLED_CODE, DATAFORSEO_DISABLED_MESSAGE, scope, preflight.modules);
+    }
     return zeroCostFailure(409, "LIVE_REQUEST_CONFIRMATION_REQUIRED", "One or more selected modules require live confirmation.", scope, preflight.modules);
   }
 
-  const authorizationKey = [...confirmedLiveModules].sort().join(",");
+  const authorizationKey = dataForSeoDisabled ? "provider-disabled" : [...confirmedLiveModules].sort().join(",");
   const flightKey = `${dashboardScopeCacheKey(scope)}:${selectedModules.join(",")}:${authorizationKey}`;
   return runWithSingleFlight(flightKey, async () => {
     const leaseKey = `dashboard-refresh:${dashboardScopeCacheKey(scope)}`;
@@ -889,14 +876,17 @@ export async function refreshDashboard({
       } catch {
         return zeroCostFailure(503, "DASHBOARD_CACHE_STATE_UNAVAILABLE", "Dashboard refresh state is temporarily unavailable.", scope);
       }
-      if (liveConfirmationMissing(postLock.modules, confirmedLiveModules)) {
+      if (liveConfirmationMissing(postLock.modules, allowedLiveModules)) {
+        if (dataForSeoDisabled) {
+          return zeroCostFailure(503, DATAFORSEO_DISABLED_CODE, DATAFORSEO_DISABLED_MESSAGE, scope, postLock.modules);
+        }
         return zeroCostFailure(409, "LIVE_REQUEST_CONFIRMATION_REQUIRED", "One or more selected modules require live confirmation.", scope, postLock.modules);
       }
       const leaseGuard = createLeaseGuard({ db: env.DB, leaseKey, requestId, now, dependencies });
       return await runDefaultRefreshDashboard({
         scope,
         selectedModules,
-        confirmedLiveModules,
+        confirmedLiveModules: allowedLiveModules,
         env,
         requestId,
         now,

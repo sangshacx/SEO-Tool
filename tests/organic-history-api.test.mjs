@@ -51,7 +51,7 @@ test("Provider History reuses a deeper cache at zero cost", async (context) => {
   globalThis.fetch=async()=>{throw new Error("provider must not execute");};
   const { d1 }=await dashboardDatabase();
   const key=buildOrganicHistoryCacheKey({target:"example.com",locationCode:2840,languageCode:"en",months:60});
-  const points=Array.from({length:24},(_,index)=>({period:"2025-"+String(index+1).padStart(2,"0"),organic_keywords:index+1}));
+  const points=Array.from({length:24},(_,index)=>({period:"2025-"+String(index+1).padStart(2,"0"),organic_keywords:index+1,positions:{top_1:0,top_10:10}}));
   const cache=memoryCache({[key]:{data:{target:"example.com",months:60,date_from:"2021-10-01",date_to:"2026-09-19",points},cached_at:"2026-09-19T02:00:00.000Z"}});
   const response=await onRequestPost({
     request:postRequest({target:"example.com",location_code:2840,language_code:"en",months:12}),
@@ -63,6 +63,9 @@ test("Provider History reuses a deeper cache at zero cost", async (context) => {
   assert.equal(payload.meta.cached_from_months,60);
   assert.equal(payload.meta.actual_cost_usd,0);
   assert.equal(payload.data.points.length,12);
+  assert.equal(payload.data.points[0].positions.top_10,null);
+  assert.equal(payload.data.points[0].positions.top_1,null);
+  assert.equal(payload.data.summary.latest.top_10,null);
 });
 
 test("confirmed Provider History performs one paid request and caches the monthly result", async (context) => {
@@ -87,6 +90,7 @@ test("confirmed Provider History performs one paid request and caches the monthl
   assert.equal(payload.meta.actual_cost_usd,0.12);
   assert.equal(payload.meta.provider_requests,1);
   assert.equal(payload.data.points[0].positions.top_10,6);
+  assert.equal(payload.data.points[0].positions.top_100,null);
   assert.equal(calls,1);
   assert.equal(cache.writes.length,1);
 });

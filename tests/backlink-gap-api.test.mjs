@@ -226,7 +226,7 @@ test("stores a paid provider result and records its actual cost", async (context
   assert.equal(body.data.items[0].domain, "source.com");
   assert.equal(body.meta.cached, false);
   assert.equal(body.meta.actual_cost_usd, 0.02015);
-  assert.equal(cachedValue.items[0].opportunity.version, "backlink-gap-v0.1");
+  assert.equal(cachedValue.items[0].opportunity.version, "backlink-gap-v0.2");
   assert.equal(usageValues[3], "backlink_gap");
   assert.equal(usageValues[6], 0.02015);
   assert.equal(usageValues[7], 0);

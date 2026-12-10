@@ -1,0 +1,3 @@
+# V1.1 scope triage
+
+UI defaults to market-only DFS cache; explicit global GSC option. Legacy mixed API retained for compatibility with dashboard callers. No global GSC adjustment in market view; joint country/device remains separate. Hold explicit conflicting locale URL hints and unverified domain-shaped queries, not confirmed spam; root/unknown paths retained; aggregate page data may still include unrelated queries. Cross-locale overlap held for hreflang review in global view. AI evidence remains in AI workspace. Score snapshots versioned by scope. Responsive action table and source cards. No paid provider calls, no production release.

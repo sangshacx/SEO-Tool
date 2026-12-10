@@ -910,3 +910,11 @@
 @media(max-width:520px){
   .v2-ai-gsc-trendstrip{grid-template-columns:1fr}
 }
+
+.v2-ai-manual-geo summary{cursor:pointer;color:var(--text);font-weight:700}
+.v2-ai-manual-geo-form{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.v2-ai-manual-geo-form label,.v2-ai-manual-geo [data-geo-results]>label{display:grid;gap:5px;min-width:0}
+.v2-ai-manual-geo-form input,.v2-ai-manual-geo select{min-width:0;max-width:100%}
+.v2-ai-manual-geo td{max-width:330px;overflow-wrap:anywhere;white-space:normal}
+.v2-ai-manual-geo [data-geo-results]>details{margin-top:12px}
+@media(max-width:640px){.v2-ai-manual-geo-form{grid-template-columns:1fr}}

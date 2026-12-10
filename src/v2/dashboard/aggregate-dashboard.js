@@ -395,6 +395,7 @@ export async function aggregateDashboard({ db, cache, scope: inputScope }) {
     warnings,
     meta: {
       source: "d1",
+      snapshot_captured_at: latest.captured_at ?? null,
       updated_at: latest.captured_at ?? maxIso(DASHBOARD_MODULE_IDS.map((moduleId) => modules[moduleId]?.updated_at)),
       actual_cost_usd: 0,
       task_count: 0,

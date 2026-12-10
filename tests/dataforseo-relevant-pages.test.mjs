@@ -58,6 +58,8 @@ test("Relevant Pages provider requests organic-only pages and normalizes page me
   assert.equal(result.data.items[0].organic_keywords,25);
   assert.equal(result.data.items[0].positions.top_10,10);
   assert.equal(result.data.items[0].positions.top_20,20);
+  assert.equal(result.data.items[0].positions.top_50,null);
+  assert.equal(result.data.items[1].positions.top_1,0);
   assert.equal(result.data.items[0].changes.up,8);
   assert.equal(result.data.items[0].returned_traffic_share_percent,70);
   assert.match(result.data.disclaimer,/not the whole domain/);

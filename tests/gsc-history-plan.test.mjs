@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {dashboardDatabase,seedProfile} from "./dashboard-test-helpers.mjs";
+import {planGscHistory} from "../src/v2/storage/gsc-history-plan.js";
+import {completedGscSyncDates,recordGscSyncRun} from "../src/v2/storage/gsc-search-analytics.js";
+import {saveGscMapping} from "../src/v2/storage/gsc-connections.js";
+import {onRequestGet} from "../functions/api/v2/gsc/history-plan.js";
+import {onRequestPost} from "../functions/api/v2/gsc/sync.js";
+test("History plan isolates property, separates capped and missing, and limits next batch",async()=>{
+ const {d1}=await dashboardDatabase();await seedProfile(d1,{domain:"example.com"});
+ const site=await d1.prepare("SELECT id FROM site_profiles WHERE domain=?").bind("example.com").first();
+ const property="sc-domain:example.com",date="2026-09-16",now=new Date("2026-09-19T12:00:00Z");
+ const add=(sets,status,cap,truncated=[],p=property)=>recordGscSyncRun(d1,{site_profile_id:site.id,property:p,target_date:date,dimension_sets:sets,row_limit_per_set:cap,provider_requests:1,rows_received:0,rows_written:0,truncated_sets:truncated,status,started_at:date,completed_at:date});
+ await add(["query","page"],"success",1000,["page"]);
+ await add(["query_page"],"success",5000,[],"https://example.com/");
+ const p=await planGscHistory(d1,{siteId:site.id,property,days:90,rowLimit:2500,now});
+ assert.equal(p.total,270);assert.equal(p.counts.synced,1);assert.equal(p.counts.capped,1);assert.equal(p.counts.missing,268);assert.equal(p.next_batch.length,7);
+ assert.ok(p.next_batch.some(x=>x.dimension_set==="query_page"&&x.target_date===date));
+ assert.ok(!p.next_batch.some(x=>x.dimension_set==="query"&&x.target_date===date));
+ assert.equal((await completedGscSyncDates(d1,{siteProfileId:site.id,property,dates:[date],dimensionSets:["query_page"],minimumRowLimit:1000})).size,0);
+ await add(["query"],"error",5000);
+ const q=await planGscHistory(d1,{siteId:site.id,property,days:28,rowLimit:2500,now});assert.equal(q.counts.needs_higher_cap,1);assert.equal(q.counts.synced,0);
+});
+test("Read plan is cache-only; completed or remapped history partitions never call Google",async ctx=>{
+ const original=globalThis.fetch;let calls=0;globalThis.fetch=async()=>{calls++;throw Error("unexpected");};ctx.after(()=>globalThis.fetch=original);
+ const {d1}=await dashboardDatabase();await seedProfile(d1,{domain:"example.com"});await saveGscMapping(d1,{siteDomain:"example.com",property:"sc-domain:example.com",propertyType:"domain",permissionLevel:"siteOwner"});
+ const site=await d1.prepare("SELECT id FROM site_profiles WHERE domain=?").bind("example.com").first();
+ const property="sc-domain:example.com",date="2026-09-16";
+ await recordGscSyncRun(d1,{site_profile_id:site.id,property,target_date:date,dimension_sets:["query"],row_limit_per_set:1000,provider_requests:1,rows_received:0,rows_written:0,truncated_sets:[],status:"success",started_at:date,completed_at:date});
+ const headers={"cf-access-jwt-assertion":"test","content-type":"application/json"};
+ const r=await onRequestGet({request:new Request("https://preview.example/api/v2/gsc/history-plan?site_domain=example.com&days=90&joint=1",{headers}),env:{DB:d1}});
+ assert.equal((await r.json()).data.total,360);
+ const run=async expected_property=>onRequestPost({request:new Request("https://preview.example/api/v2/gsc/sync",{method:"POST",headers,body:JSON.stringify({site_domain:"example.com",expected_property,target_date:date,dimension_sets:["query"],row_limit_per_set:5000,backfill_days:1,history_partition:true})}),env:{DB:d1}});
+ assert.equal((await (await run(property)).json()).meta.provider_requests,0);
+ assert.equal((await run("https://example.com/")).status,409);assert.equal(calls,0);
+});

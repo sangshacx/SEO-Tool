@@ -1,3 +1,4 @@
+import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
 import { scoreKeywordPotential } from "../../../../src/v2/scoring/keyword-potential.js";
 import { recordApiUsage } from "../../../../src/v2/storage/keyword-overview.js";
 import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
@@ -112,6 +113,9 @@ function normalizeResult(result, competitorDomain, ownDomain) {
     competitor_domain: competitorDomain,
     own_domain: ownDomain,
     total_gap_keywords: result?.total_count ?? opportunities.length,
+    provider_total_gap_keywords: Number.isInteger(result?.total_count) ? result.total_count : null,
+    sample_limit: RESULT_LIMIT,
+    generated_at: new Date().toISOString(),
     opportunities,
   };
 }
@@ -163,11 +167,22 @@ export async function onRequestPost({ request, env }) {
     return json({
       ok: true,
       data: cached,
-      meta: { request_id: requestId, cached: true, actual_cost_usd: 0, result_count: cached.opportunities?.length ?? 0, cache_ttl_days: 7 },
+      meta: { request_id: requestId, cached: true, actual_cost_usd: 0, provider_requests: 0, cached_at: cached.generated_at ?? null, location_code: locationCode, language_code: languageCode, result_count: cached.opportunities?.length ?? 0, cache_ttl_days: 7 },
     });
   }
 
+  if (body?.allow_live_request !== true) {
+    return json({
+      ok: false,
+      error: { code: "LIVE_REQUEST_CONFIRMATION_REQUIRED", message: "No Keyword Gap cache for these domains and market. Confirm a live request to continue." },
+      meta: { request_id: requestId, cached: false, actual_cost_usd: 0, provider_requests: 0 },
+    }, 409);
+  }
+
   try {
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
+
     if (!env.DATAFORSEO_LOGIN || !env.DATAFORSEO_PASSWORD) {
       throw new Error("PROVIDER_CREDENTIALS_MISSING");
     }
@@ -220,7 +235,7 @@ export async function onRequestPost({ request, env }) {
     return json({
       ok: true,
       data,
-      meta: { request_id: requestId, cached: false, actual_cost_usd: cost, result_count: data.opportunities.length, cache_ttl_days: 7 },
+      meta: { request_id: requestId, cached: false, actual_cost_usd: cost, provider_requests: 1, cached_at: data.generated_at, location_code: locationCode, language_code: languageCode, result_count: data.opportunities.length, cache_ttl_days: 7 },
     });
   } catch (error) {
     const code = error?.message === "PROVIDER_CREDENTIALS_MISSING" ? error.message : "KEYWORD_GAP_FAILED";

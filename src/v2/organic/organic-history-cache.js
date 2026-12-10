@@ -1,4 +1,5 @@
 import { normalizeOrganicHistoryDomain, ORGANIC_HISTORY_MONTHS } from "../providers/dataforseo-organic-history.js";
+import { readCachedPositionCounts } from "../providers/dataforseo-position-counts.js";
 
 export function buildOrganicHistoryCacheKey({
   target,
@@ -40,6 +41,8 @@ export function projectOrganicHistoryMonths(data, months) {
     months: requested,
     date_from: points[0]?.period ? points[0].period + "-01" : data?.date_from ?? null,
     returned_count: points.length,
-    points,
+    points: points.map(point => point?.positions ? {
+      ...point, positions: readCachedPositionCounts(point.positions, data.position_count_method),
+    } : point),
   };
 }

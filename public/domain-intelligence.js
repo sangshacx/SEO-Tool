@@ -1,3 +1,5 @@
+import { describeAddressEvidence } from "./domain-intelligence-evidence.js";
+
 const $=id=>document.getElementById(id);
 let results=[],stopped=false;
 const date=v=>v?String(v).slice(0,10):"未知";
@@ -9,7 +11,8 @@ function details(parent,title,value){const d=document.createElement("details"),s
 function render(item){
  const tr=document.createElement("tr");const r=item.rdap?.data??{},dns=item.dns?.data?.items??[],a=item.archive?.data;
  td(tr,item.domain);const regCell=td(tr,item.rdap?.ok?date(r.registration):"查询失败",item.rdap?.ok?"":"bad");if(!item.rdap?.ok)details(regCell,"失败原因",item.rdap?.error??item.error??"未返回 RDAP 数据");td(tr,age(r.ageDays));td(tr,date(r.expiration));td(tr,r.expiresInDays,Number.isFinite(r.expiresInDays)&&r.expiresInDays<=90?(r.expiresInDays<0?"bad":"warn"):"");td(tr,r.registrar);
- const d=td(tr,dns.filter(x=>["A","AAAA"].includes(x.type)).flatMap(x=>x.records.map(y=>y.data)).join(", ")||(item.dns?.ok?"无 A/AAAA 记录":"查询失败"),item.dns?.ok?"":"bad");if(!item.dns?.ok)details(d,"失败原因",item.dns?.error??item.error??"未返回 DNS 数据");
+ const address=describeAddressEvidence(item.dns);
+ const d=td(tr,address.label,address.status==="lookup_failed"?"bad":"");if(!item.dns?.ok)details(d,"失败原因",item.dns?.error??item.error??"未返回 DNS 数据");
  if(dns.length)details(d,"全部 DNS 记录",dns.map(x=>x.type+" ("+(x.source??"") +" "+x.status+")\n"+(x.records.map(y=>y.data+" · TTL "+y.ttl).join("\n")||x.error||"无记录")).join("\n\n"));
  const ac=td(tr,item.archive?.ok?(a?.available?snapshot(a):"未找到快照"):"查询失败",item.archive?.ok?"":"bad");if(!item.archive?.ok)details(ac,"失败原因",item.archive?.error??item.error??"未返回历史数据");
  const l=td(tr,"");l.className="links";
@@ -23,8 +26,8 @@ function render(item){
 }
 function csvCell(v){let s=String(v??"");if(/^[\s]*[=+\-@\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
 $("csv").addEventListener("click",()=>{
- const headers=["domain","registration_utc","age_days","expiration_utc","expires_in_days","registrar","last_changed","dns_json","archive_snapshot","checked_at","rdap_source","rdap_error","archive_error","error"];
- const rows=results.map(x=>{const r=x.rdap?.data??{};return [x.domain,r.registration,r.ageDays,r.expiration,r.expiresInDays,r.registrar,r.changed,JSON.stringify(x.dns?.data?.items??[]),x.archive?.data?.timestamp,x.checkedAt,r.source,x.rdap?.error,x.archive?.error,x.error]});
+ const headers=["domain","registration_utc","age_days","expiration_utc","expires_in_days","registrar","last_changed","dns_json","archive_snapshot","checked_at","rdap_source","rdap_error","archive_error","error","dns_address_status","dns_error"];
+ const rows=results.map(x=>{const r=x.rdap?.data??{};return [x.domain,r.registration,r.ageDays,r.expiration,r.expiresInDays,r.registrar,r.changed,JSON.stringify(x.dns?.data?.items??[]),x.archive?.data?.timestamp,x.checkedAt,r.source,x.rdap?.error,x.archive?.error,x.error,describeAddressEvidence(x.dns).status,x.dns?.error]});
  const blob=new Blob(["\ufeff"+[headers,...rows].map(row=>row.map(csvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});
  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="domain-intelligence.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });

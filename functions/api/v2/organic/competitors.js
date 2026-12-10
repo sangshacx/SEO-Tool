@@ -1,3 +1,5 @@
+import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
+import { PROVIDER_POSITION_COUNT_METHOD } from "../../../../src/v2/providers/dataforseo-position-counts.js";
 import {
   OrganicCompetitorsProviderError,
   fetchOrganicCompetitors,
@@ -74,7 +76,12 @@ export async function onRequestPost({ request, env }) {
   const cached = await env.CACHE.get(cacheKey, "json");
   if (cached) {
     const raw = cached && typeof cached === "object" && Object.hasOwn(cached, "data") ? cached.data : cached;
-    const data = await enrichBusinessCompetitors(env.DB, raw);
+    const verified = raw.position_count_method === PROVIDER_POSITION_COUNT_METHOD ? raw : {
+      ...raw,
+      ...(raw.target_metrics ? { target_metrics: { ...raw.target_metrics, top_10: null } } : {}),
+      competitors: (raw.competitors ?? []).map(item => ({ ...item, top_10: null })),
+    };
+    const data = await enrichBusinessCompetitors(env.DB, verified);
     await logUsage(env, { requestId, taskCount: 0, resultCount: data.competitors?.length ?? 0, actualCostUsd: 0, cacheHit: true, status: "success", httpStatus: 200, durationMs: Date.now() - startedAt });
     return json({ ok: true, data, meta: { request_id: requestId, cached: true, cached_at: cached?.cached_at ?? raw?.generated_at ?? null, actual_cost_usd: 0, cache_ttl_days: 7, provider_requests: 0, duration_ms: Date.now() - startedAt } });
   }
@@ -88,6 +95,9 @@ export async function onRequestPost({ request, env }) {
   }
 
   try {
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
+
     const provider = await fetchOrganicCompetitors({
       login: env.DATAFORSEO_LOGIN,
       password: env.DATAFORSEO_PASSWORD,

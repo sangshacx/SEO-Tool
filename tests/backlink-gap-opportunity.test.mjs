@@ -46,12 +46,12 @@ test("scores a multi-competitor referring domain with transparent components", a
     nofollow_share_percent: 22.7,
     average_spam_score: 15,
     broken_backlinks: 2,
-    broken_share_percent: 1.8,
+    broken_share_percent: 1.9,
   });
   assert.deepEqual(item.opportunity, {
     score: 83,
     label: "High priority",
-    version: "backlink-gap-v0.1",
+    version: "backlink-gap-v0.2",
     components: {
       authority: 80,
       competitor_coverage: 100,

@@ -2,6 +2,7 @@ export const GSC_DIMENSION_SETS = Object.freeze({
   query: Object.freeze(["query"]),
   page: Object.freeze(["page"]),
   query_page: Object.freeze(["query", "page"]),
+  query_page_country_device: Object.freeze(["query","page","country","device"]),
   country: Object.freeze(["country"]),
   device: Object.freeze(["device"]),
 });

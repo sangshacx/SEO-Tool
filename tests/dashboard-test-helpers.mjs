@@ -9,6 +9,7 @@ const MIGRATIONS = [
   "0007_site_profiles.sql",
   "0008_site_dashboard_snapshots.sql",
   "0009_nullable_api_usage_task_count.sql",
+  "0011_serp_competitor_pages.sql",
   "0014_gsc_connections.sql",
   "0015_gsc_search_analytics.sql",
   "0016_seo_action_workflow.sql",
@@ -18,6 +19,14 @@ const MIGRATIONS = [
   "0020_ai_prompt_workflow_links.sql",
   "0021_gsc_search_appearance_capabilities.sql",
   "0022_gsc_generative_ai_daily.sql",
+  "0024_gsc_query_page_market_daily.sql",
+  "0025_seo_opportunity_score_snapshots.sql",
+  "0026_seo_site_relevance_profiles.sql",
+  "0027_gsc_sync_guard.sql",
+  "0028_backlink_prospect_research.sql",
+  "0029_translation_daily_usage.sql",
+  "0030_backlink_link_observations.sql",
+  "0031_backlink_outreach_events.sql",
 ];
 
 export function d1For(database, { before, after } = {}) {

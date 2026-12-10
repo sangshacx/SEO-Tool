@@ -52,7 +52,6 @@ test("ranked keywords provider requests organic live data and normalizes movemen
               pos_61_70: 100,
               pos_71_80: 100,
               pos_81_90: 100,
-              pos_91_100: 100,
               is_new: 14,
               is_up: 40,
               is_down: 19,
@@ -123,6 +122,7 @@ test("ranked keywords provider requests organic live data and normalizes movemen
 
   assert.equal(result.actualCostUsd, 0.072);
   assert.equal(result.data.organic.positions.top_10, 100);
+  assert.equal(result.data.organic.positions.top_100, null);
   assert.equal(result.data.items[0].position, 8);
   assert.equal(result.data.items[0].absolute_position, 9);
   assert.equal(result.data.items[0].movement.previous_absolute_position, 14);

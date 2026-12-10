@@ -29,23 +29,26 @@ export function enrichBacklinkGapItem(item, { competitorCount } = {}) {
   const nofollowPages = competitors.reduce((sum, competitor) => sum + finite(competitor.referring_pages_nofollow), 0);
   const brokenBacklinks = competitors.reduce((sum, competitor) => sum + finite(competitor.broken_backlinks), 0);
   const strongestRank = competitors.reduce((maximum, competitor) => Math.max(maximum, finite(competitor.rank)), 0);
-  const averageSpamScore = competitors.length
-    ? competitors.reduce((sum, competitor) => sum + finite(competitor.spam_score), 0) / competitors.length
-    : 0;
+  const validSpam = x=>typeof x==="number"&&Number.isFinite(x)&&x>=0&&x<=100;
+  const spamComplete=competitors.length>0&&competitors.every(c=>validSpam(c.spam_score));
+  const averageSpamScore=spamComplete?competitors.reduce((sum,c)=>sum+c.spam_score,0)/competitors.length:null;
   const coveragePercent = percent(competitors.length, totalCompetitors);
-  const brokenSharePercent = percent(brokenBacklinks, totalReferringPages);
+  const brokenComplete=competitors.length>0&&competitors.every(c=>typeof c.broken_backlinks==="number"&&Number.isFinite(c.broken_backlinks)&&c.broken_backlinks>=0&&typeof c.backlinks==="number"&&c.backlinks>=c.broken_backlinks);
+  const brokenSharePercent=brokenComplete&&totalBacklinks>0?percent(brokenBacklinks,totalBacklinks):null;
+  const qualityKnown=spamComplete&&brokenSharePercent!==null;
   const components = {
     authority: Math.round(clamp(strongestRank)),
     competitor_coverage: Math.round(clamp(coveragePercent)),
     evidence: Math.round(clamp(Math.log10(totalBacklinks + 1) * 30)),
-    quality: Math.round(clamp(100 - averageSpamScore - brokenSharePercent)),
+    quality: qualityKnown?Math.round(clamp(100-averageSpamScore-brokenSharePercent)):0,
   };
-  const score = Math.round(
+  const rawScore = Math.round(
     (components.authority * 0.35)
     + (components.competitor_coverage * 0.3)
     + (components.evidence * 0.2)
     + (components.quality * 0.15),
   );
+  const score=qualityKnown?rawScore:Math.min(rawScore,59);
   return {
     ...item,
     competitors,
@@ -56,14 +59,15 @@ export function enrichBacklinkGapItem(item, { competitorCount } = {}) {
       total_backlinks: totalBacklinks,
       total_referring_pages: totalReferringPages,
       nofollow_share_percent: percent(nofollowPages, totalReferringPages),
-      average_spam_score: roundOne(averageSpamScore),
+      average_spam_score: averageSpamScore===null?null:roundOne(averageSpamScore),
       broken_backlinks: brokenBacklinks,
       broken_share_percent: brokenSharePercent,
     },
     opportunity: {
       score,
       label: opportunityLabel(score),
-      version: "backlink-gap-v0.1",
+      version: "backlink-gap-v0.2",
+      ...(qualityKnown?{}:{evidence_warning:"missing_spam_or_broken_rate; quality contribution withheld; review only"}),
       components,
     },
   };

@@ -1,0 +1,3 @@
+# Public evidence v1
+
+Explicit user click, one bounded HTTPS GET to saved prospect root/www host; no redirects, source query strings, submissions, credentials or JS rendering. Live endpoint restricted to audited preview alias; verify public fetch compatibility flag before use. Actual anchors from Cloudflare HTMLRewriter, candidate paths/labels, not confirmed publication permission or cost. Exact URL (ignoring fragment) match and rel attributes, absence not lost. KV cache 24h observations, 5m failures, no auto state changes or monitoring. Unit tests mock parser at API boundary; real Workers parser and third-party pages need live preview acceptance. No paid provider calls. Production release requires security review.

@@ -43,6 +43,7 @@ test("keyword gap requests 50 opportunities in one paid provider task", async ()
         competitor_domain: "competitor.example",
         location_code: 2840,
         language_code: "en",
+        allow_live_request: true,
       }),
       env: {
         DATAFORSEO_LOGIN: "configured-login",
@@ -58,6 +59,32 @@ test("keyword gap requests 50 opportunities in one paid provider task", async ()
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("keyword gap cache misses fail closed unless the request explicitly confirms cost", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  let providerCalls = 0;
+  globalThis.fetch = async () => { providerCalls++; throw new Error("unexpected provider request"); };
+  const base = { own_domain: "own.example", competitor_domain: "competitor.example", location_code: 2840, language_code: "en" };
+  const env = { CACHE: { async get() { return null; } }, DB: dbStub(), DATAFORSEO_LOGIN: "test", DATAFORSEO_PASSWORD: "test" };
+  for (const consent of [undefined, false, "true", 1]) {
+    const response = await keywordGap({ request: request({ ...base, allow_live_request: consent }), env });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).meta.provider_requests, 0);
+  }
+  assert.equal(providerCalls, 0);
+});
+
+test("keyword gap sorts missing metrics after real zero and rejects invalid rank as an easy win", async () => {
+  const { classifyKeywordGapDecision, filterAndSortKeywordGap } = await import("../public/v2-keyword-gap.js");
+  const item = (keyword, rank, difficulty) => ({ keyword, competitor_position: rank,
+    metrics: { keyword_difficulty: difficulty }, intelligence: { gap_priority: { score: 80 } } });
+  const known = item("known", 2, 0);
+  const missing = item("missing", null, null);
+  assert.deepEqual(filterAndSortKeywordGap([missing, known], { sort: "rank" }), [known, missing]);
+  assert.deepEqual(filterAndSortKeywordGap([missing, known], { sort: "difficulty" }), [known, missing]);
+  assert.equal(classifyKeywordGapDecision(item("unknown", 0, 0)).easy_win, false);
 });
 
 test("keyword gap opportunities paginate locally after global scoring order", async () => {
@@ -248,10 +275,32 @@ test("V2 mounts the zero-request pager while bulk actions keep all gap rows", as
   assert.match(html, /id="gapSort"/);
   assert.match(html, /v2-keyword-gap\.js/);
   assert.match(html, /keywordGapTable\.setRows\(gapRows\)/);
-  assert.match(html, /最多返回 50 个高价值机会/);
+  assert.match(html, /按搜索量及竞品排名取最多 50 条/);
   assert.match(html, /gapRows\.forEach\(item=>selectedGap\.add\(item\.keyword\)\)/);
-  assert.match(html, /header,\.\.\.gapRows\.map/);
+  assert.match(html, /id="exportGapMatches"/);
 
   const pagerSource = await readFile(new URL("../public/v2-keyword-gap.js", import.meta.url), "utf8");
   assert.doesNotMatch(pagerSource, /\bfetch\s*\(|submitSeoResearchRequest|\/api\//);
+});
+
+test("Keyword Gap CSV preserves loaded scope, origin, safe unknowns, and report ordering", async () => {
+  const { keywordGapCsv, keywordGapProviderTotal } = await import("../public/v2-keyword-gap.js");
+  const rows = [{
+    keyword: '=SUM(1,2) "roof"', competitor_position: 0, competitor_url: "https://rival.example/roof",
+    metrics: { search_volume: 0, keyword_difficulty: null, cpc_usd: 0 },
+    intelligence: { gap_priority: { score: 76, label: "High" } },
+  }, { keyword: "防水", competitor_position: 5 }];
+  const data = { own_domain: "own.example", competitor_domain: "rival.example", total_gap_keywords: 74 };
+  const metadata = {
+    data, meta: { cached: true, cached_at: "2026-12-09T08:30:00Z", location_code: 2380, language_code: "it" },
+    page: 2, exportScope: "current_page", loadedCount: 21, filteredCount: 12, filters: { sort: "volume", query: "roof" },
+  };
+  const csv = keywordGapCsv(rows, metadata);
+  assert.match(csv, /"Keyword","Competitor Position","Search Volume","KD","CPC USD"/);
+  assert.match(csv, /"'=SUM\(1,2\) ""roof""","",0,"",0/);
+  assert.match(csv, /"own\.example","rival\.example",2380,"it","DataForSEO cache","2026-12-09T08:30:00Z",74,"",21,12,2,"current_page",2,"roof"/);
+  assert.match(csv.split("\r\n")[2], /"防水",5/);
+  assert.equal(keywordGapProviderTotal({ total_gap_keywords: 21 }, 21), null);
+  assert.equal(keywordGapProviderTotal({ provider_total_gap_keywords: 21, total_gap_keywords: 21 }, 21), 21);
+  assert.equal(keywordGapProviderTotal({ provider_total_gap_keywords: null, total_gap_keywords: 74 }, 21), null);
 });

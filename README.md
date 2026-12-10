@@ -37,6 +37,8 @@ https://seo-tool-xxx.pages.dev
 ### 第三步：使用
 打开网址，填入 DataForSEO 的 Login 和 Password，点测试连接即可。
 
+旧版页面先尝试读取已有缓存。通过 `POST /api/dataforseo/<path>` 提交实时任务时，接口要求 JSON 对象包含布尔值 `allow_live_request: true` 和非空 `tasks` 数组。历史数组请求会收到 `409 LIVE_REQUEST_CONFIRMATION_REQUIRED`，旧版界面会在明确确认后原样重试任务数组。供应商返回的 JSON 格式保持不变。
+
 SEO Pro V2 development branch.
 
 ## SEO Pro V2 interface
@@ -46,6 +48,26 @@ The Preview entry at `/v2` uses a hash-routed personal dashboard. Stable views a
 Managed site profiles are stored locally under `seo-pro-v2.site-profiles.v1`. Selecting a site only fills compatible domain fields; it never submits a form or authorizes a paid DataForSEO request.
 
 Static assets and API calls use relative or origin-relative URLs. Moving the application to a custom domain requires binding that domain to the same Cloudflare Pages project and configuring the existing environment bindings and secrets; source hostnames do not need rewriting.
+
+## 本机 MCP
+
+支持 stdio 的 MCP 客户端可启动本仓库的 `scripts/seo-mcp.mjs`。使用 Node.js 22 或更新版本，配置 command 为 `node`，args 填脚本的绝对路径。例如：
+
+```json
+{
+  "mcpServers": {
+    "seo-tool-local": {
+      "command": "node",
+      "args": ["C:/path/to/SEO-Tool/scripts/seo-mcp.mjs"]
+    }
+  }
+}
+```
+
+- `generate_content_brief` 接收 `keyword`、可选 `template`、`intent` 和 `target_language`，返回带核验状态的内容简报。
+- `cluster_keywords` 接收 `keywords` 数组，每项含 `keyword` 和可选 `intent`，最多 100 项。结果是规则生成的候选分组。
+- 两项工具只使用客户端提供的内容。进程不监听 HTTP，不访问 DataForSEO、Google Search Console、D1 或 KV。调用时无需账号或凭据。
+- 本机进程使用 UTF-8 逐行 JSON-RPC，单条请求上限为 64 KiB。可在仓库根目录用 `node --test tests/local-mcp.test.mjs` 验证。
 
 ## Domain Intelligence
 

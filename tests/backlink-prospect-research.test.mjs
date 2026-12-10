@@ -1,0 +1,30 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {dashboardDatabase,seedProfile,memoryCache} from "./dashboard-test-helpers.mjs";
+import {onRequestGet,onRequestPost} from "../functions/api/v2/backlinks/prospect-research.js";
+import {emptyResearch,cachedChannelHints,normalizeResearch} from "../src/v2/intelligence/backlink-prospect-research.js";
+test("Research stores manual evidence, isolates sites and rejects stale or unsupported claims",async ctx=>{
+ const {d1}=await dashboardDatabase();await seedProfile(d1,{domain:"example.com"});await seedProfile(d1,{domain:"other.com"});
+ for(const domain of ["example.com","other.com"])await d1.prepare("INSERT INTO backlink_opportunities(own_domain,referring_domain) VALUES(?,?)").bind(domain,"directory.com").run();
+ const env={DB:d1,CACHE:memoryCache({"v2:backlink-relevance-evidence:v1:directory.com":{title:"Supplier Directory",text:"Submit your listing. Contact us."}})};
+ const original=globalThis.fetch;globalThis.fetch=async()=>{throw Error("Unexpected fetch");};ctx.after(()=>globalThis.fetch=original);
+ const headers={"cf-access-jwt-assertion":"test","content-type":"application/json"},url="https://preview.example/api/v2/backlinks/prospect-research";
+ const get=async own=>onRequestGet({request:new Request(url+"?own_domain="+own+"&referring_domain=directory.com",{headers}),env});
+ const write=async(research,expected_revision=0)=>onRequestPost({request:new Request(url,{method:"POST",headers,body:JSON.stringify({own_domain:"example.com",referring_domain:"directory.com",research,expected_revision})}),env});
+ const first=await (await get("example.com")).json();assert.equal(first.data.revision,0);assert.ok(first.data.homepage_hints.some(x=>x.channel==="directory"));
+ assert.equal((await write({...emptyResearch(),cost:"free"})).status,400);
+ assert.equal((await write({...emptyResearch(),entry_url:"https://directory.com.evil.com/"})).status,400);
+ const research={...emptyResearch(),channel:"directory",cost:"unknown",evidence_url:"https://directory.com/list",evidence_note:"Observed listing form, eligibility unknown"};
+ const saved=await write(research);assert.equal(saved.status,200);assert.equal((await saved.json()).data.revision,1);
+ assert.equal((await write(research)).status,409);
+ assert.equal((await (await get("other.com")).json()).data.revision,0);
+ assert.equal((await (await get("example.com")).json()).data.research.channel,"directory");
+ assert.equal((await write({...research,link_state:"observed"},1)).status,400);
+ assert.equal((await onRequestGet({request:new Request(url),env})).status,401);
+});
+test("Manual link check requires source and target domains, date and note; hints cannot imply price",()=>{
+ const p={source:"directory.com",own:"example.com",now:new Date("2026-12-09")};
+ assert.throws(()=>normalizeResearch({...emptyResearch(),link_state:"observed",acquired_source_url:"https://directory.com/p",acquired_target_url:"https://example.com/p",checked_date:"2026-02-30",evidence_note:"manual"},p));
+ const r=normalizeResearch({...emptyResearch(),link_state:"observed",acquired_source_url:"https://directory.com/p",acquired_target_url:"https://example.com/p",checked_date:"2026-12-08",evidence_note:"manual"},p);
+ assert.equal(r.link_state,"observed");assert.equal(r.cost,"unknown");
+ assert.deepEqual(cachedChannelHints({text:"Write for us"}),[{channel:"guest_article",phrase:"Write for us"}]);
+});

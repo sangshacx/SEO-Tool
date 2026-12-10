@@ -1,4 +1,5 @@
 import { readBoundedJson } from "./bounded-json.js";
+import { normalizePositionCounts, PROVIDER_POSITION_COUNT_METHOD, rankCount } from "./dataforseo-position-counts.js";
 
 export const RELEVANT_PAGES_ENDPOINT = "https://api.dataforseo.com/v3/dataforseo_labs/google/relevant_pages/live";
 export const RELEVANT_PAGE_DEPTHS = Object.freeze([100, 500, 1000]);
@@ -37,23 +38,6 @@ export function normalizeRelevantPagesDomain(value) {
   }
 }
 
-function positionMetrics(organic = {}) {
-  const value = (key) => finite(organic?.[key]) ?? 0;
-  return {
-    top_1: value("pos_1"),
-    top_3: value("pos_1") + value("pos_2_3"),
-    top_10: value("pos_1") + value("pos_2_3") + value("pos_4_10"),
-    top_20: value("pos_1") + value("pos_2_3") + value("pos_4_10") + value("pos_11_20"),
-    top_50:
-      value("pos_1") + value("pos_2_3") + value("pos_4_10") + value("pos_11_20") +
-      value("pos_21_30") + value("pos_31_40") + value("pos_41_50"),
-    top_100:
-      value("pos_1") + value("pos_2_3") + value("pos_4_10") + value("pos_11_20") +
-      value("pos_21_30") + value("pos_31_40") + value("pos_41_50") + value("pos_51_60") +
-      value("pos_61_70") + value("pos_71_80") + value("pos_81_90") + value("pos_91_100"),
-  };
-}
-
 function normalizeItem(item, totalEtv) {
   const organic = item?.metrics?.organic ?? {};
   const traffic = finite(organic.etv);
@@ -77,7 +61,7 @@ function normalizeItem(item, totalEtv) {
         : null,
     organic_keywords: finite(organic.count),
     traffic_value_usd: finite(organic.estimated_paid_traffic_cost),
-    positions: positionMetrics(organic),
+    positions: normalizePositionCounts(organic),
     changes: {
       new: finite(organic.is_new),
       up: finite(organic.is_up),
@@ -93,9 +77,11 @@ function normalizeResult(result, request) {
   const items = rawItems.map((item) => normalizeItem(item, totalEtv)).filter((item) => item.url);
   return {
     target: request.target,
+    position_count_method: PROVIDER_POSITION_COUNT_METHOD,
     historical_serp_mode: "live",
     depth: request.limit,
     total_count: finite(result?.total_count) ?? items.length,
+    provider_total_count: rankCount(result?.total_count),
     returned_count: items.length,
     items,
     generated_at: new Date().toISOString(),

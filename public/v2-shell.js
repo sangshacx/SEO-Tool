@@ -58,6 +58,8 @@ export const SEO_RESEARCH_ENDPOINTS = Object.freeze({
   keywordGap: "/api/v2/competitors/keyword-gap",
 });
 
+const CONFIRM_LIVE_RESEARCH = new Set(["keywordOverview", "keywordIdeas", "serpWeakness", "competitorSnapshot"]);
+
 export function setResearchControlsReady(root, ready) {
   const controls = [...root.querySelectorAll("[data-v2-market-research]")];
   controls.forEach((control) => {
@@ -98,14 +100,33 @@ export function buildSeoResearchRequestBody(fields, context = globalThis.window?
 export function submitSeoResearchRequest(workflow, fields, {
   context = globalThis.window?.seoProV2MarketContext,
   fetchImpl = globalThis.window?.fetch?.bind(globalThis.window),
+  confirmLive = globalThis.window?.confirm?.bind(globalThis.window),
 } = {}) {
   const endpoint = SEO_RESEARCH_ENDPOINTS[workflow];
   if (!endpoint) throw new TypeError(`Unknown SEO research workflow: ${workflow}`);
   if (typeof fetchImpl !== "function") throw new Error("Fetch is not available.");
-  return fetchImpl(endpoint, {
+  const payload = buildSeoResearchRequestBody(fields, context);
+  const send = (body) => fetchImpl(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(buildSeoResearchRequestBody(fields, context)),
+    body: JSON.stringify(body),
+  });
+  if (!CONFIRM_LIVE_RESEARCH.has(workflow) || !confirmLive) return send(payload);
+
+  return send({ ...payload, allow_live_request: false }).then(async (response) => {
+    if (response.status !== 409) return response;
+    const result = await response.clone().json().catch(() => null);
+    if (result?.error?.code !== "LIVE_REQUEST_CONFIRMATION_REQUIRED") return response;
+
+    const target = payload.keyword ?? payload.seed_keyword ?? payload.domain;
+    const quantity = payload.limit ? ` · ${payload.limit} 条` : "";
+    const confirmed = confirmLive(
+      `没有可用缓存。是否允许本次付费 DataForSEO 请求？\n` +
+      `${target} · 市场代码 ${payload.location_code} · 语言 ${payload.language_code}${quantity}\n` +
+      `预计 ${result.meta.estimated_task_count} 个任务，金额由供应商计费，查询后显示实际费用。`,
+    );
+    if (!confirmed) throw new Error("已取消实时查询。本次费用 $0。");
+    return send({ ...payload, allow_live_request: true });
   });
 }
 
@@ -1026,6 +1047,7 @@ async function initializeSites(shell) {
   const restoredProfile = resolveActiveProfile(profiles, normalizeDomain(storage.getItem(ACTIVE_SITE_KEY)));
   context = createMarketContext({ domain: restoredProfile?.domain, ...marketForProfile(restoredProfile) });
   window.seoProV2MarketContext = context;
+  context.subscribe(market=>window.dispatchEvent(new CustomEvent("seo-pro-v2:content-market",{detail:market})));
   context.subscribe(setMarketControls);
 
   let currentSyncState = { dirty_domains: [], failed_domains: [] };

@@ -1,3 +1,4 @@
+import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
 import {
   LlmPromptProviderError,
   fetchLlmResponseModels,
@@ -55,6 +56,9 @@ export async function onRequestGet({request,env}){
   }
 
   try{
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
+
     const provider=await fetchLlmResponseModels({
       login:env.DATAFORSEO_LOGIN,
       password:env.DATAFORSEO_PASSWORD,

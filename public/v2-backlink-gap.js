@@ -30,11 +30,12 @@ export function visibleBacklinkGapRows(items, { query = "", priority = "all", so
 
 export function backlinkGapScoreBreakdown(item) {
   const components = item?.opportunity?.components ?? {};
+  const show=v=>typeof v==="number"&&Number.isFinite(v)?v:"未知";
   return [
-    `Authority ${number(components.authority)} × 35%`,
-    `Coverage ${number(components.competitor_coverage)} × 30%`,
-    `Evidence ${number(components.evidence)} × 20%`,
-    `Quality ${number(components.quality)} × 15%`,
+    `Authority ${show(components.authority)} × 35%`,
+    `Coverage ${show(components.competitor_coverage)} × 30%`,
+    `Evidence ${show(components.evidence)} × 20%`,
+    `Quality ${show(components.quality)} × 15%`,
   ].join(" · ");
 }
 

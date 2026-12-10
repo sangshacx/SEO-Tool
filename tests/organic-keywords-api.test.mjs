@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { onRequestPost } from "../functions/api/v2/organic/keywords.js";
+import { onRequestPost as readPositionChanges } from "../functions/api/v2/organic/changes.js";
 import { buildOrganicKeywordsCacheKey } from "../src/v2/organic/organic-keywords-cache.js";
 
 function request(body) {
@@ -172,4 +173,31 @@ test("Organic Keywords API performs one confirmed live request and stores the ex
   assert.equal(payload.data.items[0].movement.absolute_delta, 1);
   assert.equal(providerCalls, 1);
   assert.equal(cache.store.size, 1);
+});
+
+test("ranked keyword endpoints only reuse a legacy URL cache when its stored target matches exactly", async () => {
+  const oldTarget = "https://example.com/Products?sku=AbC";
+  const lowerTarget = oldTarget.toLowerCase();
+  for (const [handle, mode] of [[onRequestPost, "live"], [readPositionChanges, "all"]]) {
+    const key = buildOrganicKeywordsCacheKey({
+      target: lowerTarget, locationCode: 2840, languageCode: "en", depth: 500, historicalSerpMode: mode,
+    });
+    const env = {
+      DB: fakeDb(),
+      CACHE: memoryCache({ [key]: { data: { target: oldTarget, items: [{ keyword: "legacy match" }] } } }),
+    };
+    const query = (target, location_code = 2840, language_code = "en") => handle({
+      request: request({ target, location_code, language_code, depth: 500 }),
+      env,
+    });
+    const mismatched = await query(lowerTarget);
+    assert.equal(mismatched.status, 409);
+    assert.equal((await mismatched.json()).meta.provider_requests, 0);
+    const matched = await query(oldTarget);
+    assert.equal(matched.status, 200);
+    assert.equal((await matched.json()).data.items[0].keyword, "legacy match");
+    const otherMarket = await query(oldTarget, 2380, "it");
+    assert.equal(otherMarket.status, 409);
+    assert.equal((await otherMarket.json()).meta.provider_requests, 0);
+  }
 });

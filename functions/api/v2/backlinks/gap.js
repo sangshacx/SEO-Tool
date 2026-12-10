@@ -1,3 +1,4 @@
+import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
 import {
   backlinkGapCacheKey,
   isValidBacklinkDomain,
@@ -8,6 +9,7 @@ import {
   fetchBacklinkGap,
 } from "../../../../src/v2/providers/dataforseo-backlink-gap.js";
 import { recordApiUsage } from "../../../../src/v2/storage/keyword-overview.js";
+import { enrichBacklinkGapPage } from "../../../../src/v2/intelligence/backlink-gap-opportunity.js";
 import { assessBacklinkOutreach } from "../../../../src/v2/intelligence/backlink-outreach.js";
 
 const JSON_HEADERS = {
@@ -83,6 +85,8 @@ function normalizeCompetitors(value) {
 }
 
 function addOutreachQuality(page) {
+  // Recalculate legacy caches containing original provider records; no paid refresh.
+  if(page?.items?.length&&page.items.every(x=>Array.isArray(x.competitors)&&x.competitors.length&&x.competitors.every(c=>Object.hasOwn(c,"spam_score"))))page=enrichBacklinkGapPage(page);
   return {
     ...page,
     items: (Array.isArray(page?.items) ? page.items : []).map((item) => ({
@@ -177,6 +181,9 @@ export async function onRequestPost({ request, env }) {
     }, 409);
   }
   try {
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
+
     const provider = await fetchBacklinkGap({
       login: env.DATAFORSEO_LOGIN,
       password: env.DATAFORSEO_PASSWORD,

@@ -1,0 +1,19 @@
+name: Read-only Great Ocean coverage recheck
+on:
+  push:
+    branches: [audit/opportunities-v05]
+    paths: ['.github/workflows/opportunities-coverage-recheck.yml']
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 scripts/opportunities-preview-migration-gate.py coverage

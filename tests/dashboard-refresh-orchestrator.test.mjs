@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { onRequestPost as readCompetitorSnapshot } from "../functions/api/v2/competitors/snapshot.js";
 
 import { backlinkSnapshotCacheKey } from "../src/v2/backlinks/domain.js";
 import { buildCompetitorSnapshotCacheKey } from "../src/v2/dashboard/cache-keys.js";
@@ -48,6 +49,39 @@ function providerDependencies(overrides = {}) {
     ...overrides,
   };
 }
+
+test("the provider switch blocks confirmed dashboard calls but permits cached refreshes", async () => {
+  const { d1, raw } = await dashboardDatabase();
+  await seedProfile(d1);
+  const cache = memoryCache();
+  let providerCalls = 0;
+  const dependencies = providerDependencies({
+    fetchCompetitorSnapshot: async ({ domain }) => {
+      providerCalls++;
+      return { data: competitorData(domain), task_count: 1, actual_cost_usd: 0.1 };
+    },
+  });
+  const refresh = (switchValue) => refreshDashboard({
+    body: body(["organic"]),
+    env: { DB: d1, CACHE: cache, DATAFORSEO_ENABLED: switchValue },
+    dependencies,
+  });
+
+  const disabled = await refresh("false");
+  assert.equal(disabled.status, 503);
+  assert.equal(disabled.body.error.code, "DATAFORSEO_DISABLED");
+  assert.equal(disabled.body.meta.total_actual_cost_usd, 0);
+  assert.equal(disabled.body.meta.task_count, 0);
+  assert.equal(providerCalls, 0);
+  assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM api_usage").get().count, 0);
+
+  assert.equal((await refresh("true")).status, 200);
+  assert.equal(providerCalls, 1);
+  const cached = await refresh("false");
+  assert.equal(cached.status, 200);
+  assert.equal(cached.body.meta.total_actual_cost_usd, 0);
+  assert.equal(providerCalls, 1);
+});
 
 test("lease acquisition and authoritative backlink cache checks fail closed before providers", async () => {
   const firstDb = await dashboardDatabase();
@@ -412,6 +446,40 @@ test("legacy cached data with no source timestamp never becomes fresh at request
   assert.equal(latest.modules.organic.availability, "available");
   assert.equal(latest.modules.organic.updated_at, null);
   assert.notEqual(latest.modules.organic.updated_at, "2099-01-01T00:00:00.000Z");
+});
+
+test("a Dashboard snapshot preserves observed zero rank buckets when reused by competitor analysis", async () => {
+  const { d1 } = await dashboardDatabase();
+  await seedProfile(d1);
+  const cache = memoryCache();
+  const env = { DB: d1, CACHE: cache, DATAFORSEO_LOGIN: "fixture", DATAFORSEO_PASSWORD: "fixture" };
+  const payload = rankedKeywordsPayload();
+  Object.assign(payload.tasks[0].result[0].metrics.organic, { pos_1: 0, pos_2_3: 0, pos_4_10: 0 });
+  payload.tasks[0].result[0].items[0].ranked_serp_element.serp_item.rank_group = 11;
+  let providerRequests = 0;
+  await withFetch(async (_url, options) => {
+    providerRequests++;
+    assert.equal(JSON.parse(options.body)[0].limit, 10);
+    return providerResponse(payload);
+  }, async () => {
+    const refreshed = await refreshDashboard({ body: body(["organic"]), env });
+    assert.equal(refreshed.status, 200);
+    const response = await readCompetitorSnapshot({
+      request: new Request("https://preview.example/api/v2/competitors/snapshot", {
+        method: "POST",
+        body: JSON.stringify({ domain: "example.com", location_code: 2840, language_code: "en" }),
+      }),
+      env: { ...env, DATAFORSEO_ENABLED: "false" },
+    });
+    const result = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(result.meta.cached, true);
+    assert.equal(result.meta.actual_cost_usd, 0);
+    assert.equal(result.data.sample_limit, 10);
+    assert.equal(result.data.top_keywords.length, 1);
+    assert.deepEqual(result.data.organic.positions, { top_1: 0, top_3: 0, top_10: 0 });
+  });
+  assert.equal(providerRequests, 1);
 });
 
 test("competitor snapshot and keyword-gap paths reject oversized declared and chunked JSON", async () => {

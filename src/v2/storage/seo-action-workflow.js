@@ -1,3 +1,4 @@
+import { resolveStoredGscProperty } from "./gsc-search-analytics.js";
 import { summarizeSeoActionOutcome } from "../intelligence/seo-action-outcomes.js";
 
 function rowToWorkflow(row) {
@@ -282,6 +283,7 @@ function dateOffset(dateText, days) {
 
 async function gscOutcomeWindow(db, {
   siteProfileId,
+  property,
   dimensionSet,
   pageUrl,
   query,
@@ -291,6 +293,7 @@ async function gscOutcomeWindow(db, {
   const queryFilter = dimensionSet === "query_page" ? " AND query_text = ?" : "";
   const values = [
     siteProfileId,
+    property,
     dimensionSet,
     pageUrl,
     startDate,
@@ -303,7 +306,7 @@ async function gscOutcomeWindow(db, {
     "COALESCE(SUM(impressions), 0) AS impressions, " +
     "CASE WHEN SUM(impressions) > 0 THEN SUM(position * impressions) / SUM(impressions) ELSE NULL END AS position " +
     "FROM gsc_search_analytics_daily " +
-    "WHERE site_profile_id = ? AND dimension_set = ? AND page_url = ? " +
+    "WHERE site_profile_id = ? AND property = ? AND dimension_set = ? AND page_url = ? " +
     "AND date BETWEEN ? AND ?" + queryFilter,
   ).bind(...values).first();
   return {
@@ -321,6 +324,7 @@ export async function readSeoActionOutcomes(db, siteDomain, {
   const site = await resolveSiteProfile(db, siteDomain);
   const boundedLimit = Math.min(25, Math.max(1, Number(limit) || 10));
   const days = Math.min(14, Math.max(3, Number(windowDays) || 7));
+  const property=await resolveStoredGscProperty(db,site.id,siteDomain);
 
   const done = await db.prepare(`
     SELECT
@@ -335,7 +339,7 @@ export async function readSeoActionOutcomes(db, siteDomain, {
     JOIN (
       SELECT workflow_id, MAX(id) AS event_id
       FROM seo_action_workflow_events
-      WHERE to_status = 'done'
+      WHERE to_status = 'done' AND COALESCE(from_status,'') <> 'done'
       GROUP BY workflow_id
     ) latest
       ON latest.event_id = e.id
@@ -358,6 +362,7 @@ export async function readSeoActionOutcomes(db, siteDomain, {
     let scope = event.query_text ? "query_page" : "page";
     let pre = await gscOutcomeWindow(db, {
       siteProfileId: site.id,
+      property,
       dimensionSet: scope === "query_page" ? "query_page" : "page",
       pageUrl: event.page_url,
       query: event.query_text,
@@ -366,6 +371,7 @@ export async function readSeoActionOutcomes(db, siteDomain, {
     });
     let post = await gscOutcomeWindow(db, {
       siteProfileId: site.id,
+      property,
       dimensionSet: scope === "query_page" ? "query_page" : "page",
       pageUrl: event.page_url,
       query: event.query_text,
@@ -377,6 +383,7 @@ export async function readSeoActionOutcomes(db, siteDomain, {
       scope = "page_fallback";
       pre = await gscOutcomeWindow(db, {
         siteProfileId: site.id,
+        property,
         dimensionSet: "page",
         pageUrl: event.page_url,
         query: "",
@@ -385,6 +392,7 @@ export async function readSeoActionOutcomes(db, siteDomain, {
       });
       post = await gscOutcomeWindow(db, {
         siteProfileId: site.id,
+        property,
         dimensionSet: "page",
         pageUrl: event.page_url,
         query: "",

@@ -1,0 +1,57 @@
+name: Opportunities read-only Cloudflare preflight
+on:
+  push:
+    branches: [audit/opportunities-v05, codex/v3-audit-handover]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-existing-project:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Read existing project configuration only
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "BLOCKED: Cloudflare credentials unavailable"
+            exit 1
+          fi
+          tmp="$(mktemp)"
+          trap 'rm -f "$tmp"' EXIT
+          curl --fail --silent --show-error --max-time 25 \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/seo-tool" > "$tmp"
+          jq -e '.success == true and .result.name == "seo-tool"' "$tmp" >/dev/null
+          python - "$tmp" <<'PY'
+          import json, sys, pathlib
+          p=json.load(open(sys.argv[1]))["result"]
+          cfg=p.get("deployment_configs",{})
+          prod=cfg.get("production",{})
+          prev=cfg.get("preview",{})
+          def binding(c,kind,name,field):
+              v=(c.get(kind) or {}).get(name)
+              return (v.get(field) or v.get("id")) if isinstance(v,dict) else v
+          pd=binding(prod,"d1_databases","DB","database_id")
+          vd=binding(prev,"d1_databases","DB","database_id")
+          pk=binding(prod,"kv_namespaces","CACHE","namespace_id")
+          vk=binding(prev,"kv_namespaces","CACHE","namespace_id")
+          expected=json.loads(pathlib.Path("wrangler.migrations.jsonc").read_text())["d1_databases"][0]["database_id"]
+          checks={"production_branch_is_main":p.get("production_branch")=="main","d1_both_bound":bool(pd and vd),"d1_distinct":bool(pd and vd and pd!=vd),"preview_d1_matches_migration_config":bool(vd and vd==expected),"kv_both_bound":bool(pk and vk),"kv_distinct":bool(pk and vk and pk!=vk),"preview_strict_public_fetch":"global_fetch_strictly_public" in (prev.get("compatibility_flags") or [])}
+          print(json.dumps(checks,indent=2))
+          print("Production branch: "+str(p.get("production_branch") or "unknown"))
+          if not all(checks.values()):
+              print("BLOCKED: one or more resource isolation checks failed")
+              sys.exit(1)
+          print("Read-only configuration checks passed; Access coverage and preview deployment still require verification.")
+          PY
+          if [ "$GITHUB_REF" = "refs/heads/codex/v3-audit-handover" ]; then
+            node scripts/audit-organic-keyword-preview.mjs "$tmp"
+          fi

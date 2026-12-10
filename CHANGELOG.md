@@ -1,0 +1,98 @@
+# Changelog
+
+本项目的重要变更记录在此。日期使用 Asia/Hong_Kong。
+
+## Unreleased
+
+### Added
+
+- 页面诊断支持批量汇总并导出最多 10 个本站 URL 的 Google URL Inspection 缓存证据。
+
+- Keyword Gap 支持下载当前页或全部已加载匹配项 CSV，标明市场、来源及样本范围。
+
+- GSC 设置支持手动读取当前映射属性的站点地图提交记录和状态。
+
+- GSC Performance 可导出已加载的查询、页面、潜在重合及单页查询 CSV，带窗口、来源和覆盖信息。调整视图及范围时清除旧结果。
+
+- 新增本机 stdio MCP 入口，直接复用 V3 的规则简报与关键词聚类，无需 OAuth 或数据服务。
+
+- AI 可见度支持在浏览器内导入手工 GEO 观察，按平台、国家、语言查看样本分母，并导出当前范围的 JSON。
+
+- Content Brief 增加 B2B 采购、内容站、Affiliate 评测和工具页模板，同一关键词可保留多版本并导出 H1/H2/H3 Markdown。
+
+- Content Plan 支持从 XLSX 工作表本地导入关键词，按当前站点和市场保存并跳过重复项或明显不匹配的行。
+
+- Opportunity Center 可展开首选建议、行动队列和页面机会的来源、市场、缓存时间及实际使用的 GSC 日期范围。
+
+- Top Pages 和 Position Changes 增加加载样本的本地排序、当前页 CSV 和全部已加载匹配项 CSV，并区分供应商总量、加载条数和筛选结果。
+
+- Organic Keywords 支持导出当前页或全部已加载的筛选结果。CSV 每行携带市场、来源、采集时间和样本范围，导出不触发外部请求。
+
+- 新增 `AGENTS.md`、`PROJECT_STATUS.md`、`ROADMAP.md`、`HANDOVER.md`，建立持续交接、安全与验证规范。
+- 新增 Opportunities CI 契约测试，锁定旧基线 advisory、当前回归 blocking，以及浏览器失败诊断要求。
+
+### Changed
+
+- Referring Domains 翻页保留域名和质量筛选，缺页确认后重试同一页，并加强 CSV 样本范围说明。
+
+- 总览将快照写入时间与各模块数据时间分开显示，并修正刷新完成后缓存回读状态。
+
+- 总览 Next Best Action 标出 GSC 证据范围和语言限制，市场切换时清除旧建议。
+
+- Cloudflare 预览只读预检增加分支部署提交对账，以及最近 D1 快照的关键词样本覆盖统计。
+
+- 记录开放 PR #1–#6、#9、#10 的依赖和采纳边界，并修正旧分支已有 MCP 的状态说明。
+
+- full acceptance 工作流不再让不可变旧基线的已知失败掩盖当前分支结果；旧基线结果写入 GitHub Job Summary，当前回归仍严格阻断。
+- browser evidence 改用机会清单的可见控件，修正带总页数的 Backlink Gap 标签断言，并保留模块就绪检查和超时诊断。
+- 市场目录生成器在校验模式中统一换行符，避免 Windows CRLF 产生假性 stale 失败。
+- 多个测试使用 `fileURLToPath()` 处理 Windows 文件 URL，提高跨平台稳定性。
+
+### Fixed
+
+- 四条自然搜索报表统一处理排名区间，保留真实 0，屏蔽无证据的历史累计值。历史趋势图在缺失点处保留间隔。
+
+- 竞品快照和 Dashboard 共享排名区间归一化，保留已观测的 0，缺失区间的累计排名保持未知。竞品报告显示缓存时间和样本上限。
+- Domain Intelligence 区分无地址记录、NXDOMAIN、部分结果和查询失败。DNS 返回服务错误或截断时尝试备用解析器，CSV 保留证据状态。
+
+- Prompt Tracker 不再显示旧站点列表或旧表单的迟到结果。Prompt Test 的付费确认在提交时清除。
+
+- 第三方 AI Visibility 在站点、市场和平台变化时清除旧数据。过期响应不会恢复旧结果，付费确认只用于当次提交。
+
+- AI Visibility 的第一方 GSC 面板在切换站点时清除旧结果，忽略迟到响应，并按站点全局范围展示。
+
+- GEO 的 Search Console 对比仅在两个窗口均完整覆盖时显示涨跌和生成复核建议。缺失记录不当作零曝光处理。
+
+- Keyword Mapping 使用 SERP 观察时间判断可比性，分别显示观察和缓存写入时间，并为证据不足及人工复核提供原因。
+
+- Topical Map 保留未知意图，区分关键词候选数与已核验页面数。CSV 标注候选关系、证据类型、市场及规则版本。
+
+- Keyword Gap 缓存未命中时要求一次性明确付费确认。界面说明最多 50 行的覆盖限制，未知竞品排名及 KD 排在有效值之后。
+
+- Opportunity Center 在查询范围改变时立即清理旧推荐，忽略过期响应和错误，并阻止已失效的工作流按钮提交。
+
+- Opportunity Center 区分缺少缓存、空缓存和有样本但无评估输入。源卡显示缓存时间、采集深度、样本行数、提供商总数和当前范围内的评估输入行数。
+
+- Top Pages、Position Changes 和 Organic Competitors 丢弃切换范围前的迟到响应，清理旧表格与排名变化统计，并在每次提交时消费一次付费确认。
+
+- Organic Keywords 和 Position Changes 的页面级缓存键保留 URL 路径及查询参数大小写。历史缓存必须核对其中记录的完整目标后才会复用。
+
+- Organic Keywords 在切换目标、市场、语言或查询深度时清空旧结果，丢弃之前范围的迟到响应，并显示结果对应的市场、语言和数据来源。
+
+- Backlink Gap 同一查询翻页时保留当前页筛选和排序。切换查询时恢复默认条件，筛选无结果时禁用 CSV 导出。
+
+- 修复 Windows 上模块闭包导入、迁移校验子进程路径和市场目录校验共 5 个本地失败。
+
+### Security
+
+- 旧版 DataForSEO 代理增加逐批任务确认。取消或缺少明确确认不会触发供应商请求。旧版界面显示实际费用和任务数，批量分析移除固定单价。
+
+- Keyword Overview、Keyword Ideas、SERP Reality 和竞品快照的缓存未命中需要单次实时费用确认，历史 Keyword Ideas CI 改为断网验证。
+- 开发分支增加针对 Cloudflare Pages Functions 的隔离运行时验收，覆盖 DataForSEO 费用阻断、缓存返回与 D1 记账。只读就绪报告补充托管预览提交和开关状态。
+
+- `DATAFORSEO_ENABLED=false` 拦截旧版代理、凭据检查、V2 实时报告以及 Dashboard 刷新触发的 DataForSEO 请求，同时允许读取可用缓存。确认过的实时请求仍受环境开关约束。
+
+- Cloudflare 预检要求生产分支为 `main`。预览就绪检查仅检查指定分支的成功部署，并要求迁移账本完整且当前 Access 策略可核实。
+
+- 审计期间未触发付费 DataForSEO 请求、未修改生产 D1/KV、未部署生产、未合并现有 PR。
+

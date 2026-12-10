@@ -1,3 +1,5 @@
+import { createManualGeoPanel, mountManualGeo } from "./v2-geo-manual-panel.js";
+
 const ENDPOINTS = Object.freeze({
   overview: "/api/v2/ai/visibility",
   compare: "/api/v2/ai/compare",
@@ -360,12 +362,13 @@ function usdLabel(value) {
   return Number.isFinite(number) ? "$" + number.toFixed(6).replace(/0+$/, "").replace(/\.$/, "") : "—";
 }
 
-function renderGscGenerativeVisibility(section, data = null) {
+function renderGscGenerativeVisibility(section, data = null, { siteDomain = "", loading = false } = {}) {
   const summary = data?.summary ?? null;
   const note = section.querySelector("[data-v2-ai-gsc-note]");
   const body = section.querySelector("[data-v2-ai-gsc-pages]");
-  setText(section.querySelector("[data-v2-ai-gsc-impressions]"), summary ? numberLabel(summary?.metrics?.impressions) : "—");
-  setText(section.querySelector("[data-v2-ai-gsc-clicks]"), summary ? numberLabel(summary?.metrics?.clicks) : "—");
+  const hasCoverage = (summary?.coverage_days ?? 0) > 0;
+  setText(section.querySelector("[data-v2-ai-gsc-impressions]"), hasCoverage ? numberLabel(summary.metrics?.impressions) : "—");
+  setText(section.querySelector("[data-v2-ai-gsc-clicks]"), hasCoverage ? numberLabel(summary.metrics?.clicks) : "—");
   setText(
     section.querySelector("[data-v2-ai-gsc-coverage]"),
     summary?.window ? String(summary.coverage_days ?? 0) + "/" + String(summary.window.days ?? 28) + " days" : "—",
@@ -373,20 +376,26 @@ function renderGscGenerativeVisibility(section, data = null) {
   setText(section.querySelector("[data-v2-ai-gsc-appearance]"), data?.selected_appearance ?? "—");
 
   const trend=summary?.trend??null;
+  const complete = trend?.status === "ready" && trend.current && trend.previous &&
+    Number.isInteger(trend.current.requested_days) && trend.current.requested_days > 0 &&
+    trend.previous.requested_days === trend.current.requested_days &&
+    trend.current.coverage_days === trend.current.requested_days &&
+    trend.previous.coverage_days === trend.previous.requested_days;
   const trendBadge=section.querySelector("[data-v2-ai-gsc-trend]");
   if(trendBadge){
-    trendBadge.textContent=trend?.change?.label??"No comparable history";
-    trendBadge.dataset.kind=trend?.change?.kind??"neutral";
+    trendBadge.textContent=complete ? trend.change?.label ?? "No comparable history"
+      : trend?.current && trend?.previous ? "Need two complete windows" : "No comparable history";
+    trendBadge.dataset.kind=complete ? trend.change?.kind ?? "neutral" : "neutral";
   }
   setText(
     section.querySelector("[data-v2-ai-gsc-impressions-delta]"),
-    trend?.deltas?.impressions==null
+    !complete || trend?.deltas?.impressions==null
       ?"—"
       :(trend.deltas.impressions>0?"+":"")+numberLabel(trend.deltas.impressions),
   );
   setText(
     section.querySelector("[data-v2-ai-gsc-clicks-delta]"),
-    trend?.deltas?.clicks==null
+    !complete || trend?.deltas?.clicks==null
       ?"—"
       :(trend.deltas.clicks>0?"+":"")+numberLabel(trend.deltas.clicks),
   );
@@ -434,7 +443,9 @@ function renderGscGenerativeVisibility(section, data = null) {
     const cell = document.createElement("td");
     cell.colSpan = 3;
     cell.className = "v2-ai-empty";
-    cell.textContent = data?.selected_appearance
+    cell.textContent = loading ? "正在读取当前站点的 GSC 页面数据。"
+      : !data ? "当前站点尚无可显示的 GSC 页面数据。"
+      : data.selected_appearance
       ? "已选择 raw searchAppearance，但 D1 还没有 filtered page 数据。请在 GSC Settings 手工同步。"
       : "尚未配置 GSC Generative AI raw searchAppearance。";
     row.append(cell);
@@ -459,7 +470,8 @@ function renderGscGenerativeVisibility(section, data = null) {
   }
 
   if (note) {
-    note.textContent = !data
+    const message = loading ? "正在读取当前站点的 D1 数据。"
+      : !data
       ? "GSC first-party view unavailable."
       : !data.selected_appearance
         ? "需要先在 GSC Settings 运行 searchAppearance discovery 并手工选择 raw value。"
@@ -468,6 +480,7 @@ function renderGscGenerativeVisibility(section, data = null) {
             " · latest " + summary.latest_date +
             " · D1 read $0. 这是 filtered Search Analytics，不是推算的 AI traffic。"
           : "已选择 " + data.selected_appearance + "；等待在 GSC Settings 手工同步 filtered Search Analytics。";
+    note.textContent = siteDomain ? `${siteDomain} · 站点全局 · ${message}` : message;
   }
 }
 
@@ -971,6 +984,7 @@ export function createAiVisibilityWorkspace() {
       </div>
     </section>
   `;
+  section.querySelector("[data-v2-ai-status]").after(createManualGeoPanel());
   return section;
 }
 
@@ -982,6 +996,7 @@ export function mountAiVisibility({
   const section = root?.querySelector?.(".v2-ai-visibility");
   if (!section || !context || typeof fetchImpl !== "function") return () => {};
 
+  const stopManualGeo = mountManualGeo(section.querySelector(".v2-ai-manual-geo"), context);
   const platform = section.querySelector("[data-v2-ai-platform]");
   const paid = section.querySelector("[data-v2-ai-allow-paid]");
   const status = section.querySelector("[data-v2-ai-status]");
@@ -1009,19 +1024,68 @@ export function mountAiVisibility({
   const trackerHistoryBody = section.querySelector("[data-v2-ai-prompt-history-body]");
   const gscPagesBody = section.querySelector("[data-v2-ai-gsc-pages]");
   let scope = context.get?.() ?? {};
-  let requestId = 0;
+  let visibilityKey;
+  let visibilityGeneration = 0;
+  let visibilityPending = 0;
+  let generalBusy = false;
+  let gscRequestId = 0;
+  let gscDomain;
   let destroyed = false;
   let savedTrackers = [];
   let currentTrackerId = null;
+  let trackerScopeKey;
+  let trackerGeneration = 0;
+  let trackerListRequest = 0;
+  let trackerHistoryRequest = 0;
+  let modelRequest = 0;
+  let promptRevision = 0;
+  const trackerScopeCurrent = (generation) => !destroyed && generation === trackerGeneration;
 
   const buttons = [...section.querySelectorAll("button")];
-  const busy = (value) => buttons.forEach((button) => { button.disabled = value; });
+  const syncBusy = () => buttons.forEach((button) => { button.disabled = generalBusy || visibilityPending > 0; });
+  const busy = (value) => { generalBusy = value; syncBusy(); };
   const setStatus = (message, state = "") => {
     status.textContent = message;
     status.dataset.state = state;
   };
 
-  const availability = () => aiPlatformAvailability(scope, platform.value);
+  const resetVisibilityScope = () => {
+    const key = JSON.stringify([scope?.domain, scope?.location_code, scope?.language_code, platform.value]);
+    if (key === visibilityKey) return false;
+    visibilityKey = key;
+    visibilityGeneration++;
+    visibilityPending = 0;
+    paid.checked = false;
+    syncBusy();
+    for (const name of ["mentions", "volume", "platform-label", "freshness"]) {
+      setText(section.querySelector(`[data-v2-ai-${name}]`), "—");
+    }
+    emptyList(section.querySelector("[data-v2-ai-sources]"), "先读取当前范围的 AI Visibility 缓存。");
+    renderComparison(compareBody, []);
+    renderPages(pagesBody, []);
+    renderHistory(historyBody, [], []);
+    renderCitationExplorer(mentionsList, []);
+    return true;
+  };
+
+  const beginVisibilityRequest = (live = false) => {
+    const generation = visibilityGeneration;
+    const isCurrent = () => !destroyed && generation === visibilityGeneration;
+    if (live) paid.checked = false;
+    visibilityPending++;
+    syncBusy();
+    return {
+      isCurrent,
+      finish() {
+        if (!isCurrent()) return;
+        visibilityPending--;
+        syncBusy();
+      },
+    };
+  };
+
+  const availability = () => scope?.domain ? aiPlatformAvailability(scope, platform.value)
+    : { available: false, message: "请先选择站点。" };
   const syncScope = () => {
     setText(domain, scope?.domain);
     setText(market, [scope?.location_name, scope?.language_name].filter(Boolean).join(" · "));
@@ -1046,15 +1110,14 @@ export function mountAiVisibility({
     if (live && !ensureLive()) return;
     const check = availability();
     if (!check.available) return setStatus(check.message, "warning");
-    const current = ++requestId;
-    busy(true);
+    const request = beginVisibilityRequest(live);
     setStatus(live ? "正在请求付费 AI Visibility 数据…" : "正在读取 AI Visibility 缓存…", "loading");
     try {
       const { response, payload } = await post(fetchImpl, ENDPOINTS.overview, buildAiVisibilityBody(scope, platform.value, live ? {
         allow_live_request: true,
         force_refresh: true,
       } : {}));
-      if (destroyed || current !== requestId) return;
+      if (!request.isCurrent()) return;
       if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") {
         setStatus("当前没有可用缓存。需要数据时勾选付费确认，再点击“付费刷新”。", "warning");
         return;
@@ -1068,27 +1131,29 @@ export function mountAiVisibility({
       renderSourceList(section.querySelector("[data-v2-ai-sources]"), metrics?.source_domains);
       setStatus(payload.meta?.cached ? "已读取 14 天缓存，本次费用 $0。" : "AI Visibility 已刷新并写入 14 天缓存。", "success");
     } catch (error) {
-      if (!destroyed && current === requestId) setStatus(error?.message || "AI Visibility 读取失败。", "error");
+      if (request.isCurrent()) setStatus(error?.message || "AI Visibility 读取失败。", "error");
     } finally {
-      if (!destroyed && current === requestId) busy(false);
+      request.finish();
     }
   };
 
   const loadGscGenerative = async () => {
-    if (!scope?.domain) return renderGscGenerativeVisibility(section, null);
+    const siteDomain = scope?.domain ?? "";
+    const current = ++gscRequestId;
+    gscDomain = siteDomain;
+    const isCurrent = () => !destroyed && current === gscRequestId && siteDomain === (scope?.domain ?? "");
+    renderGscGenerativeVisibility(section, null, { siteDomain, loading: Boolean(siteDomain) });
+    if (!siteDomain) return;
     try {
       const { response, payload } = await getJson(fetchImpl, ENDPOINTS.gscGenerative, {
-        site_domain: scope.domain,
+        site_domain: siteDomain,
         days: "28",
         limit: "10",
       });
-      if (!response.ok || !payload.ok) {
-        renderGscGenerativeVisibility(section, null);
-        return;
-      }
-      renderGscGenerativeVisibility(section, payload.data);
+      if (!isCurrent()) return;
+      renderGscGenerativeVisibility(section, response.ok && payload.ok ? payload.data : null, { siteDomain });
     } catch {
-      renderGscGenerativeVisibility(section, null);
+      if (isCurrent()) renderGscGenerativeVisibility(section, null, { siteDomain });
     }
   };
 
@@ -1099,7 +1164,7 @@ export function mountAiVisibility({
     let targets;
     try { targets = parseAiCompetitorDomains(competitorInput.value, scope.domain); }
     catch (error) { return setStatus(error.message, "warning"); }
-    busy(true);
+    const request = beginVisibilityRequest(live);
     setStatus(live ? "正在刷新 AI 竞品对比…" : "正在读取 AI 竞品对比缓存…", "loading");
     try {
       const { response, payload } = await post(fetchImpl, ENDPOINTS.compare, {
@@ -1109,6 +1174,7 @@ export function mountAiVisibility({
         platform: platform.value,
         ...(live ? { allow_live_request: true, force_refresh: true } : {}),
       });
+      if (!request.isCurrent()) return;
       if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") {
         setStatus("这组竞品还没有缓存。勾选付费确认后再刷新。", "warning");
         return;
@@ -1117,9 +1183,9 @@ export function mountAiVisibility({
       renderComparison(compareBody, payload.data?.items);
       setStatus(payload.meta?.cached ? "已读取竞品缓存，本次费用 $0。" : "竞品 AI Visibility 已刷新。", "success");
     } catch (error) {
-      setStatus(error?.message || "AI 竞品对比读取失败。", "error");
+      if (request.isCurrent()) setStatus(error?.message || "AI 竞品对比读取失败。", "error");
     } finally {
-      busy(false);
+      request.finish();
     }
   };
 
@@ -1127,13 +1193,14 @@ export function mountAiVisibility({
     if (live && !ensureLive()) return;
     const check = availability();
     if (!check.available) return setStatus(check.message, "warning");
-    busy(true);
+    const request = beginVisibilityRequest(live);
     setStatus(live ? "正在刷新 Top Mentioned Pages…" : "正在读取页面缓存…", "loading");
     try {
       const { response, payload } = await post(fetchImpl, ENDPOINTS.pages, buildAiVisibilityBody(scope, platform.value, {
         limit: Number(pageLimit.value),
         ...(live ? { allow_live_request: true, force_refresh: true } : {}),
       }));
+      if (!request.isCurrent()) return;
       if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") {
         setStatus("当前深度没有页面缓存。勾选付费确认后再刷新。", "warning");
         return;
@@ -1142,16 +1209,16 @@ export function mountAiVisibility({
       renderPages(pagesBody, payload.data?.items);
       setStatus(payload.meta?.cached ? "已读取页面缓存，本次费用 $0。" : "Top Mentioned Pages 已刷新。", "success");
     } catch (error) {
-      setStatus(error?.message || "Top Mentioned Pages 读取失败。", "error");
+      if (request.isCurrent()) setStatus(error?.message || "Top Mentioned Pages 读取失败。", "error");
     } finally {
-      busy(false);
+      request.finish();
     }
   };
 
   const loadStoredHistory = async () => {
     const check = availability();
     if (!check.available) return setStatus(check.message, "warning");
-    busy(true);
+    const request = beginVisibilityRequest();
     setStatus("正在从 D1 读取 AI Visibility 历史，本次费用 $0…", "loading");
     try {
       const { response, payload } = await getJson(fetchImpl, ENDPOINTS.history, {
@@ -1160,7 +1227,7 @@ export function mountAiVisibility({
         language_code: scope.language_code ?? "",
         platform: platform.value,
       });
-      if (destroyed) return;
+      if (!request.isCurrent()) return;
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "AI Visibility 历史读取失败。");
       renderHistory(historyBody, payload.data?.historical, payload.data?.new_lost);
       setStatus(
@@ -1170,15 +1237,15 @@ export function mountAiVisibility({
         payload.data?.ready ? "success" : "warning",
       );
     } catch (error) {
-      if (!destroyed) setStatus(error?.message || "AI Visibility 历史读取失败。", "error");
+      if (request.isCurrent()) setStatus(error?.message || "AI Visibility 历史读取失败。", "error");
     } finally {
-      if (!destroyed) busy(false);
+      request.finish();
     }
   };
 
   const refreshHistorySeries = async (series) => {
     if (!ensureLive()) return;
-    busy(true);
+    const request = beginVisibilityRequest(true);
     setStatus(
       series === "new_lost" ? "正在付费回填 AI New/Lost…" : "正在付费回填 AI Historical…",
       "loading",
@@ -1190,14 +1257,13 @@ export function mountAiVisibility({
         allow_live_request: true,
         force_refresh: true,
       }));
-      if (destroyed) return;
+      if (!request.isCurrent()) return;
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "AI Visibility 历史回填失败。");
-      paid.checked = false;
       await loadStoredHistory();
     } catch (error) {
-      if (!destroyed) setStatus(error?.message || "AI Visibility 历史回填失败。", "error");
+      if (request.isCurrent()) setStatus(error?.message || "AI Visibility 历史回填失败。", "error");
     } finally {
-      if (!destroyed) busy(false);
+      request.finish();
     }
   };
 
@@ -1205,20 +1271,20 @@ export function mountAiVisibility({
     if (live && !ensureLive()) return;
     const check = availability();
     if (!check.available) return setStatus(check.message, "warning");
-    busy(true);
+    const request = beginVisibilityRequest(live);
     setStatus(live ? "正在刷新 Citation Explorer…" : "正在读取 Citation Explorer 缓存…", "loading");
     try {
       const { response, payload } = await post(fetchImpl, ENDPOINTS.mentions, buildAiVisibilityBody(scope, platform.value, {
         limit: Number(mentionLimit.value),
         ...(live ? { allow_live_request: true, force_refresh: true } : {}),
       }));
+      if (!request.isCurrent()) return;
       if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") {
         setStatus("当前深度没有 Citation Explorer 缓存。需要数据时勾选付费确认后再刷新。", "warning");
         return;
       }
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "Citation Explorer 读取失败。");
       renderCitationExplorer(mentionsList, payload.data?.items);
-      if (live) paid.checked = false;
       setStatus(
         payload.meta?.cached
           ? "已读取 Citation Explorer 缓存，本次费用 $0。"
@@ -1226,33 +1292,43 @@ export function mountAiVisibility({
         "success",
       );
     } catch (error) {
-      setStatus(error?.message || "Citation Explorer 读取失败。", "error");
+      if (request.isCurrent()) setStatus(error?.message || "Citation Explorer 读取失败。", "error");
     } finally {
-      busy(false);
+      request.finish();
     }
   };
 
   const clearCurrentTracker = () => {
+    promptRevision++;
+    if (generalBusy) setStatus("提示词配置已改变。若已提交付费运行，请核对费用记录。", "info");
     currentTrackerId = null;
+    paid.checked = false;
     currentTracker.textContent = "Not saved";
+    renderPromptTestResult(section, null);
     renderSavedPromptTrackers(trackerBody, savedTrackers, currentTrackerId);
   };
 
   const loadSavedTrackers = async () => {
     if (!scope?.domain || !scope?.location_code || !scope?.language_code) return;
+    const generation = trackerGeneration;
+    const id = ++trackerListRequest;
+    const current = () => trackerScopeCurrent(generation) && id === trackerListRequest;
     try {
       const { response, payload } = await getJson(fetchImpl, ENDPOINTS.promptTracker, {
         target: scope.domain,
         location_code: String(scope.location_code),
         language_code: scope.language_code,
       });
+      if (!current()) return;
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "Saved Prompts 读取失败。");
       savedTrackers = Array.isArray(payload.data?.items) ? payload.data.items : [];
       renderSavedPromptTrackers(trackerBody, savedTrackers, currentTrackerId);
       renderPromptTrackerSummary(section, savedTrackers);
     } catch (error) {
-      renderSavedPromptTrackers(trackerBody, [], currentTrackerId);
-      renderPromptTrackerSummary(section, []);
+      if (!current()) return;
+      savedTrackers = [];
+      renderSavedPromptTrackers(trackerBody, savedTrackers, currentTrackerId);
+      renderPromptTrackerSummary(section, savedTrackers);
       setStatus(error?.message || "Saved Prompts 读取失败。", "error");
     }
   };
@@ -1263,6 +1339,8 @@ export function mountAiVisibility({
       setStatus("先填写 Prompt 并选择模型，再保存 Tracker。", "warning");
       return;
     }
+    const generation = trackerGeneration, revision = promptRevision;
+    const current = () => trackerScopeCurrent(generation) && revision === promptRevision;
     busy(true);
     setStatus("正在保存 Prompt Tracker 到 D1，本次费用 $0…", "loading");
     try {
@@ -1277,25 +1355,33 @@ export function mountAiVisibility({
         prompt,
         web_search: promptWebSearch.checked,
       });
+      if (!current()) return;
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "Prompt Tracker 保存失败。");
       currentTrackerId = payload.data.id;
       currentTracker.textContent = "Tracker #" + currentTrackerId;
       await loadSavedTrackers();
-      setStatus("Prompt Tracker 已保存到 D1，本次费用 $0。", "success");
+      if (current()) setStatus("Prompt Tracker 已保存到 D1，本次费用 $0。", "success");
     } catch (error) {
-      setStatus(error?.message || "Prompt Tracker 保存失败。", "error");
+      if (current()) setStatus(error?.message || "Prompt Tracker 保存失败。", "error");
     } finally {
-      busy(false);
+      if (trackerScopeCurrent(generation)) busy(false);
     }
   };
 
   const loadTrackerIntoForm = async (trackerId) => {
     const item = savedTrackers.find((row) => Number(row.id) === Number(trackerId));
     if (!item) return;
+    clearCurrentTracker();
+    const generation = trackerGeneration, revision = promptRevision;
     promptName.value = item.name || "";
     promptPlatform.value = item.platform;
     await loadPromptModels();
+    if (!trackerScopeCurrent(generation) || revision !== promptRevision) return;
     promptModel.value = item.model_name;
+    if (promptModel.value !== item.model_name) {
+      setStatus("保存的模型不在当前可用列表中。", "warning");
+      return;
+    }
     promptText.value = item.prompt;
     promptCount.textContent = String(promptText.value.length);
     promptWebSearch.checked = item.web_search !== false;
@@ -1308,6 +1394,8 @@ export function mountAiVisibility({
   };
 
   const updateTrackerStatus = async (trackerId, statusValue) => {
+    if (!savedTrackers.some((item) => Number(item.id) === Number(trackerId))) return;
+    const generation = trackerGeneration;
     busy(true);
     try {
       const { response, payload } = await post(fetchImpl, ENDPOINTS.promptTracker, {
@@ -1318,21 +1406,25 @@ export function mountAiVisibility({
         tracker_id: Number(trackerId),
         status: statusValue,
       });
+      if (!trackerScopeCurrent(generation)) return;
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "Tracker 状态更新失败。");
       if (Number(currentTrackerId) === Number(trackerId)) {
         currentTracker.textContent = "Tracker #" + trackerId + (statusValue === "paused" ? " · paused" : "");
       }
       await loadSavedTrackers();
-      setStatus("Tracker 状态已更新，本次费用 $0。", "success");
+      if (trackerScopeCurrent(generation)) setStatus("Tracker 状态已更新，本次费用 $0。", "success");
     } catch (error) {
-      setStatus(error?.message || "Tracker 状态更新失败。", "error");
+      if (trackerScopeCurrent(generation)) setStatus(error?.message || "Tracker 状态更新失败。", "error");
     } finally {
-      busy(false);
+      if (trackerScopeCurrent(generation)) busy(false);
     }
   };
 
   const loadTrackerHistory = async (trackerId) => {
     const item = savedTrackers.find((row) => Number(row.id) === Number(trackerId));
+    if (!item) return;
+    const generation = trackerGeneration, id = ++trackerHistoryRequest;
+    const current = () => trackerScopeCurrent(generation) && id === trackerHistoryRequest;
     busy(true);
     try {
       const { response, payload } = await getJson(fetchImpl, ENDPOINTS.promptTracker, {
@@ -1342,15 +1434,16 @@ export function mountAiVisibility({
         tracker_id: String(trackerId),
         limit: "30",
       });
+      if (!current()) return;
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "Observation History 读取失败。");
       trackerHistory.hidden = false;
       trackerHistoryTitle.textContent = (item?.name || "Prompt") + " · #" + trackerId;
       renderPromptObservationHistory(trackerHistoryBody, payload.data?.observations);
       setStatus("已从 D1 读取 observation history，本次费用 $0。", "success");
     } catch (error) {
-      setStatus(error?.message || "Observation History 读取失败。", "error");
+      if (current()) setStatus(error?.message || "Observation History 读取失败。", "error");
     } finally {
-      busy(false);
+      if (current()) busy(false);
     }
   };
 
@@ -1383,6 +1476,9 @@ export function mountAiVisibility({
   };
 
   const loadPromptModels = async () => {
+    const id = ++modelRequest;
+    const requestedPlatform = promptPlatform.value;
+    const current = () => !destroyed && id === modelRequest && requestedPlatform === promptPlatform.value;
     promptModel.disabled = true;
     promptModel.replaceChildren();
     const loading = document.createElement("option");
@@ -1391,8 +1487,9 @@ export function mountAiVisibility({
     promptModel.append(loading);
     try {
       const { response, payload } = await getJson(fetchImpl, ENDPOINTS.promptModels, {
-        platform: promptPlatform.value,
+        platform: requestedPlatform,
       });
+      if (!current()) return;
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "模型列表读取失败。");
       const models = Array.isArray(payload.data?.models) ? payload.data.models : [];
       promptModel.replaceChildren();
@@ -1407,12 +1504,13 @@ export function mountAiVisibility({
         option.dataset.webSearchSupported = String(model.web_search_supported === true);
         promptModel.append(option);
       });
-      const preferred = pickDefaultPromptModel(models, promptPlatform.value);
+      const preferred = pickDefaultPromptModel(models, requestedPlatform);
       if (preferred) promptModel.value = preferred.model_name;
       promptModel.disabled = models.length === 0;
       syncPromptModelCapability();
       if (!models.length) setStatus("当前平台没有返回可用模型。", "warning");
     } catch (error) {
+      if (!current()) return;
       promptModel.replaceChildren();
       const option = document.createElement("option");
       option.value = "";
@@ -1432,6 +1530,9 @@ export function mountAiVisibility({
       return;
     }
 
+    const generation = trackerGeneration, revision = promptRevision;
+    const current = () => trackerScopeCurrent(generation) && revision === promptRevision;
+    if (live) paid.checked = false;
     busy(true);
     setStatus(live ? "正在运行付费 Prompt Test；LLM Live 最长可能需要约 120 秒…" : "正在读取相同 Prompt 的缓存…", "loading");
     try {
@@ -1446,6 +1547,7 @@ export function mountAiVisibility({
         ...(currentTrackerId ? { tracker_id: currentTrackerId } : {}),
         ...(live ? { allow_live_request: true, force_refresh: true } : {}),
       });
+      if (!current()) return;
       if (response.status === 409 && payload?.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") {
         setStatus("当前没有相同 Prompt / 模型 / 市场的缓存。需要测试时勾选 Cost Guard 后运行。", "warning");
         return;
@@ -1453,9 +1555,9 @@ export function mountAiVisibility({
       if (!response.ok || !payload.ok) throw new Error(payload?.error?.message || "Prompt Test 失败。");
       renderPromptTestResult(section, payload.data, payload.meta);
       if (live) {
-        paid.checked = false;
         if (payload.meta?.observation_recorded) await loadSavedTrackers();
       }
+      if (!current()) return;
       setStatus(
         payload.meta?.cached
           ? "已读取相同 Prompt 的 7 天缓存，本次费用 $0。"
@@ -1463,9 +1565,9 @@ export function mountAiVisibility({
         "success",
       );
     } catch (error) {
-      setStatus(error?.message || "Prompt Test 失败。", "error");
+      if (current()) setStatus(error?.message || "Prompt Test 失败。", "error");
     } finally {
-      busy(false);
+      if (trackerScopeCurrent(generation)) busy(false);
     }
   };
 
@@ -1489,7 +1591,6 @@ export function mountAiVisibility({
     [section.querySelector("[data-v2-ai-prompt-run]"), "click", () => loadPromptTest({ live: true })],
     [promptPlatform, "change", () => {
       clearCurrentTracker();
-      renderPromptTestResult(section, null);
       loadPromptModels();
     }],
     [promptModel, "change", () => {
@@ -1500,13 +1601,9 @@ export function mountAiVisibility({
     [promptText, "input", () => {
       clearCurrentTracker();
       promptCount.textContent = String(promptText.value.length);
-      renderPromptTestResult(section, null);
     }],
     [platform, "change", () => {
-      renderComparison(compareBody, []);
-      renderPages(pagesBody, []);
-      renderCitationExplorer(mentionsList, []);
-  renderGscGenerativeVisibility(section, null);
+      if (!resetVisibilityScope()) return;
       syncScope();
       loadOverview();
       loadStoredHistory();
@@ -1522,24 +1619,29 @@ export function mountAiVisibility({
 
   const unsubscribe = context.subscribe((next) => {
     scope = next;
-    clearCurrentTracker();
-    trackerHistory.hidden = true;
+    const key = JSON.stringify([scope.domain, scope.location_code, scope.language_code]);
+    if (key !== trackerScopeKey) {
+      trackerScopeKey = key;
+      trackerGeneration++;
+      busy(false);
+      savedTrackers = [];
+      clearCurrentTracker();
+      trackerHistory.hidden = true;
+      renderPromptObservationHistory(trackerHistoryBody, []);
+      renderPromptTrackerSummary(section, []);
+      loadSavedTrackers();
+    }
     syncScope();
-    loadOverview();
-    loadStoredHistory();
-    loadGscGenerative();
-    loadSavedTrackers();
+    if (resetVisibilityScope()) {
+      loadOverview();
+      loadStoredHistory();
+    }
+    if ((scope?.domain ?? "") !== gscDomain) loadGscGenerative();
   });
-
-  emptyList(section.querySelector("[data-v2-ai-sources]"), "先读取当前网站的 AI Visibility 缓存。");
-  renderComparison(compareBody, []);
-  renderPages(pagesBody, []);
-  renderHistory(historyBody, [], []);
-  renderCitationExplorer(mentionsList, []);
 
   return () => {
     destroyed = true;
-    requestId += 1;
+    stopManualGeo();
     unsubscribe?.();
     listeners.forEach(([node, type, handler]) => node?.removeEventListener(type, handler));
   };

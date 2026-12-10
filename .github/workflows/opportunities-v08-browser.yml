@@ -1,0 +1,1109 @@
+name: Opportunities v0.8 browser evidence
+on:
+  push:
+    branches: [audit/opportunities-v05, codex/v3-audit-handover]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Isolated browser regression
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 --directory public >/tmp/seo-http.log 2>&1 &
+          python - <<'PY'
+          import csv, json
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              for width,height in [(390,844),(768,1024),(1440,900)]:
+                  page=browser.new_page(viewport={"width":width,"height":height})
+                  errors=[]; external=[]
+                  page.on("pageerror",lambda e:errors.append(str(e)))
+                  def route(r):
+                      if r.request.url.startswith("http://127.0.0.1:8765/api/"):r.fulfill(status=503,content_type="application/json",body='{"ok":false,"error":{"message":"Isolated test"}}')
+                      elif r.request.url.startswith("http://127.0.0.1:8765/"):r.continue_()
+                      else:external.append(r.request.url);r.abort()
+                  page.route("**/*",route)
+                  page.goto("http://127.0.0.1:8765/v2.html",wait_until="networkidle")
+                  assert page.locator(".v2-app-shell").count()
+                  result=page.evaluate("""async()=>{const m=await import('/v2-page-evidence.js');const a=m.inspectPastedHtml('<title>Own</title><link rel="canonical" href="/p"><link rel="alternate" hreflang="it" href="/it/p"><h1>Gearbox</h1><h3>Specs</h3><a href="/catalog">Catalog</a><img src="https://invalid.example/should-not-load"><script>globalThis.evidenceExecuted=true</script>','https://example.com/p');const b=m.inspectPastedHtml('<h1>Gearbox</h1><h2>Warranty</h2><link rel="alternate" hreflang="en" href="/p">','https://example.com/it/p');return {a,c:m.comparePageEvidence(a,b),executed:globalThis.evidenceExecuted===true}}""")
+                  assert result["a"]["title"]==["Own"]
+                  assert result["a"]["internal_link_count"]==1
+                  assert result["a"]["canonicals"][0]["url"]=="https://example.com/p"
+                  assert result["c"]["unmatched_headings"]==["Warranty"]
+                  assert result["c"]["reciprocal"][0]["return_link_observed"]
+                  assert not result["executed"]
+                  assert not any("should-not-load" in u for u in external)
+                  wp=page.evaluate("""async()=>{const m=await import('/v2-wp-evidence.js');const base='https://example.com',page=base+'/gearbox/';const own={id:1,status:'publish',link:page,title:{rendered:'Gearbox'},content:{rendered:'<h2>Specs</h2><img src="/a.jpg"><img alt=""><a href="/gearbox-guide/">Guide</a>'}};const rival={id:2,status:'publish',link:base+'/gearbox-guide/',title:{rendered:'Gearbox guide'}};const other={id:3,status:'draft',link:base+'/gearbox-draft/',title:{rendered:'Gearbox draft'}};const records=m.importPublicWpRecords(JSON.stringify([own,rival,other]),'example.com');let calls=[];const fetcher=async(u,o)=>{calls.push({u,o:{credentials:o.credentials,redirect:o.redirect}});return new Response(JSON.stringify(u.includes('slug=')?(u.includes('/pages?')?[own]:[]):[rival]),{status:200})};const r=await m.readPublicWpEvidence({domain:'example.com',page,keyword:'gearbox',fetcher});const brief=m.buildWpBrief({domain:'example.com',page,keyword:'gearbox',...r});let rejected=false;try{await m.readPublicWpEvidence({domain:'example.com',page:'https://example.com.evil.test/p',keyword:'gearbox',fetcher})}catch{rejected=true}return {brief,import_count:records.length,calls,rejected}}""")
+                  assert wp["import_count"]==2
+                  assert wp["brief"]["body_images"]["missing_alt"]==1
+                  assert wp["brief"]["body_images"]["empty_alt"]==1
+                  assert wp["brief"]["internal_link_candidates"][0]["already_observed_in_body"]
+                  assert wp["rejected"] and len(wp["calls"])==4
+                  assert all(c["o"]["credentials"]=="omit" and c["o"]["redirect"]=="error" for c in wp["calls"])
+                  outreach=page.evaluate("""async()=>{const m=await import('/v2-backlink-research.js');const panel=document.createElement('div');document.body.append(panel);let calls=[];const fetcher=async(u,o)=>{calls.push(u);if(u.includes('prospect-research'))return new Response(JSON.stringify({ok:true,data:{revision:0,research:{channel:'directory',cost:'unknown'},screening:{state:'needs_research',reasons:[]}}}));if(u.includes('outreach-events'))return new Response(JSON.stringify({ok:true,data:{rows:[],totals:{},stop_contact:true}}));return new Response(JSON.stringify({ok:false,error:{message:'Mock only'}}),{status:503})};await m.openResearch({own_domain:'own.com',referring_domain:'directory.com'},panel,fetcher);const groups=panel.querySelectorAll('details').length;const before=panel.querySelectorAll('button');const make=[...before].find(b=>b.textContent.includes('生成英文草稿'));const initiallyDisabled=make.disabled;const refresh=[...before].find(b=>b.textContent==='读取联系记录');refresh.click();await new Promise(r=>setTimeout(r,40));const stopped=make.disabled;const scope=panel.querySelector('h3').textContent;m.closeResearch(panel);return {groups,initiallyDisabled,stopped,scope,closed:panel.hidden,calls}}""")
+                  assert outreach["groups"]==3 and outreach["initiallyDisabled"] and outreach["stopped"] and outreach["closed"]
+                  assert "own.com" in outreach["scope"] and len(outreach["calls"])==2
+                  keyword_gap_calls=[]
+                  def keyword_gap_route(r):
+                      request=r.request.post_data_json
+                      keyword_gap_calls.append(request)
+                      if not request["allow_live_request"]:
+                          r.fulfill(status=409,json={"ok":False,"error":{"code":"LIVE_REQUEST_CONFIRMATION_REQUIRED"}})
+                          return
+                      items=[{"keyword":f"isolated fixture {i:02}","competitor_position":5,"metrics":{"search_volume":i}} for i in range(23)]
+                      items.append({"keyword":"separate phrase","competitor_position":7})
+                      r.fulfill(json={"ok":True,"data":{"own_domain":request["own_domain"],"competitor_domain":request["competitor_domain"],
+                          "total_gap_keywords":74,"provider_total_gap_keywords":74,"sample_limit":50,"opportunities":items},
+                          "meta":{"cached":False,"actual_cost_usd":0,"location_code":request["location_code"],
+                          "language_code":request["language_code"],"cached_at":"2026-12-09T08:30:00Z"}})
+                  page.route("**/api/v2/competitors/keyword-gap",keyword_gap_route)
+                  page.evaluate("location.hash = 'competitors'")
+                  page.locator('[data-v2-competitor-tab="gap"]').click()
+                  page.locator("#ownDomain").fill("own.example")
+                  page.locator("#gapCompetitorDomain").fill("rival.example")
+                  page.locator("#gapBtn").click()
+                  page.wait_for_function("document.querySelector('#gapStatus').textContent.includes('本次费用 $0')")
+                  assert [x["allow_live_request"] for x in keyword_gap_calls]==[False]
+                  assert not page.locator("#gapResult").is_visible()
+                  page.locator("#gapAllowPaid").check()
+                  page.locator("#gapBtn").click()
+                  page.locator("#gapBody .keywordgaplink").first.wait_for()
+                  assert [x["allow_live_request"] for x in keyword_gap_calls]==[False,True]
+                  assert not page.locator("#gapAllowPaid").is_checked()
+                  assert "2026-12-09T08:30:00Z" in page.locator("#gapMeta").text_content()
+                  page.locator("#gapFilter").fill("isolated")
+                  page.locator("#gapSort").select_option("volume")
+                  assert page.locator("#gapMatched").text_content()=="23"
+                  page.locator("#gapNext").click()
+                  assert page.locator("#gapBody .keywordgaplink").first.text_content()=="isolated fixture 12"
+                  with page.expect_download() as keyword_page:
+                      page.locator("#exportGap").click()
+                  with keyword_page.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      keyword_page_rows=list(csv.DictReader(stream))
+                  assert keyword_page.value.suggested_filename=="keyword-gap-page-2.csv"
+                  assert len(keyword_page_rows)==10 and keyword_page_rows[0]["Keyword"]=="isolated fixture 12"
+                  assert keyword_page_rows[0]["Export Scope"]=="current_page" and keyword_page_rows[0]["Page"]=="2"
+                  with page.expect_download() as keyword_all:
+                      page.locator("#exportGapMatches").click()
+                  with keyword_all.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      keyword_all_rows=list(csv.DictReader(stream))
+                  assert len(keyword_all_rows)==23 and keyword_all_rows[0]["Keyword"]=="isolated fixture 22"
+                  assert keyword_all_rows[-1]["Search Volume"]=="0"
+                  sample=keyword_all_rows[0]
+                  assert (sample["Provider Total"],sample["Loaded Rows"],sample["Filtered Rows"],sample["Exported Rows"])==("74","24","23","23")
+                  assert sample["Location Code"]==str(keyword_gap_calls[-1]["location_code"]) and sample["Language Code"]==keyword_gap_calls[-1]["language_code"]
+                  assert sample["Source"]=="DataForSEO live" and sample["Requested Sample Limit"]=="50"
+                  assert sample["Own Domain"]=="own.example" and sample["Competitor Domain"]=="rival.example"
+                  assert sample["Export Scope"]=="all_loaded_matches" and sample["Page"]==""
+                  assert len(keyword_gap_calls)==2
+                  page.locator("#gapFilter").fill("no matches")
+                  assert page.locator("#exportGap").is_disabled() and page.locator("#exportGapMatches").is_disabled()
+                  page.locator("#gapCompetitorDomain").fill("other.example")
+                  assert not page.locator("#gapResult").is_visible()
+                  def snapshot_route(r):
+                      domain=r.request.post_data_json["domain"]
+                      newer=domain=="current.example"
+                      data={"domain":domain,"organic":{"ranked_keywords":12,"positions":{"top_10":0 if newer else None}},"top_keywords":[{"keyword":"membrana","position":11}]}
+                      if newer: data["sample_limit"]=10
+                      r.fulfill(json={"ok":True,"data":data,"meta":{"cached":True,"actual_cost_usd":0,"cached_at":"2026-12-09T08:00:00.000Z"}})
+                  page.route("**/api/v2/competitors/snapshot",snapshot_route)
+                  page.locator('[data-v2-competitor-tab="snapshot"]').click()
+                  page.locator("#competitorDomain").fill("legacy.example")
+                  page.locator("#competitorBtn").click()
+                  page.wait_for_function("document.querySelector('#competitorMeta').textContent.includes('legacy.example')")
+                  assert page.locator("#competitorTop10").text_content()=="—"
+                  assert "请求上限未知" in page.locator("#competitorMeta").text_content()
+                  assert "Top 10 缺少完整排名区间" in page.locator("#competitorMeta").text_content()
+                  page.locator("#competitorDomain").fill("current.example")
+                  page.locator("#competitorBtn").click()
+                  page.wait_for_function("document.querySelector('#competitorMeta').textContent.includes('current.example')")
+                  assert page.locator("#competitorTop10").text_content()=="0"
+                  assert "排名样本 1 条（请求上限 10 条）" in page.locator("#competitorMeta").text_content()
+                  assert "2026-12-09T08:00:00.000Z" in page.locator("#competitorMeta").text_content()
+                  overview_calls=[]
+                  def overview_route(r):
+                      body=r.request.post_data_json
+                      overview_calls.append(body)
+                      if not body["allow_live_request"]:
+                          r.fulfill(status=409,json={"ok":False,"error":{"code":"LIVE_REQUEST_CONFIRMATION_REQUIRED"},"meta":{"estimated_task_count":1}})
+                          return
+                      r.fulfill(status=200,json={"ok":True,"data":{"metrics":{}},"meta":{"actual_cost_usd":0,"task_count":1}})
+                  page.route("**/api/v2/keywords/overview",overview_route)
+                  page.evaluate("location.hash = 'keywords'")
+                  page.locator('[data-v2-keyword-research-tab="overview"]').click()
+                  page.locator("#keyword").fill("local isolated test")
+                  page.once("dialog",lambda dialog:dialog.dismiss())
+                  page.locator("#submit").click()
+                  page.wait_for_function("document.querySelector('#status').textContent.includes('已取消实时查询')")
+                  assert [body["allow_live_request"] for body in overview_calls]==[False]
+                  page.once("dialog",lambda dialog:dialog.accept())
+                  page.locator("#submit").click()
+                  page.wait_for_function("document.querySelector('#status').textContent.includes('已记录本次实际 API 费用')")
+                  assert [body["allow_live_request"] for body in overview_calls]==[False,False,True]
+                  assert overview_calls[2]=={**overview_calls[1],"allow_live_request":True}
+                  page.evaluate("""()=>{
+                      const market={...window.seoProV2MarketContext.get(),domain:'topics.example'};
+                      const scope=[market.domain,market.location_code,market.language_code].join(':');
+                      const keyword='membrana test';
+                      localStorage.setItem('seo-pro-v2-content-workspace:'+scope,JSON.stringify({
+                          items:[{keyword,intent:null,status:'Planned'},{keyword:'roof',intent:'commercial',status:'Planned'}],
+                          clusters:{version:'content-clusters-v0.2',generated_at:'2026-12-09T08:30:00Z',
+                              cluster_count:1,pillar_page_count:1,supporting_page_count:1,total_page_count:2,
+                              clusters:[{id:'roof',name:'Roof Cluster',page_count:2,pillar_keyword:'roof',internal_links:[],
+                                  pages:[{keyword:'roof',role:'pillar'},{keyword,role:'supporting',search_intent:'informational'}]}]}
+                      }));
+                      window.seoProV2MarketContext.set(market);
+                      location.hash='keywords';
+                  }""")
+                  page.locator('[data-v2-keyword-research-tab="plan"]').click()
+                  assert "页面与内链未核验" in page.locator("#clusterStatus").text_content()
+                  assert "意图未知" in page.locator("#clusterCards").text_content()
+                  with page.expect_download() as topical_file:
+                      page.locator("#exportClusters").click()
+                  with topical_file.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      topical_rows=list(csv.DictReader(stream))
+                  assert topical_rows[-1]["Recorded Intent"]==""
+                  assert topical_rows[-1]["Related Topic Candidate"]=="roof"
+                  assert topical_rows[-1]["Page Verification"]=="not_verified"
+                  assert topical_rows[-1]["Domain"]=="topics.example"
+                  mapping_calls=[]
+                  def mapping_route(r):
+                      body=r.request.post_data_json
+                      mapping_calls.append(body)
+                      items=[
+                          {"keyword":row["keyword"],"observed_at":observed,"date":"2026-12-09T08:30:00Z","result_count":10,"observed_own_urls":[]}
+                          for row,observed in zip(body["keywords"],["2026-12-08T08:30:00Z","2026-12-04T08:30:00Z"])
+                      ]
+                      r.fulfill(json={"ok":True,"data":{
+                          "items":items,"coverage":{"available":2,"keywords":2,"observation_time_known":2},
+                          "pairs":[{"first":items[0]["keyword"],"second":items[1]["keyword"],"decision":"manual_review","reason":"observations_too_far_apart","shared_count":6,"overlap_pct":60}],
+                          "note":"Isolated mapping evidence"
+                      }})
+                  page.route("**/api/v2/content/page-mapping",mapping_route)
+                  page.locator("#openPageMapping").click()
+                  mapping=page.locator("#contentMappingPanel")
+                  mapping.get_by_role("button",name="分析已选关键词 · $0").click()
+                  mapping.get_by_text("两次 SERP 观察相差超过 3 天",exact=False).wait_for()
+                  assert "SERP 观察 2026-12-08" in mapping.text_content()
+                  assert "缓存写入 2026-12-09" in mapping.text_content()
+                  assert "人工复核" in mapping.text_content()
+                  assert len(mapping_calls)==1 and mapping_calls[0]["domain"]=="topics.example"
+                  assert "allow_live_request" not in mapping_calls[0]
+                  mapping.get_by_role("checkbox").first.uncheck()
+                  assert "选择已改变，请重新分析" in mapping.text_content()
+                  assert "两次 SERP 观察相差超过 3 天" not in mapping.text_content()
+                  workbook=page.evaluate("""async()=>{
+                      const {writeSheet}=await import('/vendor/keyword-xlsx.js');
+                      const market=window.seoProV2MarketContext.get();
+                      const scope=[market.domain,market.location_code,market.language_code.toLowerCase()].join(':');
+                      const cells=rows=>rows.map(row=>row.map(value=>({type:String,value})));
+                      const file=await writeSheet([
+                          {sheet:'Ignore',data:cells([['Keyword'],['ignore-first-sheet']])},
+                          {sheet:'Import',data:cells([
+                              ['关键词','Market Scope'],['imported-membrane',scope],['roof',scope],['wrong-market','other.example:2840:en']
+                          ])}
+                      ]).toBlob();
+                      return Array.from(new Uint8Array(await file.arrayBuffer()));
+                  }""")
+                  workbook_api=[]
+                  page.on("request",lambda event:workbook_api.append(event.url) if "/api/" in event.url else None)
+                  page.locator('.plan-import summary').click()
+                  page.locator("#planXlsxFile").set_input_files({"name":"scope.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":bytes(workbook)})
+                  page.locator("#planXlsxSheet").fill("2")
+                  page.locator("#planXlsxSubmit").click()
+                  page.wait_for_function("document.querySelector('#planXlsxStatus').textContent.includes('已添加 1 个')")
+                  assert "重复 1 个 · 市场不匹配 1 个" in page.locator("#planXlsxStatus").text_content()
+                  plan_rows=page.locator("#planBody .keywordcell").all_text_contents()
+                  assert sorted(plan_rows)==["imported-membrane","membrana test","roof"]
+                  assert workbook_api==[]
+                  old_market=page.evaluate("()=>{const c=window.seoProV2MarketContext;const old=c.get();c.set({...old,domain:'import-other.example'});return old}")
+                  assert page.locator("#planBody .keywordcell").count()==0
+                  page.evaluate("old=>window.seoProV2MarketContext.set(old)",old_market)
+                  assert "imported-membrane" in page.locator("#planBody .keywordcell").all_text_contents()
+                  with page.expect_download() as plan_csv:
+                      page.locator("#exportPlan").click()
+                  with plan_csv.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      exported_plan=list(csv.DictReader(stream))
+                  imported_row=next(row for row in exported_plan if row["Keyword"]=="imported-membrane")
+                  assert imported_row["Input Source"]=="xlsx" and imported_row["Priority"]==""
+                  assert imported_row["Market Scope"].startswith("topics.example:")
+                  brief_calls=[]
+                  def brief_route(r):
+                      body=r.request.post_data_json
+                      brief_calls.append(body)
+                      template=body["template"]
+                      r.fulfill(json={"ok":True,"data":{
+                          "target_keyword":body["keyword"],"template":template,"template_label":template.upper(),
+                          "evidence_status":"unverified","draft_language":"en","target_language":body["target_language"],
+                          "working_title":"Imported membrane brief","slug":"imported-membrane",
+                          "outline":[{"heading":"Testable inputs","subheading":"Known units and limits"}]
+                      }})
+                  page.route("**/api/v2/content/brief",brief_route)
+                  draft_row=page.locator("#planBody tr").filter(has_text="imported-membrane")
+                  page.locator("#briefTemplate").select_option("tool")
+                  draft_row.locator(".briefbtn").click()
+                  page.wait_for_function("document.querySelector('#briefKeyword').textContent.includes('TOOL')")
+                  assert "SERP 与事实待核验" in page.locator("#briefStatus").text_content()
+                  with page.expect_download() as brief_file:
+                      page.locator("#exportBrief").click()
+                  assert brief_file.value.suggested_filename=="imported-membrane-tool-brief.md"
+                  markdown=brief_file.value.path().read_text(encoding="utf-8")
+                  assert "## Testable inputs" in markdown and "### Known units and limits" in markdown
+                  page.locator("#briefTemplate").select_option("affiliate")
+                  assert not page.locator("#briefPanel").is_visible()
+                  draft_row.locator(".briefbtn").click()
+                  page.wait_for_function("document.querySelector('#briefKeyword').textContent.includes('AFFILIATE')")
+                  page.locator("#briefTemplate").select_option("tool")
+                  draft_row.locator(".briefbtn").click()
+                  assert "TOOL" in page.locator("#briefKeyword").text_content()
+                  assert [call["template"] for call in brief_calls]==["tool","affiliate"]
+                  gsc_requests=[]
+                  gsc_coverage={"days":4}
+                  def generative_route(r):
+                      gsc_requests.append(r.request.method)
+                      days=gsc_coverage["days"]
+                      window={"coverage_days":days,"requested_days":7}
+                      summary={"latest_date":"2026-12-08","coverage_days":days,
+                          "window":{"days":28},"metrics":{"impressions":0,"clicks":0},
+                          "trend":{"status":"ready","current":window,"previous":window,
+                              "deltas":{"impressions":-600,"clicks":-12},
+                              "change":{"code":"visibility_lost","label":"Filtered visibility disappeared","kind":"negative"}}}
+                      r.fulfill(json={"ok":True,"data":{"selected_appearance":"AI_OVERVIEW","summary":summary}})
+                  page.route("**/api/v2/gsc/generative-ai-sync?*",generative_route)
+                  page.evaluate("location.hash = 'ai-visibility'")
+                  gsc_refresh=page.locator("[data-v2-ai-gsc-refresh]")
+                  gsc_refresh.click()
+                  page.wait_for_function("document.querySelector('[data-v2-ai-gsc-compare-coverage]').textContent.includes('4/7')")
+                  assert page.locator("[data-v2-ai-gsc-trend]").text_content()=="Need two complete windows"
+                  assert page.locator("[data-v2-ai-gsc-impressions-delta]").text_content()=="—"
+                  page.screenshot(path=f"/tmp/gsc-coverage-{width}.png",full_page=True)
+                  gsc_coverage["days"]=7
+                  gsc_refresh.click()
+                  page.wait_for_function("document.querySelector('[data-v2-ai-gsc-impressions-delta]').textContent==='-600'")
+                  assert page.locator("[data-v2-ai-gsc-trend]").text_content()=="Filtered visibility disappeared"
+                  gsc_coverage["days"]=0
+                  gsc_refresh.click()
+                  page.wait_for_function("document.querySelector('[data-v2-ai-gsc-impressions]').textContent==='—'")
+                  assert all(method=="GET" for method in gsc_requests)
+                  geo=page.locator(".v2-ai-manual-geo")
+                  geo.locator("summary").first.click()
+                  observed="\n".join([
+                      "engine,prompt,market,language,observed_at,answer,citations,citations_status,source",
+                      "ChatGPT 5,US test,US,en,2026-12-02,Acme replied,https://topics.example/guide,captured,Manual log 1",
+                      "ChatGPT 5,US test 2,US,en,2026-12-03,,,captured,Manual log 2",
+                      "Gemini,Domanda,IT,it,2026-12-04,Acme,,unknown,Manual log 3"
+                  ])
+                  api_before=len(workbook_api)
+                  with page.expect_download() as geo_template:
+                      geo.get_by_role("button",name="下载空白 CSV 模板").click()
+                  assert geo_template.value.path().read_text().startswith("engine,prompt,market,language")
+                  geo.locator('[name="brand"]').fill("Acme")
+                  geo.locator('[name="observations"]').set_input_files({"name":"geo.csv","mimeType":"text/csv","buffer":observed.encode()})
+                  geo.get_by_role("button",name="分析文件").click()
+                  geo.get_by_text("有效 3 条",exact=False).wait_for()
+                  assert "本站引用率 1/2" in geo.locator("[data-geo-metrics]").text_content()
+                  geo.locator("[data-geo-group]").select_option(label="Gemini · IT · it")
+                  assert "2026-12-04" in geo.locator("[data-geo-metrics]").text_content()
+                  assert "本站引用率 —" in geo.locator("[data-geo-metrics]").text_content()
+                  geo.locator("[data-geo-preview]").click()
+                  assert "Manual log 3" in geo.locator("[data-geo-rows]").text_content()
+                  with page.expect_download() as geo_json:
+                      geo.locator("[data-geo-export]").click()
+                  geo_report=json.loads(geo_json.value.path().read_text(encoding="utf-8"))
+                  assert geo_report["source"]=="manual_csv" and geo_report["domain"]=="topics.example"
+                  assert geo_report["scope"]["market"]=="IT" and geo_report["scope"]["citationSamples"]==0
+                  assert len(workbook_api)==api_before, workbook_api[api_before:]
+                  page.screenshot(path=f"/tmp/geo-observations-{width}.png",full_page=True)
+                  page.evaluate("""(async()=>{
+                      const {createAiVisibilityWorkspace,mountAiVisibility}=await import('/v2-ai-visibility.js');
+                      const {createMarketContext}=await import('/v2-market-context.js');
+                      const root=document.createElement('div'); root.id='gsc-switch-fixture'; document.body.append(root);
+                      root.append(createAiVisibilityWorkspace());
+                      const context=createMarketContext({domain:'first.example',location_code:2840,language_code:'en'});
+                      const pending=[];
+                      const cleanup=mountAiVisibility({root,context,fetchImpl:(url,init)=>{
+                          const u=new URL(url,location.href);
+                          if(u.pathname!=='/api/v2/gsc/generative-ai-sync')return Promise.resolve(new Response('{"ok":false}',{status:503}));
+                          return new Promise(resolve=>pending.push({site:u.searchParams.get('site_domain'),method:init?.method??'GET',resolve}));
+                      }});
+                      window.gscSwitch={
+                          site:domain=>context.set({...context.get(),domain}),
+                          market:()=>context.set({...context.get(),location_code:2380,language_code:'it'}),
+                          finish:(i,impressions)=>pending[i].resolve(new Response(JSON.stringify({ok:true,data:{
+                              selected_appearance:'AI_OVERVIEW',summary:{latest_date:'2026-12-08',coverage_days:7,metrics:{impressions,clicks:0}}
+                          }}))),
+                          requests:()=>pending.map(({site,method})=>[site,method]),
+                          cleanup:()=>{cleanup();root.remove();}
+                      };
+                  })()""")
+                  gsc_switch=page.locator("#gsc-switch-fixture")
+                  gsc_switch_metric=gsc_switch.locator("[data-v2-ai-gsc-impressions]")
+                  page.evaluate("window.gscSwitch.finish(0,100)")
+                  page.wait_for_function("document.querySelector('#gsc-switch-fixture [data-v2-ai-gsc-impressions]').textContent==='100'")
+                  page.evaluate("window.gscSwitch.site('second.example')")
+                  assert gsc_switch_metric.text_content()=="—"
+                  page.evaluate("window.gscSwitch.site('first.example')")
+                  page.evaluate("window.gscSwitch.finish(2,5)")
+                  page.wait_for_function("document.querySelector('#gsc-switch-fixture [data-v2-ai-gsc-impressions]').textContent==='5'")
+                  page.evaluate("window.gscSwitch.finish(1,999)")
+                  page.evaluate("new Promise(requestAnimationFrame)")
+                  assert gsc_switch_metric.text_content()=="5"
+                  assert "first.example" in gsc_switch.locator("[data-v2-ai-gsc-note]").text_content()
+                  page.evaluate("window.gscSwitch.market()")
+                  gsc_switch.locator("[data-v2-ai-platform]").select_option("chat_gpt")
+                  assert page.evaluate("window.gscSwitch.requests()")==[["first.example","GET"],["second.example","GET"],["first.example","GET"]]
+                  assert gsc_switch_metric.text_content()=="5"
+                  page.evaluate("window.gscSwitch.cleanup()")
+                  page.evaluate("""(async()=>{
+                      const {createAiVisibilityWorkspace,mountAiVisibility}=await import('/v2-ai-visibility.js');
+                      const {createMarketContext}=await import('/v2-market-context.js');
+                      const root=document.createElement('div'); root.id='ai-switch-fixture'; document.body.append(root);
+                      root.append(createAiVisibilityWorkspace());
+                      const context=createMarketContext({domain:'first.example',location_code:2840,language_code:'en'});
+                      const pending=[];
+                      const cleanup=mountAiVisibility({root,context,fetchImpl:(url,init)=>{
+                          if(url==='/api/v2/ai/compare'){
+                              const body=JSON.parse(init.body);
+                              return new Promise(resolve=>pending.push({resolve,body}));
+                          }
+                          if(url==='/api/v2/ai/visibility'){
+                              const body=JSON.parse(init.body);
+                              return Promise.resolve(new Response(JSON.stringify({ok:true,data:{platform:body.platform,metrics:{total:{mentions:body.target==='first.example'?100:5}}},meta:{cached:true}})));
+                          }
+                          return Promise.resolve(new Response('{"ok":false}',{status:503}));
+                      }});
+                      window.aiSwitch={
+                          site:domain=>context.set({...context.get(),domain}),
+                          finish:(i,target)=>pending[i].resolve(new Response(JSON.stringify({ok:true,data:{items:[{target}]},meta:{cached:true}}))),
+                          fail:i=>pending[i].resolve(new Response('{"ok":false}',{status:503})),
+                          requests:()=>pending.map(({body})=>body),
+                          cleanup:()=>{cleanup();root.remove();}
+                      };
+                  })()""")
+                  ai_switch=page.locator("#ai-switch-fixture")
+                  ai_switch.locator("[data-v2-ai-competitors]").fill("competitor.example")
+                  ai_switch.locator("[data-v2-ai-read-compare]").click()
+                  page.evaluate("window.aiSwitch.site('second.example')")
+                  page.wait_for_function("document.querySelector('#ai-switch-fixture [data-v2-ai-mentions]').textContent==='5'")
+                  page.evaluate("window.aiSwitch.finish(0,'stale.example')")
+                  page.evaluate("new Promise(requestAnimationFrame)")
+                  assert "stale.example" not in ai_switch.locator("[data-v2-ai-compare-body]").text_content()
+                  ai_switch.locator("[data-v2-ai-allow-paid]").check()
+                  ai_switch.locator("[data-v2-ai-refresh-compare]").click()
+                  assert not ai_switch.locator("[data-v2-ai-allow-paid]").is_checked()
+                  page.evaluate("window.aiSwitch.fail(1)")
+                  ai_switch.locator("[data-v2-ai-refresh-compare]").click()
+                  assert len(page.evaluate("window.aiSwitch.requests()"))==2
+                  assert page.evaluate("window.aiSwitch.requests()[1].allow_live_request") is True
+                  page.evaluate("window.aiSwitch.cleanup()")
+                  page.evaluate("""(async()=>{
+                      const {createAiVisibilityWorkspace,mountAiVisibility}=await import('/v2-ai-visibility.js');
+                      const {createMarketContext}=await import('/v2-market-context.js');
+                      const root=document.createElement('div'); root.id='prompt-scope-fixture'; document.body.append(root);
+                      root.append(createAiVisibilityWorkspace());
+                      const context=createMarketContext({domain:'first.example',location_code:2840,language_code:'en'});
+                      const lists=[], tests=[];
+                      const json=data=>new Response(JSON.stringify({ok:true,data}));
+                      const cleanup=mountAiVisibility({root,context,fetchImpl:(url,init)=>{
+                          const path=new URL(url,location.href).pathname;
+                          if(path==='/api/v2/ai/prompt-models')return Promise.resolve(json({models:[{model_name:'fixture-model',web_search_supported:true}]}));
+                          if(path==='/api/v2/ai/prompt-tracker')return new Promise(resolve=>lists.push(resolve));
+                          if(path==='/api/v2/ai/prompt-test')return new Promise(resolve=>tests.push({resolve,body:JSON.parse(init.body)}));
+                          return Promise.resolve(new Response('{"ok":false}',{status:503}));
+                      }});
+                      window.promptScope={
+                          site:domain=>context.set({...context.get(),domain}),
+                          list:(i,name)=>lists[i](json({items:[{id:i+1,name,prompt:'fixture',platform:'chat_gpt',model_name:'fixture-model'}]})),
+                          answer:i=>tests[i].resolve(json({answer:'Stale fixture answer'})),
+                          requests:()=>tests.map(({body})=>body),
+                          cleanup:()=>{cleanup();root.remove();}
+                      };
+                  })()""")
+                  prompt_scope=page.locator("#prompt-scope-fixture")
+                  page.evaluate("window.promptScope.site('second.example')")
+                  page.evaluate("window.promptScope.list(1,'Second site prompt')")
+                  prompt_scope.get_by_text("Second site prompt",exact=True).wait_for()
+                  page.evaluate("window.promptScope.list(0,'Stale first prompt')")
+                  page.evaluate("new Promise(requestAnimationFrame)")
+                  assert "Stale first prompt" not in prompt_scope.text_content()
+                  prompt_text=prompt_scope.locator("[data-v2-ai-prompt-text]")
+                  prompt_text.fill("Initial fixture prompt")
+                  prompt_scope.locator("[data-v2-ai-allow-paid]").check()
+                  prompt_scope.locator("[data-v2-ai-prompt-run]").click()
+                  assert not prompt_scope.locator("[data-v2-ai-allow-paid]").is_checked()
+                  prompt_text.fill("Edited fixture prompt")
+                  page.evaluate("window.promptScope.answer(0)")
+                  prompt_scope.locator("[data-v2-ai-prompt-run]").click()
+                  assert not prompt_scope.locator("[data-v2-ai-prompt-result]").is_visible()
+                  assert len(page.evaluate("window.promptScope.requests()"))==1
+                  page.evaluate("window.promptScope.cleanup()")
+                  gap_calls=[]
+                  def gap_route(r):
+                      b=r.request.post_data_json;gap_calls.append(b);off=b["offset"]
+                      if off==25 and not b["allow_live_request"]:
+                          r.fulfill(status=409,content_type="application/json",body=json.dumps({"ok":False,"error":{"code":"LIVE_REQUEST_CONFIRMATION_REQUIRED"}}));return
+                      items=[
+                          {"domain":f"journal-{off}.example","competitors":[],"metrics":{"total_backlinks":10},"opportunity":{"score":82}},
+                          {"domain":f"directory-{off}.example","competitors":[],"metrics":{"total_backlinks":50},"opportunity":{"score":60}},
+                      ]
+                      data={"own_domain":b["own_domain"],"competitor_domains":b["competitor_domains"],"items":items,"summary":{},"pagination":{"offset":off,"limit":25,"page":off//25+1,"total_pages":3,"total_count":60,"items_count":len(items),"has_previous":off>0,"has_next":off<50}}
+                      r.fulfill(status=200,content_type="application/json",body=json.dumps({"ok":True,"data":data,"meta":{"cached":not b["allow_live_request"],"actual_cost_usd":0}}))
+                  page.route("**/api/v2/backlinks/gap",gap_route)
+                  page.evaluate("location.hash = 'opportunities'")
+                  page.wait_for_function("window.BacklinkGapView?.createBacklinkGapRequestGate")
+                  page.locator("#backlinkGapOwn").fill("own.com")
+                  page.locator("#backlinkGapCompetitors").fill("rival.com")
+                  page.locator("#backlinkGapLimit").select_option("25")
+                  page.locator("#backlinkGapAllowPaid").uncheck()
+                  page.locator("#backlinkGapBtn").click()
+                  try:
+                      page.wait_for_function("document.getElementById('backlinkGapPageLabel').textContent === '第 1 / 3 页'")
+                  except Exception:
+                      state=page.evaluate("""()=>({module_ready:Boolean(window.BacklinkGapView?.createBacklinkGapRequestGate),label:document.getElementById('backlinkGapPageLabel')?.textContent,status:document.getElementById('backlinkGapStatus')?.textContent,pager:document.getElementById('backlinkGapPagerNotice')?.textContent})""")
+                      state["page_errors"]=errors
+                      state["gap_calls"]=gap_calls
+                      print("BROWSER_EVIDENCE_STATE",json.dumps(state,ensure_ascii=False))
+                      raise
+                  gap_rows=page.locator("#backlinkGapBody .refdomainlink")
+                  gap_filter=page.locator("#backlinkGapFilter")
+                  gap_export=page.locator("#backlinkGapExport")
+                  page.locator("#backlinkGapSort").select_option("backlinks")
+                  assert gap_rows.all_text_contents()==["directory-0.example","journal-0.example"]
+                  gap_filter.fill("no-match")
+                  assert gap_rows.count()==0 and gap_export.is_disabled()
+                  assert page.locator("#backlinkGapNext").is_enabled()
+                  gap_filter.fill("journal")
+                  page.locator("#backlinkGapPriority").select_option("high")
+                  assert gap_rows.all_text_contents()==["journal-0.example"]
+                  with page.expect_download() as csv_file:
+                      gap_export.click()
+                  with csv_file.value.path().open(encoding="utf-8-sig", newline="") as stream:
+                      assert [row["Referring Domain"] for row in csv.DictReader(stream)]==["journal-0.example"]
+                  assert csv_file.value.suggested_filename=="backlink-gap-own.com-page-1.csv"
+                  assert len(gap_calls)==1
+                  page.locator("#backlinkGapNext").click()
+                  page.wait_for_function("document.getElementById('backlinkGapPagerNotice').dataset.state==='cache_miss'")
+                  assert page.locator("#backlinkGapPageLabel").text_content() == "第 1 / 3 页"
+                  assert "第 2 页没有缓存" in page.locator("#backlinkGapPagerNotice").text_content()
+                  assert len(gap_calls)==2 and gap_calls[1]["offset"]==25 and not gap_calls[1]["allow_live_request"]
+                  page.once("dialog",lambda d:d.accept())
+                  page.locator("#backlinkGapPagerNotice button").click()
+                  page.wait_for_function("document.getElementById('backlinkGapPageLabel').textContent === '第 2 / 3 页'")
+                  assert gap_calls[2]["offset"]==25 and gap_calls[2]["allow_live_request"]
+                  assert gap_filter.input_value()=="journal"
+                  assert page.locator("#backlinkGapPriority").input_value()=="high"
+                  assert page.locator("#backlinkGapSort").input_value()=="backlinks"
+                  assert gap_rows.all_text_contents()==["journal-25.example"]
+                  page.locator("#backlinkGapNext").click()
+                  page.wait_for_function("document.getElementById('backlinkGapPageLabel').textContent === '第 3 / 3 页'")
+                  assert gap_calls[3]["offset"]==50 and not gap_calls[3]["allow_live_request"]
+                  page.locator("#backlinkGapPrev").click()
+                  page.wait_for_function("document.getElementById('backlinkGapPagerNotice').dataset.state==='cache_miss'")
+                  assert gap_calls[4]["offset"]==25 and not gap_calls[4]["allow_live_request"]
+                  page.locator("#backlinkGapOwn").fill("other.com")
+                  page.locator("#backlinkGapBtn").click()
+                  page.wait_for_function("document.getElementById('backlinkGapPageLabel').textContent === '第 1 / 3 页'")
+                  assert gap_filter.input_value()==""
+                  assert page.locator("#backlinkGapPriority").input_value()=="all"
+                  assert page.locator("#backlinkGapSort").input_value()=="opportunity"
+                  assert len(gap_calls)==6 and gap_calls[5]["own_domain"]=="other.com" and not gap_calls[5]["allow_live_request"]
+                  ref_calls=[]
+                  def referring_route(r):
+                      request=r.request.post_data_json
+                      ref_calls.append(request)
+                      offset=request["offset"]
+                      if offset==25 and not request["allow_live_request"]:
+                          r.fulfill(status=409,json={"ok":False,"error":{"code":"LIVE_REQUEST_CONFIRMATION_REQUIRED"}})
+                          return
+                      items=[
+                          {"domain":f"match-{offset}.example","rank":0,"quality":{"code":"review","label":"Review"}},
+                          {"domain":f"match-strong-{offset}.example","quality":{"code":"strong"}},
+                          {"domain":f"other-{offset}.example","quality":{"code":"review"}}
+                      ]
+                      r.fulfill(json={"ok":True,"data":{"target":request["domain"],"scope":"domain_with_subdomains","sort":request["sort"],
+                          "generated_at":"2026-12-09T08:30:00Z","items":items,
+                          "pagination":{"page":offset//25+1,"offset":offset,"limit":25,"total_count":73,
+                          "provider_total_count":73,"total_pages":3,"has_previous":offset>0,"has_next":offset<50}},
+                          "meta":{"cached":offset==0,"actual_cost_usd":0}})
+                  page.route("**/api/v2/backlinks/referring-domains",referring_route)
+                  page.evaluate("location.hash = 'backlinks'")
+                  page.locator('[data-v2-backlink-tab="referring"]').click()
+                  page.locator("#refDomain").fill("own.example")
+                  page.locator("#refLimit").select_option("25")
+                  page.locator("#refSort").select_option("backlinks")
+                  page.locator("#refBtn").click()
+                  page.wait_for_function("document.getElementById('refPageLabel').textContent==='第 1 / 3 页'")
+                  page.locator("#refFilter").fill("match")
+                  page.locator("#refRisk").select_option("review")
+                  assert page.locator("#refMatched").text_content()=="1"
+                  page.locator("#refAllowPaid").check()
+                  page.locator("#refNext").click()
+                  page.wait_for_function("document.getElementById('refStatus').textContent.includes('第 2 页没有缓存')")
+                  assert not page.locator("#refAllowPaid").is_checked()
+                  assert page.locator("#refPageLabel").text_content()=="第 1 / 3 页"
+                  page.locator("#refAllowPaid").check()
+                  page.locator("#refBtn").click()
+                  page.wait_for_function("document.getElementById('refPageLabel').textContent==='第 2 / 3 页'")
+                  assert page.locator("#refFilter").input_value()=="match"
+                  assert page.locator("#refRisk").input_value()=="review"
+                  with page.expect_download() as referring_csv:
+                      page.locator("#refExport").click()
+                  with referring_csv.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      referring_rows=list(csv.DictReader(stream))
+                  assert len(referring_rows)==1 and referring_rows[0]["Referring Domain"]=="match-25.example"
+                  assert referring_rows[0]["Snapshot At"]=="2026-12-09T08:30:00Z" and referring_rows[0]["Rank"]=="0"
+                  assert (referring_rows[0]["Provider Total"],referring_rows[0]["Loaded Page Rows"],referring_rows[0]["Exported Rows"])==("73","3","1")
+                  assert referring_rows[0]["Target"]=="own.example" and referring_rows[0]["Provider Sort"]=="backlinks"
+                  assert [(call["offset"],call["allow_live_request"]) for call in ref_calls]==[(0,False),(25,False),(25,True)]
+                  page.locator("#refFilter").fill("no match")
+                  assert page.locator("#refExport").is_disabled()
+                  page.locator("#refSort").select_option("rank")
+                  assert not page.locator("#refResult").is_visible()
+                  assert not page.locator("#refAllowPaid").is_checked()
+                  await_scope = """async()=>{
+                      const {createOrganicIntelligenceWorkspace,mountOrganicIntelligence}=await import('/v2-organic-intelligence.js');
+                      const {createMarketContext}=await import('/v2-market-context.js');
+                      document.querySelector('.v2-app-shell').hidden=true;
+                      const root=document.createElement('div'); root.id='organic-test'; document.body.append(root);
+                      root.append(createOrganicIntelligenceWorkspace());
+                      const market=(location_code,location_name,language_code,language_name)=>({domain:'own.example',location_code,location_name,language_code,language_name});
+                      const context=createMarketContext(market(2840,'United States','en','English'));
+                      const pending=[],technicalCalls=[];
+                      mountOrganicIntelligence({root,context,fetchImpl:(url,{body})=>{
+                          if(url==='/api/v2/organic/technical-evidence'){
+                              const input=JSON.parse(body);
+                              technicalCalls.push(input);
+                              if(input.page.endsWith('/missing'))return Promise.resolve(Response.json({ok:true,data:{available:false},meta:{source:'cache_miss'}}));
+                              if(input.page.endsWith('/unavailable'))return Promise.resolve(Response.json({ok:false,error:{code:'GSC_PROPERTY_MISMATCH'}},{status:409}));
+                              return Promise.resolve(Response.json({ok:true,data:{source:'google_url_inspection',scope:'google_index_snapshot',
+                                  requested_page:input.page,robots_txt_state:'DISALLOWED',indexing_state:'INDEXING_ALLOWED',
+                                  page_fetch_state:'BLOCKED_ROBOTS_TXT',google_canonical:input.page},
+                                  meta:{source:'cache',checked_at:'2026-12-09T08:30:00Z',provider_requests:0}}));
+                          }
+                          if(url.startsWith('/api/v2/organic/history'))return Promise.resolve(Response.json({
+                              ok:true,data:{points:[{period:'2026-06',positions:{top_10:4}},{period:'2026-07',positions:{top_10:null}},{period:'2026-08',positions:{top_10:0}}]},
+                              meta:{cached:true,actual_cost_usd:0}
+                          }));
+                          return new Promise(resolve=>pending.push({url,request:JSON.parse(body),resolve}));
+                      }});
+                      window.organicFixture={
+                          technicalCalls:()=>technicalCalls.slice(),
+                          switchToItaly:()=>context.set(market(2380,'Italy','it','Italian')),
+                          switchToUs:()=>context.set(market(2840,'United States','en','English')),
+                          switchSite:()=>context.set({...context.get(),domain:'new-site.example'}),
+                          calls:()=>pending.map(({url,request})=>({url,request})),
+                          failOpportunity:(index)=>pending[index].resolve(new Response(JSON.stringify({ok:false,error:{message:'stale-error'}}),{status:503})),
+                          finishOpportunity:(index, sampleRows=5, withEvidence=false)=>{
+                              const scope=pending[index].request.recommendation_scope;
+                              const inputs={organic_keywords:true,top_pages:true,gsc_query_page:true};
+                              const page='https://example.com/review/';
+                              const action={page,action:'optimize',query:'membrana',query_source:'gsc_query_page',
+                                  evidence:{position:8,impressions:280,clicks:0},scoring_inputs:inputs};
+                              pending[index].resolve(new Response(JSON.stringify({ok:true,data:{
+                                  recommendation_scope:scope,ready:withEvidence,
+                                  opportunities:withEvidence?[{url:page,action:{code:'optimize'},evidence:inputs,next_best_action:action}]:[],
+                                  action_queue:withEvidence?[action]:[],next_best_action:withEvidence?action:null,
+                                  analysis_scope:{dataforseo:{location_code:2380,language_code:'it'}},
+                                  scoring_evidence:withEvidence?{gsc:{scope:'country_exact_keyword_page',country:'ITA',
+                                      query_page_window:{start:'2026-11-09',end:'2026-12-06'}}}:null,
+                                  missing_sources:[],empty_sources:['organic_keywords'],
+                                  sources:{
+                                      organic_keywords:{available:withEvidence,sample_rows:withEvidence?2:0,input_rows:withEvidence?1:0,depth:1000,provider_total:withEvidence?400:0,cached_at:'2026-12-09T08:30:00Z'},
+                                      top_pages:{available:true,sample_rows:sampleRows,input_rows:withEvidence?1:0,depth:500,provider_total:withEvidence?null:87,cached_at:'2026-12-09T09:30:00Z'}
+                                  }
+                              }})));
+                          },
+                          finish:(index,prefix)=>{
+                              const target=pending[index].request.target;
+                              pending[index].resolve(new Response(JSON.stringify({
+                                  ok:true,data:{target,depth:500,total_count:600,provider_total_count:600,generated_at:'2026-12-09T08:30:00Z',
+                                      organic:{positions:{top_3:0,top_10:null}},
+                                      items:Array.from({length:51},(_,i)=>({keyword:prefix+i,position:i===50?null:10,positions:{top_3:0,top_10:null},
+                                          organic_traffic:i,movement:{absolute_delta:i,is_up:i>0},url:'https://'+target+'/'+prefix+i,relative_url:'/'+prefix+i})),
+                                      competitors:[{domain:prefix+'competitor.example'}],
+                                      change_summary:{aggregate:{new:32}},
+                                      change_window:{previous_updated_at:'2026-12-01T00:00:00Z',last_updated_at:'2026-12-08T00:00:00Z'}
+                                  },
+                                  meta:{cached:true,cached_from_depth:1000,actual_cost_usd:0}
+                              })));
+                          }
+                      };
+                  }"""
+                  page.evaluate("(" + await_scope + ")()")
+                  organic=page.locator("#organic-test")
+                  organic.locator("[data-v2-organic-run]").click()
+                  page.evaluate("window.organicFixture.switchToItaly()")
+                  page.evaluate("window.organicFixture.finish(0, 'stale-')")
+                  organic.locator("[data-v2-organic-run]").click()
+                  assert organic.locator("[data-v2-organic-keyword]").count()==0
+                  calls=page.evaluate("window.organicFixture.calls()")
+                  assert [c["request"]["language_code"] for c in calls]==["en","it"]
+                  assert all(c["request"]["allow_live_request"] is False for c in calls)
+                  page.evaluate("window.organicFixture.finish(1, 'italia-')")
+                  organic.locator("[data-v2-organic-keyword]").first.wait_for()
+                  assert "Italy · Italian" in organic.locator("[data-v2-organic-keywords-scope]").text_content()
+                  assert organic.locator('[data-v2-organic-metric="top3"]').text_content()=="0"
+                  assert organic.locator('[data-v2-organic-metric="top10"]').text_content()=="—"
+                  assert "部分累计排名缺少完整区间" in organic.locator("[data-v2-organic-summary]").text_content()
+                  assert organic.locator("[data-v2-organic-keyword]").count()==50
+                  organic.locator("[data-v2-organic-next]").click()
+                  assert organic.locator("[data-v2-organic-keyword]").all_text_contents()==["italia-50"]
+                  export_page=organic.locator('[data-v2-organic-export="current_page"]')
+                  export_all=organic.locator('[data-v2-organic-export="all_loaded_matches"]')
+                  def download_keywords(button):
+                      with page.expect_download() as csv_file:
+                          button.click()
+                      with csv_file.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                          return csv_file.value.suggested_filename, list(csv.DictReader(stream))
+                  filename, exported=download_keywords(export_page)
+                  assert filename=="organic-keywords-page-2.csv"
+                  assert [r["Keyword"] for r in exported]==["italia-50"]
+                  assert exported[0]["Market"]=="Italy" and exported[0]["Language Code"]=="it"
+                  assert exported[0]["Source"]=="dataforseo_cache" and exported[0]["Cache Source Depth"]=="1000"
+                  assert exported[0]["Snapshot Captured At"]=="2026-12-09T08:30:00Z"
+                  assert exported[0]["Loaded Rows"]=="51" and exported[0]["Provider Total"]=="600"
+                  assert exported[0]["Page"]=="2" and exported[0]["Export Scope"]=="current_page"
+                  assert exported[0]["Organic Position"]==""
+                  filename, exported=download_keywords(export_all)
+                  assert filename=="organic-keywords-loaded-matches.csv"
+                  assert len(exported)==51 and exported[0]["Page"]=="" and exported[-1]["Keyword"]=="italia-50"
+                  organic.locator('[data-v2-organic-filter="query"]').fill("italia-49")
+                  assert organic.locator("[data-v2-organic-keyword]").all_text_contents()==["italia-49"]
+                  _, exported=download_keywords(export_all)
+                  assert [r["Keyword"] for r in exported]==["italia-49"]
+                  organic.locator('[data-v2-organic-filter="query"]').fill("no-matches")
+                  assert export_page.is_disabled() and export_all.is_disabled()
+                  organic.locator('[data-v2-organic-filter="query"]').fill("italia-49")
+                  assert len(page.evaluate("window.organicFixture.calls()"))==2
+                  page.screenshot(path=f"/tmp/organic-{width}.png",full_page=True)
+                  organic.locator("[data-v2-organic-target]").fill("other.example")
+                  assert organic.locator("[data-v2-organic-keyword]").count()==0
+                  assert export_page.is_disabled() and export_all.is_disabled()
+                  for offset,(tab,row) in enumerate([
+                      ("pages", ".v2-organic-page-url"),
+                      ("changes", ".v2-organic-change-keyword"),
+                      ("competitors", "[data-v2-organic-competitor-domain]"),
+                  ]):
+                      index=2+offset*2
+                      organic.locator(f'[data-v2-organic-tab="{tab}"]').click()
+                      action=organic.locator(f"[data-v2-organic-{tab}-run]")
+                      consent=organic.locator("[data-v2-organic-allow-paid]")
+                      if tab=="pages":
+                          consent.check()
+                      action.click()
+                      assert not consent.is_checked()
+                      page.evaluate("window.organicFixture.switchToUs()")
+                      page.evaluate(f"window.organicFixture.finish({index}, 'stale-')")
+                      action.click()
+                      assert organic.locator(row).count()==0
+                      page.evaluate(f"window.organicFixture.finish({index+1}, 'fresh-')")
+                      organic.locator(row).first.wait_for()
+                      assert "United States · English" in organic.locator(f"[data-v2-organic-{tab}-scope]").text_content()
+                      if tab=="pages":
+                          cells=organic.locator('[data-v2-organic-pages-body] tr').first.locator("td").all_text_contents()
+                          assert cells[3:5]==["0","—"]
+                      if tab=="changes":
+                          assert organic.locator('[data-v2-change-count="new"]').text_content()=="32"
+                          assert "Provider update:" in organic.locator("[data-v2-organic-change-window]").text_content()
+                      if tab in ("pages","changes"):
+                          report="top-pages" if tab=="pages" else "position-changes"
+                          option="traffic" if tab=="pages" else "movement"
+                          field="Page URL" if tab=="pages" else "Keyword"
+                          expected="https://other.example/fresh-" if tab=="pages" else "fresh-"
+                          calls_before=len(page.evaluate("window.organicFixture.calls()"))
+                          organic.locator(f'[data-v2-organic-{tab}-filter="sort"]').select_option(option)
+                          assert organic.locator(row).first.text_content() in ("/fresh-50","fresh-50")
+                          assert "600 · 已加载 51 · 筛选匹配 51" in organic.locator(f"[data-v2-organic-{tab}-count]").text_content()
+                          organic.locator(f"[data-v2-organic-{tab}-next]").click()
+                          prefix=f'[data-v2-organic-report-export="{tab}"]'
+                          current=organic.locator(prefix+'[data-export-scope="current_page"]')
+                          loaded=organic.locator(prefix+'[data-export-scope="all_loaded_matches"]')
+                          name, exported=download_keywords(current)
+                          assert name==report+"-page-2.csv" and [item[field] for item in exported]==[expected+"0"]
+                          assert exported[0]["Page"]=="2" and exported[0]["Loaded Rows"]=="51"
+                          if tab=="changes":
+                              assert exported[0]["Latest Provider Update"]=="2026-12-08T00:00:00Z"
+                          query=organic.locator(f'[data-v2-organic-{tab}-filter="query"]')
+                          query.fill("fresh-49")
+                          assert organic.locator(f"[data-v2-organic-{tab}-page]").text_content()=="Page 1 / 1"
+                          name, exported=download_keywords(loaded)
+                          assert name==report+"-loaded-matches.csv" and [item[field] for item in exported]==[expected+"49"]
+                          assert exported[0]["Filtered Rows"]=="1" and exported[0]["Provider Total"]=="600"
+                          assert exported[0]["Export Scope"]=="all_loaded_matches" and exported[0]["Page"]==""
+                          assert len(page.evaluate("window.organicFixture.calls()"))==calls_before
+                          query.fill("")
+                      calls=page.evaluate("window.organicFixture.calls()")
+                      assert [c["request"]["language_code"] for c in calls[index:index+2]]==["it","en"]
+                      assert [c["request"]["allow_live_request"] for c in calls[index:index+2]]==[tab=="pages",False]
+                      page.evaluate("window.organicFixture.switchToItaly()")
+                      assert organic.locator(row).count()==0
+                      if tab in ("pages","changes"):
+                          assert current.is_disabled() and loaded.is_disabled()
+                      if tab=="changes":
+                          assert "Provider update:" not in organic.locator("[data-v2-organic-change-window]").text_content()
+                          assert organic.locator('[data-v2-change-count="new"]').text_content()=="—"
+                  organic.locator('[data-v2-organic-tab="opportunities"]').click()
+                  page.evaluate("window.organicFixture.finishOpportunity(8)")
+                  keyword_source=organic.locator('[data-v2-opportunity-source="organic_keywords"] b')
+                  pages_source=organic.locator('[data-v2-opportunity-source="top_pages"] b')
+                  page.wait_for_function("document.querySelector('#organic-test [data-v2-opportunity-source=organic_keywords] b').textContent.includes('缓存 0 行')")
+                  assert "提供商总数 0" in keyword_source.text_content()
+                  assert "缓存 5 行" in pages_source.text_content() and "评估输入 0 行" in pages_source.text_content()
+                  organic.locator("[data-v2-recommendation-scope]").select_option("global_gsc")
+                  page.evaluate("window.organicFixture.finishOpportunity(9)")
+                  page.wait_for_function("document.querySelector('#organic-test [data-v2-opportunity-source=top_pages] b').textContent.includes('全站 GSC 模式不使用此来源')")
+                  opportunity_calls=page.evaluate("window.organicFixture.calls().slice(8)")
+                  assert [call["request"]["recommendation_scope"] for call in opportunity_calls]==["market","global_gsc"]
+                  assert all("allow_live_request" not in call["request"] for call in opportunity_calls)
+                  page.screenshot(path=f"/tmp/opportunities-{width}.png",full_page=True)
+                  scope_select=organic.locator("[data-v2-recommendation-scope]")
+                  scope_select.select_option("market")
+                  assert "缓存 5 行" not in pages_source.text_content()
+                  scope_select.select_option("global_gsc")
+                  scope_select.select_option("market")
+                  page.evaluate("window.organicFixture.finishOpportunity(10, 99)")
+                  page.evaluate("window.organicFixture.failOpportunity(11)")
+                  page.wait_for_function("document.querySelector('#organic-test [data-v2-organic-opportunities-run]').disabled")
+                  assert "缓存 99 行" not in pages_source.text_content()
+                  assert "stale-error" not in organic.locator("[data-v2-organic-status]").text_content()
+                  page.evaluate("window.organicFixture.finishOpportunity(12, 7)")
+                  page.wait_for_function("document.querySelector('#organic-test [data-v2-opportunity-source=top_pages] b').textContent.includes('缓存 7 行')")
+                  organic.locator("[data-v2-organic-target]").fill("different.example")
+                  assert "缓存 7 行" not in pages_source.text_content()
+                  organic.locator("[data-v2-organic-opportunities-run]").click()
+                  page.evaluate("window.organicFixture.finishOpportunity(13, 8, true)")
+                  page.wait_for_function("document.querySelector('#organic-test [data-v2-opportunity-source=top_pages] b').textContent.includes('缓存 8 行')")
+                  assert "提供商总数未知" in pages_source.text_content()
+                  calls_before=len(page.evaluate("window.organicFixture.calls()"))
+                  for selector in ["[data-v2-next-best-provenance]", "[data-v2-action-queue-body]", "[data-v2-organic-opportunities-body]"]:
+                      disclosure=organic.locator(selector).locator(".v2-opportunity-evidence-details")
+                      disclosure.locator("summary").click()
+                      details=disclosure.locator("ul").inner_text()
+                      assert "市场 2380 / it" in details and "2026-12-09T09:30:00Z" in details
+                      assert "国家 ITA" in details and "2026-11-09" in details and "2026-12-06" in details
+                      assert "搜索语言未知" in details and "点击 0" in details
+                  assert len(page.evaluate("window.organicFixture.calls()"))==calls_before
+                  page.evaluate("window.organicFixture.switchSite()")
+                  assert "缓存 8 行" not in pages_source.text_content()
+                  assert organic.locator("[data-v2-next-best-provenance] li").count()==0
+                  organic.locator('[data-v2-organic-tab="history"]').click()
+                  organic.locator("[data-v2-history-provider-load]").click()
+                  organic.locator("[data-v2-history-metric]").select_option("top10")
+                  chart=organic.locator("[data-v2-history-chart]")
+                  chart.locator("circle").first.wait_for()
+                  assert chart.locator("circle").count()==2
+                  history_path=chart.locator("path").get_attribute("d")
+                  assert history_path.count("M")==2 and "L" not in history_path
+                  assert "1 个记录缺少此指标" in organic.locator("[data-v2-history-chart-meta]").text_content()
+                  organic.locator('[data-v2-organic-tab="opportunities"]').click()
+                  organic.locator("[data-v2-organic-target]").fill("new-site.example")
+                  organic.locator("[data-v2-page-evidence] > summary").click()
+                  technical=organic.locator("[data-v2-technical-cache-report]")
+                  technical.locator("summary").click()
+                  technical.locator("[data-v2-tech-batch-urls]").fill("https://other.example/path")
+                  technical.locator("[data-v2-tech-batch-read]").click()
+                  technical.get_by_text("请核对第 1 行",exact=False).wait_for()
+                  assert page.evaluate("organicFixture.technicalCalls()")==[]
+                  technical.locator("[data-v2-tech-batch-urls]").fill("\n".join([
+                      "https://new-site.example/blocked","https://new-site.example/blocked#dup",
+                      "https://new-site.example/missing","https://new-site.example/unavailable"
+                  ]))
+                  technical.locator("[data-v2-tech-batch-read]").click()
+                  technical.get_by_text("有缓存证据 1 条",exact=False).wait_for()
+                  assert technical.locator("tbody tr").count()==3
+                  with page.expect_download() as technical_csv:
+                      technical.locator("[data-v2-tech-batch-export]").click()
+                  with technical_csv.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      technical_rows=list(csv.DictReader(stream))
+                  assert [row["Evidence State"] for row in technical_rows]==["observed","cache_miss","unavailable"]
+                  assert technical_rows[0]["Robots"]=="DISALLOWED" and technical_rows[0]["Checked At"]=="2026-12-09T08:30:00Z"
+                  assert technical_rows[1]["Robots"]=="" and technical_rows[2]["Reason Code"]=="GSC_PROPERTY_MISMATCH"
+                  tech_calls=page.evaluate("organicFixture.technicalCalls()")
+                  assert len(tech_calls)==3 and all(item["allow_google_request"] is False for item in tech_calls)
+                  page.screenshot(path=f"/tmp/technical-cache-report-{width}.png",full_page=True)
+                  technical.locator("[data-v2-tech-batch-urls]").fill("")
+                  assert technical.locator("[data-v2-tech-batch-export]").is_disabled()
+                  page.locator("#organic-test").evaluate("(root)=>root.remove()")
+                  page.evaluate("""async()=>{
+                      const {createOrganicIntelligenceWorkspace,mountOrganicIntelligence}=await import('/v2-organic-intelligence.js');
+                      const {createMarketContext}=await import('/v2-market-context.js');
+                      const root=document.createElement('div');root.id='gsc-export-fixture';document.body.append(root);
+                      root.append(createOrganicIntelligenceWorkspace());
+                      const context=createMarketContext({domain:'own.example',location_code:2840,language_code:'en'});
+                      const pending=[], calls=[];
+                      const close=mountOrganicIntelligence({root,context,fetchImpl:(url,init)=>{
+                          calls.push([url,init?.method??'GET']);
+                          if(url==='/api/v2/gsc/status')return Promise.resolve(Response.json({ok:true,data:{connected:true,mappings:[]}}));
+                          return new Promise(resolve=>pending.push({params:new URL(url,location.href).searchParams,resolve}));
+                      }});
+                      window.gscExport={
+                          requests:()=>calls.slice(),
+                          count:()=>pending.length,
+                          switchSite:()=>context.set({...context.get(),domain:'other.example'}),
+                          resolve:(index,rows)=>{
+                              const {params,resolve}=pending[index];
+                              const days=Number(params.get('days'));
+                              resolve(Response.json({ok:true,data:{
+                                  site_domain:params.get('site_domain'),view:params.get('view'),latest_date:'2026-12-06',
+                                  window:{current_start:'2026-11-09',current_end:'2026-12-06'},
+                                  coverage:{current_days:6,previous_days:0,requested_days:days},summary:{requested_days:days},
+                                  disclaimer:'Stored sample may be incomplete.',rows
+                              }}));
+                          },
+                          close:()=>{close();root.remove();}
+                      };
+                  }""")
+                  report=page.locator("#gsc-export-fixture")
+                  export_button=report.locator("[data-v2-gsc-performance-export]")
+                  report.locator('[data-v2-organic-tab="gsc"]').click()
+                  page.wait_for_function("window.gscExport.count()===1")
+                  assert export_button.is_disabled()
+                  report.locator("[data-v2-gsc-performance-days]").select_option("7")
+                  page.wait_for_function("window.gscExport.count()===2")
+                  page.evaluate("""()=>gscExport.resolve(1,[{primary_key:'防水',clicks:0,impressions:25,ctr:0,position:null}])""")
+                  export_button.wait_for()
+                  report.get_by_text("防水",exact=True).wait_for()
+                  page.evaluate("""()=>gscExport.resolve(0,[{primary_key:'stale-28-day-query'}])""")
+                  page.evaluate("new Promise(requestAnimationFrame)")
+                  assert "stale-28-day-query" not in report.locator("[data-v2-gsc-performance-body]").text_content()
+                  calls_before_download=page.evaluate("gscExport.requests()")
+                  with page.expect_download() as gsc_csv:
+                      export_button.click()
+                  assert gsc_csv.value.suggested_filename=="gsc-own.example-queries-2026-12-06.csv"
+                  with gsc_csv.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      query_row=next(csv.DictReader(stream))
+                  assert query_row["Query"]=="防水" and query_row["Clicks"]=="0" and query_row["Position"]==""
+                  assert query_row["Requested Days"]=="7" and query_row["Stored Current Days"]=="6"
+                  assert query_row["Source"]=="Google Search Console" and query_row["Storage"]=="D1"
+                  assert page.evaluate("gscExport.requests()")==calls_before_download
+                  report.locator('[data-v2-gsc-performance-view="pages"]').click()
+                  assert export_button.is_disabled()
+                  page.wait_for_function("window.gscExport.count()===3")
+                  page.evaluate("""()=>gscExport.resolve(2,[{primary_key:'https://own.example/a/'},{primary_key:'https://own.example/b/'}])""")
+                  drill=report.locator("[data-v2-gsc-page-queries]")
+                  drill.first.click()
+                  page.wait_for_function("window.gscExport.count()===4")
+                  drill.last.click()
+                  page.wait_for_function("window.gscExport.count()===5")
+                  page.evaluate("""()=>gscExport.resolve(4,[{primary_key:'current-page-query',clicks:1}])""")
+                  report.get_by_text("current-page-query",exact=True).wait_for()
+                  page.evaluate("""()=>gscExport.resolve(3,[{primary_key:'stale-page-query'}])""")
+                  with page.expect_download() as drill_csv:
+                      report.locator("[data-v2-gsc-page-query-export]").click()
+                  with drill_csv.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      drill_row=next(csv.DictReader(stream))
+                  assert drill_row["Page Filter"]=="https://own.example/b/" and drill_row["Query"]=="current-page-query"
+                  report.locator("[data-v2-gsc-page-query-close]").click()
+                  page.screenshot(path=f"/tmp/gsc-export-{width}.png",full_page=True)
+                  report.locator('[data-v2-gsc-performance-view="cannibalization"]').click()
+                  page.wait_for_function("window.gscExport.count()===6")
+                  page.evaluate("gscExport.switchSite()")
+                  page.evaluate("""()=>gscExport.resolve(5,[{query:'stale-other-site-query'}])""")
+                  page.evaluate("new Promise(requestAnimationFrame)")
+                  assert export_button.is_disabled()
+                  assert "stale-other-site-query" not in report.locator("[data-v2-gsc-performance-body]").text_content()
+                  assert all(method=="GET" for _,method in page.evaluate("gscExport.requests()"))
+                  page.evaluate("gscExport.close()")
+                  page.evaluate("""async()=>{
+                      const {createDashboardOverview,mountDashboardDecision}=await import('/v2-dashboard.js');
+                      const root=document.createElement('div');root.id='dashboard-decision-scope-fixture';document.body.append(root);
+                      root.append(createDashboardOverview());
+                      let setScope;
+                      const pending=[];
+                      const context={subscribe(fn){setScope=fn;return ()=>{};}};
+                      const cleanup=mountDashboardDecision({root,context,fetchImpl:()=>new Promise(resolve=>pending.push(resolve))});
+                      window.dashboardDecisionScope={
+                          finish:(index,page)=>pending[index](Response.json({ok:true,data:{
+                              scoring_evidence:{gsc:{scope:'property_global'}},
+                              next_best_action:{page,query:'tpo',query_source:'gsc_query_page',action:'review_cannibalization'}
+                          }})),
+                          change:(location_code,language_code)=>{setScope({domain:'own.example',location_code,language_code});},
+                          close:()=>{cleanup();root.remove();}
+                      };
+                  }""")
+                  decision=page.locator("#dashboard-decision-scope-fixture")
+                  page.evaluate("dashboardDecisionScope.change(2380,'it'); dashboardDecisionScope.finish(0,'https://own.example/hr/tpo/')")
+                  decision.get_by_text("全站 GSC · 搜索语言未知",exact=True).wait_for()
+                  assert decision.locator("[data-v2-dashboard-decision-query]").text_content()=="tpo"
+                  page.screenshot(path=f"/tmp/dashboard-scope-{width}.png",full_page=True)
+                  page.evaluate("dashboardDecisionScope.change(2840,'en')")
+                  assert decision.locator("[data-v2-dashboard-decision-page]").text_content()=="—"
+                  assert not decision.locator("[data-v2-dashboard-decision-scope]").is_visible()
+                  assert decision.locator("[data-v2-dashboard-research-query]").is_disabled()
+                  page.evaluate("dashboardDecisionScope.finish(1,'https://own.example/en/tpo/')")
+                  decision.get_by_text("https://own.example/en/tpo/",exact=True).wait_for()
+                  page.evaluate("dashboardDecisionScope.close()")
+                  page.evaluate("""async()=>{
+                      const {createDashboardOverview,mountDashboard}=await import('/v2-dashboard.js');
+                      const root=document.createElement('div');root.id='dashboard-refresh-fixture';document.body.append(root);
+                      root.append(createDashboardOverview());
+                      const scope={site:'own.example',domain:'own.example',location_code:2840,language_code:'en'};
+                      const ready={status:'ready',cached:true,actual_cost_usd:0,task_count:0,cache_write_ok:true};
+                      let gets=0;
+                      const fetchImpl=async(url,options)=>{
+                          if(url.endsWith('/refresh-preview')){
+                              const body=JSON.parse(options.body);
+                              return Response.json({ok:true,data:{scope,modules:Object.fromEntries(body.modules.map(id=>[id,ready]))},
+                                  meta:{preview_only:true,actual_cost_usd:0,total_actual_cost_usd:0,task_count:0}});
+                          }
+                          if(url.endsWith('/refresh')){
+                              const body=JSON.parse(options.body);
+                              if(body.allow_live_request)throw Error('Provider request must not be enabled');
+                              return Response.json({ok:true,data:{scope,modules:Object.fromEntries(body.modules.map(id=>[id,{...ready,status:'success'}]))},
+                                  meta:{actual_cost_usd:0,total_actual_cost_usd:0,task_count:0}});
+                          }
+                          if(++gets===2)return Response.json({ok:false,error:{message:'预览缓存暂不可用'}},{status:503});
+                          return Response.json({ok:true,data:{scope,modules:{},meta:{updated_at:'2026-12-10T09:54:00Z',snapshot_captured_at:'2026-12-10T09:54:00Z'}}});
+                      };
+                      const cleanup=mountDashboard({root,context:{subscribe(fn){fn(scope);return ()=>{};}},fetchImpl});
+                      window.closeDashboardRefresh=()=>{cleanup();root.remove();};
+                  }""")
+                  dashboard_refresh=page.locator("#dashboard-refresh-fixture")
+                  dashboard_refresh.get_by_text("总览快照写入于",exact=False).wait_for()
+                  dashboard_refresh.locator("[data-v2-dashboard-refresh]").click()
+                  refresh_dialog=page.locator("[data-v2-dashboard-refresh-dialog][open]")
+                  refresh_dialog.locator('[data-v2-dashboard-refresh-module][value="organic"]').check()
+                  refresh_dialog.locator("[data-v2-dashboard-refresh-submit]").click()
+                  refresh_dialog.get_by_text("总览缓存读取失败",exact=False).wait_for()
+                  refresh_dialog.locator("[data-v2-dashboard-refresh-close]").click()
+                  dashboard_refresh.locator("[data-v2-dashboard-retry]").click()
+                  dashboard_refresh.get_by_text("已读取缓存总览，本次读取费用 $0。",exact=True).wait_for()
+                  page.screenshot(path=f"/tmp/dashboard-readback-{width}.png",full_page=True)
+                  page.evaluate("closeDashboardRefresh()")
+                  page.evaluate("""async()=>{
+                      const {createGscSettingsWorkspace,mountGscSettings}=await import('/v2-gsc-settings.js');
+                      const {createMarketContext}=await import('/v2-market-context.js');
+                      const root=document.createElement('div');root.id='gsc-sitemap-fixture';document.body.append(root);
+                      root.append(createGscSettingsWorkspace());
+                      const context=createMarketContext({domain:'own.example',location_code:2840,language_code:'en'});
+                      const pending=[];
+                      const close=mountGscSettings({root,context,fetchImpl:(url,options)=>{
+                          if(url==='/api/v2/gsc/status')return Promise.resolve(Response.json({ok:true,data:{connected:true,mappings:[
+                              {site_domain:'own.example',property:'sc-domain:own.example'},
+                              {site_domain:'other.example',property:'sc-domain:other.example'}]}}));
+                          if(url.startsWith('/api/v2/gsc/sitemaps?'))return new Promise(resolve=>pending.push({url,method:options?.method??'GET',resolve}));
+                          return Promise.resolve(Response.json({ok:true,data:{}}));
+                      }});
+                      window.sitemapFixture={
+                          count:()=>pending.length,
+                          methods:()=>pending.map(item=>item.method),
+                          switchSite:()=>context.set({...context.get(),domain:'other.example'}),
+                          finish:(index,domain,count)=>{
+                              const rows=Array.from({length:count},(_,i)=>({
+                                  path:'https://'+domain+'/sitemap-'+(i+1)+'.xml',type:'sitemap',pending:false,
+                                  errors:0,warnings:2,contents:[{type:'web',submitted:20}],last_submitted:'2026-12-05T10:00:00Z'
+                              }));
+                              pending[index].resolve(Response.json({ok:true,data:{site_domain:domain,property:'sc-domain:'+domain,
+                                  retrieved_at:'2026-12-10T10:10:00Z',rows}}));
+                          },
+                          close:()=>{close();root.remove();}
+                      };
+                  }""")
+                  gsc_site=page.locator("#gsc-sitemap-fixture")
+                  gsc_site.get_by_text("站点地图 · Google Search Console",exact=True).click()
+                  sitemap_read=gsc_site.locator("[data-v2-gsc-sitemaps-read]")
+                  assert page.evaluate("sitemapFixture.count()")==0
+                  sitemap_read.click()
+                  page.wait_for_function("sitemapFixture.count()===1")
+                  page.evaluate("sitemapFixture.finish(0,'own.example',21)")
+                  sitemap_rows=gsc_site.locator("[data-v2-gsc-sitemaps-rows] tr")
+                  gsc_site.get_by_text("21 条提交记录",exact=False).wait_for()
+                  assert sitemap_rows.count()==20
+                  assert sitemap_rows.first.locator("td").nth(5).text_content()=="0"
+                  assert sitemap_rows.first.locator("td").nth(4).text_content()=="—"
+                  gsc_site.locator("[data-v2-gsc-sitemaps-next]").click()
+                  assert sitemap_rows.count()==1 and "sitemap-21.xml" in sitemap_rows.first.text_content()
+                  page.screenshot(path=f"/tmp/gsc-sitemaps-{width}.png",full_page=True)
+                  sitemap_read.click()
+                  page.wait_for_function("sitemapFixture.count()===2")
+                  page.evaluate("sitemapFixture.switchSite(); sitemapFixture.finish(1,'own.example',1)")
+                  assert "sc-domain:other.example" in gsc_site.locator("[data-v2-gsc-sitemaps-status]").text_content()
+                  assert sitemap_rows.count()==0
+                  sitemap_read.click()
+                  page.wait_for_function("sitemapFixture.count()===3")
+                  page.evaluate("sitemapFixture.finish(2,'other.example',0)")
+                  gsc_site.get_by_text("该属性没有返回提交记录",exact=False).wait_for()
+                  assert page.evaluate("sitemapFixture.methods()") == ["GET","GET","GET"]
+                  page.evaluate("sitemapFixture.close()")
+                  page.locator(".v2-app-shell").evaluate("(shell)=>shell.hidden=false")
+                  assert not errors,errors
+                  page.screenshot(path=f"/tmp/evidence-{width}.png",full_page=True)
+                  def domain_route(r):
+                      name=r.request.url.split("domain=")[-1]
+                      states={
+                          "partial.example":[("ok",[{"data":"192.0.2.1"}]),("error",[])],
+                          "none.example":[("ok",[]),("ok",[])],
+                          "missing.example":[("DNS 3",[]),("DNS 3",[])],
+                      }
+                      dns={"ok":False,"error":"isolated resolver failure"}
+                      if name in states:
+                          dns={"ok":True,"data":{"items":[{"type":t,"status":s,"records":v} for t,(s,v) in zip(["A","AAAA"],states[name])]}}
+                      r.fulfill(json={"ok":True,"data":{"domain":name,"dns":dns}})
+                  page.route("**/api/domain-intelligence?*",domain_route)
+                  page.goto("http://127.0.0.1:8765/domain-intelligence.html",wait_until="networkidle")
+                  page.locator("#domains").fill("partial.example\nnone.example\nmissing.example\nfailed.example")
+                  page.locator("#run").click()
+                  page.wait_for_function("document.querySelector('#total').textContent==='4'")
+                  assert "192.0.2.1 · A/AAAA 证据不完整" in page.locator("#rows").text_content()
+                  assert "解析完成，未返回 A/AAAA 记录" in page.locator("#rows").text_content()
+                  assert "解析器返回 NXDOMAIN" in page.locator("#rows").text_content()
+                  assert "A/AAAA 查询失败或未取得" in page.locator("#rows").text_content()
+                  with page.expect_download() as domain_file:
+                      page.locator("#csv").click()
+                  with domain_file.value.path().open(encoding="utf-8-sig",newline="") as stream:
+                      domain_rows=list(csv.DictReader(stream))
+                  assert [r["dns_address_status"] for r in domain_rows]==["partial_addresses","no_address_records","nxdomain","lookup_failed"]
+                  assert domain_rows[-1]["dns_error"]=="isolated resolver failure"
+                  assert not errors,errors
+                  page.screenshot(path=f"/tmp/domain-{width}.png",full_page=True)
+                  legacy_calls=[]
+                  def legacy_route(r):
+                      payload=r.request.post_data_json
+                      legacy_calls.append(payload)
+                      if isinstance(payload,list):
+                          r.fulfill(status=409,json={"error":{"code":"LIVE_REQUEST_CONFIRMATION_REQUIRED"},"meta":{"estimated_task_count":len(payload)}})
+                          return
+                      r.fulfill(json={"status_code":20000,"tasks_count":2,"cost":0.02,"tasks":[]})
+                  page.route("**/api/dataforseo/backlinks/summary/live",legacy_route)
+                  page.goto("http://127.0.0.1:8765/index.html",wait_until="networkidle")
+                  page.evaluate("()=>{S.login='fixture';S.pass='fixture'}")
+                  legacy_request="""()=>apiFetch('POST','/api/dataforseo/backlinks/summary/live',[
+                      {target:'one.example'}, {target:'two.example'}
+                  ]).then(data=>data.cost,error=>error.message)"""
+                  page.once("dialog",lambda dialog:dialog.dismiss())
+                  assert "已取消实时请求" in page.evaluate(legacy_request)
+                  assert len(legacy_calls)==1 and isinstance(legacy_calls[0],list)
+                  page.once("dialog",lambda dialog:dialog.accept())
+                  assert page.evaluate(legacy_request)==0.02
+                  assert legacy_calls==[legacy_calls[0],legacy_calls[0],{"allow_live_request":True,"tasks":legacy_calls[0]}]
+                  assert "2 个任务 · $0.02" in page.locator("#api-cost-status").text_content()
+                  assert not errors,errors
+                  page.close()
+              browser.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v08-evidence-browser-screenshots
+          path: |
+            /tmp/evidence-*.png
+            /tmp/organic-*.png
+            /tmp/opportunities-*.png
+            /tmp/gsc-coverage-*.png
+            /tmp/gsc-export-*.png
+            /tmp/dashboard-scope-*.png
+            /tmp/dashboard-readback-*.png
+            /tmp/technical-cache-report-*.png
+            /tmp/gsc-sitemaps-*.png
+            /tmp/geo-observations-*.png
+            /tmp/domain-*.png

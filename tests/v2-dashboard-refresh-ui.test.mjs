@@ -489,3 +489,49 @@ test("valid refresh submissions remain single-flight and reject malformed result
   await assert.rejects(submitDashboardRefresh({ ...options, onDashboardReload: () => { reloads += 1; }, fetchImpl: () => response(200, successPayload({ organic: successfulModule({ status: "mystery" }) })) }), /更新响应无效/);
   assert.equal(reloads, 1);
 });
+
+test("refresh results distinguish a failed cache readback from a completed update request", async () => {
+  const { root, opener, documentImpl } = createHarness();
+  let calls = 0;
+  const dashboardStatuses = [];
+  const controller = mountDashboardRefresh({
+    root, getScope: () => scope,
+    onDashboardReload: async () => { throw Error("offline readback"); },
+    onStatus: value => dashboardStatuses.push(value),
+    fetchImpl: () => ++calls === 1 ? response(200, reviewPayload())
+      : response(200, successPayload({ organic: successfulModule() })),
+  });
+  await controller.open(opener);
+  const dialog = documentImpl.body.querySelector("[data-v2-dashboard-refresh-dialog]");
+  dialog.querySelectorAll("[data-v2-dashboard-refresh-module]").find(input => input.value === "organic").checked = true;
+  dialog.querySelector("[data-v2-dashboard-refresh-submit]").dispatchEvent({ type: "click" });
+  await tick();
+  const label = dialog.querySelector("[data-v2-dashboard-refresh-status]").textContent;
+  assert.match(label, /总览缓存读取失败/);
+  assert.doesNotMatch(label, /已重新读取/);
+  assert.deepEqual(dashboardStatuses, []);
+  controller.destroy();
+});
+
+test("an update for an old market does not reload or overwrite the current dashboard", async () => {
+  const { root, opener, documentImpl } = createHarness();
+  let currentScope = scope;
+  let calls = 0;
+  let finish;
+  let reloads = 0;
+  const controller = mountDashboardRefresh({
+    root, getScope: () => currentScope,
+    onDashboardReload: () => { reloads++; },
+    fetchImpl: () => ++calls === 1 ? response(200, reviewPayload()) : new Promise(resolve => { finish = resolve; }),
+  });
+  await controller.open(opener);
+  const dialog = documentImpl.body.querySelector("[data-v2-dashboard-refresh-dialog]");
+  dialog.querySelectorAll("[data-v2-dashboard-refresh-module]").find(input => input.value === "organic").checked = true;
+  dialog.querySelector("[data-v2-dashboard-refresh-submit]").dispatchEvent({ type: "click" });
+  currentScope = { ...scope, location_code: 2380, language_code: "it" };
+  finish(await response(200, successPayload({ organic: successfulModule() })));
+  await tick();
+  assert.equal(reloads, 0);
+  assert.match(dialog.querySelector("[data-v2-dashboard-refresh-status]").textContent, /当前已切换范围/);
+  controller.destroy();
+});

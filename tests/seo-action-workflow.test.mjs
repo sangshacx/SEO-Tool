@@ -15,7 +15,7 @@ import { d1For } from "./dashboard-test-helpers.mjs";
 
 async function workflowDb() {
   const raw = new DatabaseSync(":memory:");
-  for (const file of ["0007_site_profiles.sql", "0015_gsc_search_analytics.sql", "0016_seo_action_workflow.sql", "0017_seo_action_workflow_events.sql"]) {
+  for (const file of ["0007_site_profiles.sql", "0014_gsc_connections.sql", "0015_gsc_search_analytics.sql", "0016_seo_action_workflow.sql", "0017_seo_action_workflow_events.sql"]) {
     raw.exec(await readFile(new URL("../migrations/" + file, import.meta.url), "utf8"));
   }
   const d1=d1For(raw);

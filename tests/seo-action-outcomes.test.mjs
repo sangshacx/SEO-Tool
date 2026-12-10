@@ -70,6 +70,8 @@ test("SEO action outcomes wait for enough post-completion coverage before treati
     windowDays:7,
   });
   assert.equal(collecting.status,"collecting_post_data");
+  assert.equal(collecting.change.clicks_percent,null);
+  assert.equal(collecting.observed.code,"insufficient_data");
 
   const noBaseline=summarizeSeoActionOutcome({
     event,

@@ -23,7 +23,15 @@ test("Top Pages cache reuses deeper results for shallower depth", () => {
 test("Top Pages depth projection trims rows without changing total_count", () => {
   const items=Array.from({length:220},(_,i)=>({url:"https://example.com/"+i}));
   const projected=projectOrganicPagesDepth({total_count:900,returned_count:220,depth:500,items},100);
+  assert.equal(projected.provider_total_count,900);
   assert.equal(projected.total_count,900);
   assert.equal(projected.returned_count,100);
   assert.equal(projected.items.length,100);
+});
+
+test("the projected row count cannot turn a legacy sample total into a provider total", () => {
+  const items = Array.from({length:150}, (_, index) => ({url:"https://example.com/" + index}));
+  const legacy = {total_count:150,returned_count:150,items};
+  assert.equal(projectOrganicPagesDepth(legacy,100).provider_total_count,null);
+  assert.equal(projectOrganicPagesDepth({...legacy,provider_total_count:150},100).provider_total_count,150);
 });

@@ -1,3 +1,5 @@
+import { dataForSeoDisabledResponse } from "../../../src/v2/providers/dataforseo-switch.js";
+
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=UTF-8",
   "Cache-Control": "no-store",
@@ -11,6 +13,9 @@ function jsonResponse(body, status = 200) {
 }
 
 export async function onRequestGet({ env }) {
+  const disabled = dataForSeoDisabledResponse(env);
+  if (disabled) return disabled;
+
   const startedAt = Date.now();
   const login = env.DATAFORSEO_LOGIN;
   const password = env.DATAFORSEO_PASSWORD;

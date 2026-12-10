@@ -1,0 +1,3 @@
+# Opportunities v0.7 (partial market segmentation)
+
+Historical prior 28-day query-page CTR bands from existing D1 rows, min 20 query-page pairs, 1,000 impressions, 20 clicks, 28 observed days, one property, no recorded truncation. Floor is 70% of Wilson lower bound; provisional choice, not calibrated. Current sample requires 100 impressions and Wilson upper below floor. Page-level fallback stays provisional. GSC API top-row omissions and mixed device, country, brand and intent limit inference. No joining separate country/device marginals to query rows. Country/device joint sync, locale and hreflang checks, conversion calibration, real-data backtest and preview still pending. No external requests or migrations.

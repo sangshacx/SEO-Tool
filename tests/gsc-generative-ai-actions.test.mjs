@@ -41,6 +41,14 @@ test("first-party GSC filtered visibility disappearance creates a transparent re
   assert.match(action.why_now,/does not establish causality/);
 });
 
+test("legacy ready status cannot turn incomplete coverage or unknown impressions into a loss", () => {
+  for (const current of [{ coverage_days: 6, impressions: 0 }, { coverage_days: 7, impressions: null }]) {
+    const baseline = summary();
+    baseline.trend.current = current;
+    assert.equal(buildGscGenerativeAiRecoveryAction({ target: "example.com", summary: baseline }), null);
+  }
+});
+
 test("major first-party filtered decline requires at least 100 baseline impressions and 50 percent loss",()=>{
   const action=buildGscGenerativeAiRecoveryAction({
     target:"example.com",
@@ -48,8 +56,8 @@ test("major first-party filtered decline requires at least 100 baseline impressi
       trend:{
         status:"ready",
         comparison_days:7,
-        current:{coverage_days:6,impressions:200,clicks:5},
-        previous:{coverage_days:6,impressions:500,clicks:10},
+        current:{coverage_days:7,impressions:200,clicks:5},
+        previous:{coverage_days:7,impressions:500,clicks:10},
         deltas:{impressions:-300,impressions_percent:-60,clicks:-5},
         change:{code:"impressions_down",label:"Filtered impressions decreased",kind:"negative"},
       },

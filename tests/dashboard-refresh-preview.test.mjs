@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, resolve } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { buildCompetitorSnapshotCacheKey } from "../src/v2/dashboard/cache-keys.js";
 import { dashboardDatabase, memoryCache, seedProfile } from "./dashboard-test-helpers.mjs";
@@ -93,7 +94,7 @@ test("refresh preview is a pure provider-free classification with no usage or sn
 });
 
 test("refresh preview keeps a provider-free import closure and enforces Access, origin, and size limits", async () => {
-  const files = await importClosure(apiUrl.pathname);
+  const files = await importClosure(fileURLToPath(apiUrl));
   for (const file of files) {
     const source = await readFile(file, "utf8");
     assert.doesNotMatch(source, /\bfetch\s*\(|DATAFORSEO_(?:LOGIN|PASSWORD)|recordApiUsage|api_usage|writeDashboardSnapshot/i, file);

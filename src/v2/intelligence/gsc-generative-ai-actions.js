@@ -20,10 +20,13 @@ export function buildGscGenerativeAiRecoveryAction({
   if(!domain||!appearance||trend?.status!=="ready")return null;
 
   const code=trend?.change?.code;
-  const previousImpressions=finite(trend?.previous?.impressions)??0;
-  const currentImpressions=finite(trend?.current?.impressions)??0;
+  const previousImpressions=finite(trend?.previous?.impressions);
+  const currentImpressions=finite(trend?.current?.impressions);
   const previousCoverage=finite(trend?.previous?.coverage_days)??0;
   const currentCoverage=finite(trend?.current?.coverage_days)??0;
+  const comparisonDays=finite(trend?.comparison_days)??7;
+  if(!Number.isInteger(comparisonDays)||comparisonDays<1||previousCoverage!==comparisonDays||currentCoverage!==comparisonDays||
+    previousImpressions===null||currentImpressions===null||previousImpressions<0||currentImpressions<0)return null;
   let priority=null;
   let confidence=null;
   let actionLabel=null;
@@ -76,7 +79,7 @@ export function buildGscGenerativeAiRecoveryAction({
       previous_clicks:finite(trend?.previous?.clicks)??0,
       current_coverage_days:currentCoverage,
       previous_coverage_days:previousCoverage,
-      comparison_days:finite(trend?.comparison_days)??7,
+      comparison_days:comparisonDays,
       change_code:code,
       top_page:summary?.pages?.[0]?.key??null,
       scope:"property_global",

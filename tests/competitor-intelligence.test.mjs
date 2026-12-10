@@ -85,7 +85,7 @@ test("competitor snapshot API enriches cached and live results locally without a
   const source = await readFile(new URL("../functions/api/v2/competitors/snapshot.js", import.meta.url), "utf8");
   assert.match(source, /buildCompetitorSnapshotIntelligence/);
   assert.match(source, /enrichSnapshot\(cachedData\)/);
-  assert.match(source, /enrichSnapshot\(normalizeResult/);
+  assert.match(source, /enrichSnapshot\(normalizeCompetitorSnapshotResult/);
   assert.equal((source.match(/ranked_keywords\/live/g) || []).length >= 1, true);
 });
 

@@ -1,3 +1,4 @@
+import { dataForSeoDisabledResponse } from "../../../../src/v2/providers/dataforseo-switch.js";
 import {
   LlmPromptProviderError,
   fetchLlmPromptResponse,
@@ -237,6 +238,9 @@ export async function onRequestPost({request,env}){
   }
 
   try{
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
+
     const modelLookup=await modelsFor(env,scope.platform);
     const selected=modelLookup.models.find((item)=>item.model_name===scope.modelName);
     if(!selected){

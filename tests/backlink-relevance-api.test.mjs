@@ -12,7 +12,7 @@ async function loadApi() {
 function request(body) {
   return new Request("https://preview.example/api/v2/backlinks/relevance", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "cf-access-jwt-assertion":"test" },
     body: JSON.stringify(body),
   });
 }
@@ -71,7 +71,7 @@ test("reclassifies cached public evidence for new topics without fetching again"
     request: request({
       domains: ["construction-journal.com"],
       topics: ["waterproofing"],
-      items: [{ domain: "construction-journal.com", metrics: { strongest_rank: 75, total_backlinks: 30, average_spam_score: 3 } }],
+      items: [{ domain: "construction-journal.com", metrics: { strongest_rank: 75, total_backlinks: 30, average_spam_score: 3, broken_share_percent: 0 } }],
     }),
     env: { CACHE: store },
     data: { fetchImpl: async () => { calls += 1; throw new Error("should not fetch"); } },
@@ -94,23 +94,23 @@ test("fetches uncached domains independently and stores bounded raw evidence for
   const requested = [];
   const fetchImpl = async (url) => {
     requested.push(url);
-    if (url.includes("offline.example")) throw new Error("network unavailable");
+    if (url.includes("offline.com")) throw new Error("network unavailable");
     return new Response("<!doctype html><title>Construction materials</title><meta name=\"description\" content=\"Waterproof membrane technical resources\"><main>Roofing and waterproofing products</main>", {
       status: 200,
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });
   };
   const response = await onRequestPost({
-    request: request({ domains: ["industry.example", "offline.example"], topics: ["waterproofing"] }),
+    request: request({ domains: ["industry.com", "offline.com"], topics: ["waterproofing"] }),
     env: { CACHE: store },
-    data: { fetchImpl },
+    data: { fetchImpl, testPreview:true },
   });
   const body = await response.json();
 
   assert.equal(response.status, 200);
   assert.equal(requested.length, 2);
   assert.equal(body.data.items.length, 2);
-  assert.equal(body.data.items.find((item) => item.domain === "offline.example").relevance.evidence_status, "unavailable");
+  assert.equal(body.data.items.find((item) => item.domain === "offline.com").relevance.evidence_status, "unavailable");
   assert.equal(store.puts.length, 2);
   assert.ok(store.puts.every((put) => put.options.expirationTtl === 7 * 24 * 60 * 60));
   assert.equal(body.meta.actual_cost_usd, 0);
@@ -125,7 +125,7 @@ test("rejects IP literals and revalidates every manual redirect", async () => {
   );
   let calls = 0;
   await assert.rejects(
-    () => fetchPublicSiteEvidence("safe.example", async () => {
+    () => fetchPublicSiteEvidence("safe.com", async () => {
       calls += 1;
       return new Response(null, { status: 302, headers: { Location: "http://localhost/private" } });
     }),
@@ -137,12 +137,12 @@ test("rejects IP literals and revalidates every manual redirect", async () => {
 test("rejects non-html and stops buffering oversized public pages", async () => {
   const { fetchPublicSiteEvidence } = await loadApi();
   await assert.rejects(
-    () => fetchPublicSiteEvidence("file.example", async () => new Response("pdf", { headers: { "Content-Type": "application/pdf" } })),
+    () => fetchPublicSiteEvidence("file.com", async () => new Response("pdf", { headers: { "Content-Type": "application/pdf" } })),
     /html/i,
   );
   const oversized = "x".repeat((256 * 1024) + 1);
   await assert.rejects(
-    () => fetchPublicSiteEvidence("huge.example", async () => new Response(oversized, { headers: { "Content-Type": "text/html" } })),
+    () => fetchPublicSiteEvidence("huge.com", async () => new Response(oversized, { headers: { "Content-Type": "text/html" } })),
     /large/i,
   );
 });
@@ -151,7 +151,7 @@ test("rejects oversized streamed request bodies and unsupported methods", async 
   const { onRequestPost, onRequestGet } = await loadApi();
   const oversized = new Request("https://preview.example/api/v2/backlinks/relevance", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "cf-access-jwt-assertion":"test" },
     body: JSON.stringify({ padding: "x".repeat((64 * 1024) + 1) }),
   });
   assert.equal(oversized.headers.has("content-length"), false);
@@ -162,4 +162,12 @@ test("rejects oversized streamed request bodies and unsupported methods", async 
   const unsupported = onRequestGet();
   assert.equal(unsupported.status, 405);
   assert.equal(unsupported.headers.get("Allow"), "POST");
+});
+
+test("Relevance requires Access and rejects cross-domain redirects; non-preview cache misses never fetch",async()=>{
+ const {onRequestPost,fetchPublicSiteEvidence}=await loadApi();
+ const b={domains:["safe.com"],topics:["waterproofing"]};
+ assert.equal((await onRequestPost({request:new Request("https://preview.example/api/v2/backlinks/relevance",{method:"POST",body:JSON.stringify(b)}),env:{CACHE:cache()}})).status,401);
+ let calls=0;await assert.rejects(()=>fetchPublicSiteEvidence("safe.com",async()=>{calls++;return new Response(null,{status:302,headers:{location:"https://other.com/"}})}),/unsafe/i);assert.equal(calls,1);
+ const r=await onRequestPost({request:request(b),env:{CACHE:cache()},data:{fetchImpl:async()=>{calls++;throw Error("unexpected")}}});assert.equal(r.status,200);assert.equal(calls,1);assert.equal((await r.json()).data.items[0].relevance.evidence_status,"unavailable");
 });

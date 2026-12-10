@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 const migrationUrl = new URL("../migrations/0007_site_profiles.sql", import.meta.url);
 const workflowUrl = new URL("../.github/workflows/cloudflare-preview-migrate.yml", import.meta.url);
@@ -14,7 +15,7 @@ const siteProfileColumns = [
 ];
 
 function verifyD1Names(names, expected) {
-  return spawnSync(process.execPath, [verifierUrl.pathname, ...expected], {
+  return spawnSync(process.execPath, [fileURLToPath(verifierUrl), ...expected], {
     input: JSON.stringify([{ success: true, results: names.map((name) => ({ name })) }]),
     encoding: "utf8",
   });
@@ -68,9 +69,12 @@ test("uses exact, failing Preview migration verification commands", async () => 
   assert.match(wrangler, /"migrations_table": "d1_migrations"/);
   assert.match(workflow, /d1 execute seo-pro-v2-preview --remote[\s\S]*?--json[\s\S]*?assert-d1-query-names\.mjs/);
   assert.match(workflow, new RegExp(siteProfileColumns.join("[\\s\\S]*?")));
-  assert.match(workflow, /0007_site_profiles\.sql/);
-  assert.match(workflow, /d1_migrations/);
-  const verifierLines = workflow.split("\n").filter((line) => line.includes("node scripts/assert-d1-query-names.mjs"));
-  assert.equal(verifierLines.length, 11);
-  assert.equal(verifierLines.every((line) => line.trimEnd().endsWith("\\")), true);
+  assert.match(workflow, /SELECT name FROM d1_migrations ORDER BY name/);
+  assert.match(workflow, /find migrations -maxdepth 1 -type f -name/);
+  const verificationCommands = workflow.split("\n").filter(line=>line.includes("node scripts/assert-d1-query-names.mjs"));
+  const schemaQueries = workflow.split("\n").filter(line=>line.includes("--command")&&line.includes("pragma_table_info("));
+  assert.equal(verificationCommands.length,schemaQueries.length+1);
+  assert.ok(schemaQueries.length>=11);
+  assert.ok(verificationCommands.some(line=>line.includes('"${expected[@]}"')));
+  assert.match(workflow,/set -euo pipefail/);
 });

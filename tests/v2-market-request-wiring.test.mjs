@@ -100,6 +100,56 @@ test("site and market switching may persist to sites but cannot call research be
   assert.deepEqual(spy.calls[1].body, { keyword: "waterproofing", location_code: 2682, language_code: "ar" });
 });
 
+test("paid research retries only after confirmation and preserves the exact market and query", async () => {
+  const context = createMarketContext({ location_code: 2380, language_code: "it" });
+  const bodies = [];
+  const prompts = [];
+  const fetchImpl = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    bodies.push(body);
+    if (body.allow_live_request) return response();
+    return Response.json({
+      error: { code: "LIVE_REQUEST_CONFIRMATION_REQUIRED" },
+      meta: { estimated_task_count: 1 },
+    }, { status: 409 });
+  };
+  const fields = { seed_keyword: "membrana", limit: 25 };
+  await assert.rejects(submitSeoResearchRequest("keywordIdeas", fields, {
+    context, fetchImpl, confirmLive: () => false,
+  }), /本次费用 \$0/);
+  assert.equal(bodies.length, 1);
+  const confirmed = await submitSeoResearchRequest("keywordIdeas", fields, {
+    context, fetchImpl,
+    confirmLive(message) {
+      prompts.push(message);
+      context.set({ location_code: 2840, language_code: "en" });
+      return true;
+    },
+  });
+  assert.equal(confirmed.status, 200);
+  assert.match(prompts[0], /membrana.*2380.*it.*25/);
+  assert.deepEqual(bodies, [false, false, true].map(allow_live_request => ({
+    ...fields, location_code: 2380, language_code: "it", allow_live_request,
+  })));
+});
+
+test("cache hits and disabled-provider responses never prompt for payment", async () => {
+  const context = createMarketContext({ location_code: 2840, language_code: "en" });
+  for (const status of [200, 503]) {
+    let calls = 0;
+    const result = await submitSeoResearchRequest("keywordOverview", { keyword: "waterproof" }, {
+      context, confirmLive() { assert.fail("Unexpected payment prompt"); },
+      fetchImpl: async (_url, init) => {
+        calls++;
+        assert.equal(JSON.parse(init.body).allow_live_request, false);
+        return Response.json({}, { status });
+      },
+    });
+    assert.equal(result.status, status);
+    assert.equal(calls, 1);
+  }
+});
+
 test("supplemental source guard keeps every page workflow on the shared submit helper", () => {
   for (const workflow of Object.keys(SEO_RESEARCH_ENDPOINTS)) {
     assert.match(html, new RegExp(`submitSeoResearchRequest\\(["']${workflow}["']`));

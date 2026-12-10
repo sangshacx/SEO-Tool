@@ -80,9 +80,9 @@ test("preview migration workflow tracks the dashboard schema and all recovery mi
 
   assert.match(workflow, /site_dashboard_snapshots/);
   assert.match(workflow, /dashboard_refresh_leases/);
-  assert.match(workflow, /0008_site_dashboard_snapshots\.sql/);
-  assert.match(workflow, /0009_nullable_api_usage_task_count\.sql/);
-  assert.match(workflow, /0010_atomic_dashboard_modules\.sql/);
+  assert.match(workflow, /SELECT name FROM d1_migrations ORDER BY name/);
+  assert.match(workflow, /find migrations -maxdepth 1 -type f -name/);
+  assert.match(workflow, /node scripts\/assert-d1-query-names\.mjs "\$\{expected\[@\]\}"/);
   assert.match(workflow, /site_dashboard_modules/);
   assert.match(workflow, /task_count/);
   assert.match(wrangler, /"migrations_dir": "migrations"/);

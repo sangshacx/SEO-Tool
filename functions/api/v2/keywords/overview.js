@@ -1,3 +1,4 @@
+import { dataForSeoDisabledResponse, requireDataForSeoConsent } from "../../../../src/v2/providers/dataforseo-switch.js";
 import {
   DataForSEOProviderError,
   fetchKeywordOverview,
@@ -187,6 +188,11 @@ export async function onRequestPost({ request, env }) {
         },
       });
     }
+
+    const disabled = dataForSeoDisabledResponse(env);
+    if (disabled) return disabled;
+    const confirmation = requireDataForSeoConsent(body, requestId);
+    if (confirmation) return confirmation;
 
     const providerResponse = await fetchKeywordOverview({
       env,

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, extname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { buildCompetitorSnapshotCacheKey, buildKeywordGapCacheKey } from "../src/v2/dashboard/cache-keys.js";
 import { backlinkGapCacheKey } from "../src/v2/backlinks/domain.js";
@@ -137,7 +138,7 @@ test("GET aggregates cached dashboard data with zero-cost metadata, canonical sc
     top_keywords: normalizeDashboardModule("top_keywords", {
       rows: [{ keyword: "waterproof membrane", position: 3, search_volume: 880, estimated_traffic: 30, keyword_difficulty: 12, cpc_usd: 1.2, ranking_url: "https://example.com/page" }],
     }, { source: "d1", updated_at: "2026-08-31T12:00:00.000Z", scope }),
-  }, { now: () => new Date("2026-08-31T12:00:00.000Z") });
+  }, { now: () => new Date("2026-08-31T13:00:00.000Z") });
 
   env.CACHE = cache({
     [buildCompetitorSnapshotCacheKey("rival.example", scope.location_code, scope.language_code)]: JSON.stringify({
@@ -164,6 +165,8 @@ test("GET aggregates cached dashboard data with zero-cost metadata, canonical sc
   assert.equal(body.meta.actual_cost_usd, 0);
   assert.equal(body.meta.task_count, 0);
   assert.equal(body.meta.provider_requests, 0);
+  assert.equal(body.data.meta.snapshot_captured_at, "2026-08-31T13:00:00.000Z");
+  assert.equal(body.data.modules.organic.updated_at, "2026-08-31T12:00:00.000Z");
   assert.equal(body.data.modules.organic.data.organic_traffic, 456);
   assert.equal(body.data.modules.competitors.availability, "available");
   assert.equal(body.data.modules.competitors.data.rows[0].domain, "rival.example");
@@ -368,7 +371,7 @@ test("GET requires Access, rejects cross-origin requests, and returns structured
 });
 
 test("dashboard GET import closure stays free of providers, credentials, usage logging, and network calls", async () => {
-  const files = await importClosure(new URL(apiUrl).pathname);
+  const files = await importClosure(fileURLToPath(apiUrl));
   for (const file of files) {
     const source = await readFile(file, "utf8");
     assert.doesNotMatch(source, /\bfetch\s*\(|DATAFORSEO_(?:LOGIN|PASSWORD)|recordApiUsage|api_usage/i, file);
