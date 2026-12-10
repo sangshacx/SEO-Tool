@@ -847,7 +847,7 @@ jobs:
                   dashboard_refresh=page.locator("#dashboard-refresh-fixture")
                   dashboard_refresh.get_by_text("总览快照写入于",exact=False).wait_for()
                   dashboard_refresh.locator("[data-v2-dashboard-refresh]").click()
-                  refresh_dialog=page.locator("[data-v2-dashboard-refresh-dialog]")
+                  refresh_dialog=page.locator("[data-v2-dashboard-refresh-dialog][open]")
                   refresh_dialog.locator('[data-v2-dashboard-refresh-module][value="organic"]').check()
                   refresh_dialog.locator("[data-v2-dashboard-refresh-submit]").click()
                   refresh_dialog.get_by_text("总览缓存读取失败",exact=False).wait_for()
