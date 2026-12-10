@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { dashboardSampleSql, readPreviewDeploymentEvidence } from "./preview-parity-evidence.mjs";
 import { readOrganicKeywordsCache } from "../src/v2/organic/organic-keywords-cache.js";
 
 const target = "great-ocean-waterproof.com";
@@ -74,19 +75,12 @@ if (!previewDb || !productionDb || previewDb === productionDb
 }
 
 try {
-  const sql = `SELECT location_code, language_code, COUNT(*) AS snapshots,
-      MAX(captured_at) AS latest_capture
-    FROM site_dashboard_snapshots
-    WHERE site_domain = ?
-      AND ((location_code = ? AND language_code = ?) OR (location_code = ? AND language_code = ?))
-      AND json_extract(modules_json, '$.organic.availability') = 'available'
-    GROUP BY location_code, language_code`;
   const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(account)
     + "/d1/database/" + encodeURIComponent(previewDb) + "/query", {
     // D1's query protocol uses POST. The statement is a fixed, parameterized SELECT.
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    body: JSON.stringify({ sql, params: [target, ...markets.flatMap(({locationCode, languageCode}) => [locationCode, languageCode])] }),
+    body: JSON.stringify({ sql: dashboardSampleSql, params: [target, ...markets.flatMap(({locationCode, languageCode}) => [locationCode, languageCode])] }),
     redirect: "error",
     signal: AbortSignal.timeout(8000),
   });
@@ -98,9 +92,21 @@ try {
     const row = query.results.find((r) => r.location_code === market.locationCode && r.language_code === market.languageCode);
     console.log(JSON.stringify({
       ...market, state: "d1_history_read", snapshots: row?.snapshots ?? 0, latest_capture: iso(row?.latest_capture),
+      ranked_keywords_known: row ? Boolean(row.ranked_keywords_known) : null,
+      top_keyword_sample_rows: row?.top_keyword_sample_rows ?? null,
     }));
   }
 } catch (error) {
   const httpStatus = /^HTTP (\d{3})$/.exec(error?.message ?? "")?.[1];
   console.log(JSON.stringify({ state: "d1_history_unavailable", http_status: httpStatus ? Number(httpStatus) : null }));
+}
+
+try {
+  const evidence = await readPreviewDeploymentEvidence({
+    accountBase: "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(account),
+    token, projectHost: project.subdomain, expectedCommit: process.env.GITHUB_SHA,
+  });
+  console.log(JSON.stringify({ state: "preview_deployment_evidence", ...evidence }));
+} catch {
+  console.log(JSON.stringify({ state: "preview_deployment_unavailable" }));
 }
