@@ -26,7 +26,7 @@
 - 开发分支已让 `DATAFORSEO_ENABLED=false` 在 API 实时出口生效。显式确认后的请求仍会被阻断，已缓存的 Keyword Gap 和 Dashboard 报告可继续读取。Cloudflare 生产部署和生产验证待项目所有者批准。
 - 独立验收的 Wrangler 作业使用临时 KV/D1，通过 Pages Functions 实际 HTTP 路由验证停用和缓存命中。托管预览须核对成功部署的分支、提交及变量配置，结果以只读就绪检查为准。
 
-V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 Cloudflare Pages Functions、D1/KV 存储、DataForSEO 与 GSC 集成、V2 单页前端及 31 个迁移。接管时的 Linux CI 基线为 692/692，该记录已复核，当前阶段断网回归为 738/738；本次接管在 Windows 暴露出 5 个跨平台测试问题并已修复，另增加 2 个 CI 契约测试。
+V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 Cloudflare Pages Functions、D1/KV 存储、DataForSEO 与 GSC 集成、V2 单页前端及 31 个迁移。接管时的 Linux CI 基线为 692/692，该记录已复核，当前阶段断网回归为 741/741；本次接管在 Windows 暴露出 5 个跨平台测试问题并已修复，另增加 2 个 CI 契约测试。
 
 生产 `main` 未被修改；生产数据库、生产部署、现有 PR 和付费 API 均未操作。
 
@@ -38,7 +38,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 - 存储：D1 持久化 + KV 缓存；仓库含 31 个顺序迁移（`0001`–`0031`）。
 - 外部来源：DataForSEO、Google Search Console；实时 DataForSEO 路径有显式确认与费用元数据，默认可走缓存/预览。
 - CI/CD：19 个 GitHub Actions 工作流，覆盖回归、迁移、预览、浏览器证据和 Cloudflare 只读预检。
-- MCP/API：仓库未发现独立 MCP server 实现；现有能力是 HTTP API/Cloudflare Functions。MCP 仍是待定义的集成层，不能标记为已完成。
+- MCP/API：V3 保留 Cloudflare Functions 业务 API，并增加本机 MCP stdio 入口，提供内容简报和关键词聚类。远程 MCP、OAuth 和共享数据集成仍待验证。
 
 ## 数据真实性边界
 
@@ -74,7 +74,7 @@ V3 不是空项目。当前基线相对 `seo-pro-v3` 多 43 个提交，包含 C
 | Content Strategy | 已实现基础能力 | clusters/brief/page mapping 存在，并包含证据检查清单；需真实站点人工复核 |
 | GEO Analysis | 部分实现 | GSC 对比要求两个完整窗口，稀疏观测保持中性；三个视口已验证。DataForSEO 与 Prompt Tracker 仍待分别核验。 |
 | Domain Intelligence | 已实现公共来源查询 | 独立分支的 API、页面、回归和工作流已等价存在，V2 导航可达。修复 DNS 结果状态及 CSV；实际 TLS 检查仍未实现。 |
-| MCP / API Integration | V3 已实现业务 API，MCP 在未合并的旧 V2 PR #6 | 已核实旧分支的 MCP、版本化 REST、OAuth scope 和本地 CI。接入前需对齐 V3 身份、存储和费用边界。 |
+| MCP / API Integration | 已实现 V3 HTTP 业务 API 与本机 stdio MCP | 本机仅支持内容简报和关键词聚类。旧 V2 PR #6 的远程 MCP、REST 和 OAuth scope 仍须按 V3 用户、站点和费用边界评审。 |
 
 ## Git 与 PR 关系
 

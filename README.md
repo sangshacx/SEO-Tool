@@ -49,6 +49,26 @@ Managed site profiles are stored locally under `seo-pro-v2.site-profiles.v1`. Se
 
 Static assets and API calls use relative or origin-relative URLs. Moving the application to a custom domain requires binding that domain to the same Cloudflare Pages project and configuring the existing environment bindings and secrets; source hostnames do not need rewriting.
 
+## 本机 MCP
+
+支持 stdio 的 MCP 客户端可启动本仓库的 `scripts/seo-mcp.mjs`。使用 Node.js 22 或更新版本，配置 command 为 `node`，args 填脚本的绝对路径。例如：
+
+```json
+{
+  "mcpServers": {
+    "seo-tool-local": {
+      "command": "node",
+      "args": ["C:/path/to/SEO-Tool/scripts/seo-mcp.mjs"]
+    }
+  }
+}
+```
+
+- `generate_content_brief` 接收 `keyword`、可选 `template`、`intent` 和 `target_language`，返回带核验状态的内容简报。
+- `cluster_keywords` 接收 `keywords` 数组，每项含 `keyword` 和可选 `intent`，最多 100 项。结果是规则生成的候选分组。
+- 两项工具只使用客户端提供的内容。进程不监听 HTTP，不访问 DataForSEO、Google Search Console、D1 或 KV。调用时无需账号或凭据。
+- 本机进程使用 UTF-8 逐行 JSON-RPC，单条请求上限为 64 KiB。可在仓库根目录用 `node --test tests/local-mcp.test.mjs` 验证。
+
 ## Domain Intelligence
 
 Open `/domain-intelligence.html` or the 域名情报 navigation entry. Submit up to 200 registered domains (one per line), inspect RDAP and public DNS, highlight expiry within 90 days, and export CSV. The independent Wayback availability query requests the closest capture to 1996-01-01, not a proven launch date. No DataForSEO calls are made. RDAP redirects or unsupported suffixes are reported as unknown; use the manual ICANN link. Certificate transparency links are not live TLS checks. Live HTTP/CMS, server geolocation, automated reminders and certificate expiry are not implemented. Results are kept in the current page only. Test locally with Node 20+: `node --test tests/domain-intelligence.test.mjs`. Cloudflare Pages preview deployment and real upstream requests must be verified before merging.

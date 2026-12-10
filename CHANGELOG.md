@@ -6,6 +6,8 @@
 
 ### Added
 
+- 新增本机 stdio MCP 入口，直接复用 V3 的规则简报与关键词聚类，无需 OAuth 或数据服务。
+
 - AI 可见度支持在浏览器内导入手工 GEO 观察，按平台、国家、语言查看样本分母，并导出当前范围的 JSON。
 
 - Content Brief 增加 B2B 采购、内容站、Affiliate 评测和工具页模板，同一关键词可保留多版本并导出 H1/H2/H3 Markdown。
