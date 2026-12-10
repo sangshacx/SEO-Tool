@@ -7,6 +7,7 @@
 
 ## 当前结论
 
+- Dashboard 与竞品快照已统一 Ranked Keywords 数据口径。未知的累计排名保持空值，旧缓存可继续读取。竞品界面显示缓存时间和排名样本上限。
 - 旧版 DataForSEO 通用代理要求逐批明确确认，旧版界面读取供应商返回的任务数和费用。固定凭据检查与模型列表属于供应商明确标为免费的路由。
 
 - Keyword Overview、Keyword Ideas、SERP Reality 和竞品快照已加入单次付费确认。查询先读缓存，确认后只重试该市场和参数。开发分支的旧 Keyword Ideas 验证已改为隔离测试。

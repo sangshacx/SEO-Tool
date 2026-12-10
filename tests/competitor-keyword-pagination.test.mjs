@@ -23,7 +23,7 @@ function dbStub() {
   };
 }
 
-test("competitor snapshot requests 50 ranked keywords in one paid provider task", async () => {
+test("competitor snapshot requests 50 ranked keywords and preserves missing rank buckets", async () => {
   const originalFetch = globalThis.fetch;
   let providerBody;
   globalThis.fetch = async (_url, init) => {
@@ -32,7 +32,10 @@ test("competitor snapshot requests 50 ranked keywords in one paid provider task"
       status_code: 20000,
       tasks_count: 1,
       cost: 0.02,
-      tasks: [{ status_code: 20000, result: [{ metrics: { organic: {} }, items: [] }] }],
+      tasks: [{ status_code: 20000, result: [{
+        metrics: { organic: { pos_1: 0, pos_2_3: 2 } },
+        items: [],
+      }] }],
     }), { status: 200, headers: { "content-type": "application/json" } });
   };
 
@@ -49,9 +52,38 @@ test("competitor snapshot requests 50 ranked keywords in one paid provider task"
     assert.equal(response.status, 200);
     assert.equal(providerBody.length, 1);
     assert.equal(providerBody[0].limit, 50);
+    const { data } = await response.json();
+    assert.equal(data.sample_limit, 50);
+    assert.deepEqual(data.organic.positions, { top_1: 0, top_3: 2, top_10: null });
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("old snapshots without bucket evidence preserve rows and suppress unverified cumulative counts", async () => {
+  const topKeywords = [{ keyword: "membrana", position: 4 }];
+  const data = {
+    domain: "competitor.example",
+    organic: { ranked_keywords: 12, positions: { top_1: 0, top_3: 0, top_10: 3 } },
+    top_keywords: topKeywords,
+  };
+  const response = await competitorSnapshot({
+    request: request({ domain: data.domain, location_code: 2380, language_code: "it" }),
+    env: {
+      DATAFORSEO_ENABLED: "false",
+      CACHE: { async get() { return { data, cached_at: "2026-12-09T08:00:00.000Z" }; } },
+      DB: dbStub(),
+    },
+  });
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.meta.cached, true);
+  assert.equal(payload.meta.actual_cost_usd, 0);
+  assert.equal(payload.meta.cached_at, "2026-12-09T08:00:00.000Z");
+  assert.deepEqual(payload.data.top_keywords, topKeywords);
+  assert.equal(payload.data.organic.ranked_keywords, 12);
+  assert.deepEqual(payload.data.organic.positions, { top_1: 0, top_3: null, top_10: null });
+  assert.equal(data.organic.positions.top_10, 3);
 });
 
 test("competitor keywords paginate locally in groups of 10", async () => {
@@ -304,7 +336,7 @@ test("competitor table renders 10 linked rows and changes pages locally", async 
   assert.equal(label.textContent, "第 1 / 1 页 · 5 条关键词");
 });
 
-test("V2 competitor snapshot mounts the local pager and describes the 50-keyword cache", async () => {
+test("V2 competitor snapshot mounts the local pager and displays the snapshot sample limit", async () => {
   const html = await readFile(new URL("../public/v2.html", import.meta.url), "utf8");
   assert.match(html, /id="competitorPrev"/);
   assert.match(html, /id="competitorPageLabel"/);
@@ -321,8 +353,9 @@ test("V2 competitor snapshot mounts the local pager and describes the 50-keyword
   assert.match(html, /gapFilterInput:document.getElementById\("gapFilter"\)/);
   assert.match(html, /gapForm:document.getElementById\("gapForm"\)/);
   assert.match(html, /v2-competitor-keywords\.js/);
-  assert.match(html, /competitorKeywordTable\.setRows\(data\.top_keywords\|\|\[\],\{domain:data\.domain,organic,intelligence:data\.intelligence\}\)/);
-  assert.match(html, /最多 50 个排名关键词/);
+  assert.match(html, /competitorKeywordTable\.setRows\(rows,\{domain:data\.domain,organic,intelligence:data\.intelligence\}\)/);
+  assert.match(html, /最多返回 50 个排名关键词/);
+  assert.match(html, /请求上限未知/);
 
   const pagerSource = await readFile(new URL("../public/v2-competitor-keywords.js", import.meta.url), "utf8");
   assert.doesNotMatch(pagerSource, /\bfetch\s*\(|submitSeoResearchRequest|\/api\//);

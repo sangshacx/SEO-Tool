@@ -78,6 +78,26 @@ jobs:
                   assert "2026-12-09T08:30:00Z" in page.locator("#gapMeta").text_content()
                   page.locator("#gapCompetitorDomain").fill("other.example")
                   assert not page.locator("#gapResult").is_visible()
+                  def snapshot_route(r):
+                      domain=r.request.post_data_json["domain"]
+                      newer=domain=="current.example"
+                      data={"domain":domain,"organic":{"ranked_keywords":12,"positions":{"top_10":0 if newer else None}},"top_keywords":[{"keyword":"membrana","position":11}]}
+                      if newer: data["sample_limit"]=10
+                      r.fulfill(json={"ok":True,"data":data,"meta":{"cached":True,"actual_cost_usd":0,"cached_at":"2026-12-09T08:00:00.000Z"}})
+                  page.route("**/api/v2/competitors/snapshot",snapshot_route)
+                  page.locator('[data-v2-competitor-tab="snapshot"]').click()
+                  page.locator("#competitorDomain").fill("legacy.example")
+                  page.locator("#competitorBtn").click()
+                  page.wait_for_function("document.querySelector('#competitorMeta').textContent.includes('legacy.example')")
+                  assert page.locator("#competitorTop10").text_content()=="—"
+                  assert "请求上限未知" in page.locator("#competitorMeta").text_content()
+                  assert "Top 10 缺少完整排名区间" in page.locator("#competitorMeta").text_content()
+                  page.locator("#competitorDomain").fill("current.example")
+                  page.locator("#competitorBtn").click()
+                  page.wait_for_function("document.querySelector('#competitorMeta').textContent.includes('current.example')")
+                  assert page.locator("#competitorTop10").text_content()=="0"
+                  assert "排名样本 1 条（请求上限 10 条）" in page.locator("#competitorMeta").text_content()
+                  assert "2026-12-09T08:00:00.000Z" in page.locator("#competitorMeta").text_content()
                   overview_calls=[]
                   def overview_route(r):
                       body=r.request.post_data_json

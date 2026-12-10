@@ -1,4 +1,8 @@
 import { dataForSeoDisabledResponse, requireDataForSeoConsent } from "../../../../src/v2/providers/dataforseo-switch.js";
+import {
+  normalizeCompetitorSnapshotResult,
+  withVerifiedCompetitorPositions,
+} from "../../../../src/v2/providers/dataforseo-competitor-snapshot.js";
 import { recordApiUsage } from "../../../../src/v2/storage/keyword-overview.js";
 import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
 import { buildCompetitorSnapshotCacheKey } from "../../../../src/v2/dashboard/cache-keys.js";
@@ -7,6 +11,7 @@ import { buildCompetitorSnapshotIntelligence } from "../../../../src/v2/intellig
 export { buildCompetitorSnapshotCacheKey };
 
 const ENDPOINT = "https://api.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live";
+const SNAPSHOT_SAMPLE_LIMIT = 50;
 const CACHE_TTL_SECONDS = 60 * 60 * 24 * 7;
 const HEADERS = { "Content-Type": "application/json; charset=UTF-8", "Cache-Control": "no-store" };
 
@@ -17,19 +22,11 @@ async function usage(env, values) { try { await recordApiUsage({ db: env.DB, ...
 
 function enrichSnapshot(data) {
   if (!data) return data;
+  const verified = withVerifiedCompetitorPositions(data);
   return {
-    ...data,
-    intelligence: buildCompetitorSnapshotIntelligence(data),
+    ...verified,
+    intelligence: buildCompetitorSnapshotIntelligence(verified),
   };
-}
-
-function normalizeResult(result, domain) {
-  const organic = result?.metrics?.organic ?? {};
-  const topKeywords = (result?.items ?? []).map((item) => {
-    const data = item.keyword_data ?? {}, info = data.keyword_info ?? {}, serp = item.ranked_serp_element?.serp_item ?? {};
-    return { keyword: data.keyword ?? null, position: serp.rank_group ?? null, search_volume: info.search_volume ?? null, keyword_difficulty: data.keyword_properties?.keyword_difficulty ?? null, cpc_usd: info.cpc ?? null, intent: data.search_intent_info?.main_intent ?? null, ranking_url: serp.url ?? null, estimated_traffic: item.etv ?? serp.etv ?? null };
-  }).filter((item) => item.keyword);
-  return { domain, organic: { estimated_monthly_traffic: organic.etv ?? null, ranked_keywords: organic.count ?? result?.total_count ?? null, estimated_paid_traffic_cost_usd: organic.estimated_paid_traffic_cost ?? null, positions: { top_1: organic.pos_1 ?? null, top_3: (organic.pos_1 ?? 0) + (organic.pos_2_3 ?? 0), top_10: (organic.pos_1 ?? 0) + (organic.pos_2_3 ?? 0) + (organic.pos_4_10 ?? 0) } }, top_keywords: topKeywords };
 }
 
 export async function onRequestPost({ request, env }) {
@@ -43,7 +40,14 @@ export async function onRequestPost({ request, env }) {
   if (!validDomain(domain)) return json({ ok: false, error: { code: "VALIDATION_ERROR", field: "domain", message: "Enter a valid root domain without a path." } }, 400);
   const cacheKey = buildCompetitorSnapshotCacheKey(domain, locationCode, languageCode), cached = await env.CACHE.get(cacheKey, "json");
   const cachedData = cached && typeof cached === "object" && Object.hasOwn(cached, "data") ? cached.data : cached;
-  if (cachedData) { const data = enrichSnapshot(cachedData); await usage(env, { requestId, taskCount: 0, resultCount: data.top_keywords?.length ?? 0, actualCostUsd: 0, cacheHit: true, status: "success", httpStatus: 200, durationMs: Date.now() - startedAt }); return json({ ok: true, data, meta: { request_id: requestId, cached: true, actual_cost_usd: 0, cache_ttl_days: 7, cached_at: cached?.cached_at ?? null } }); }
+  if (cachedData) {
+    const data = enrichSnapshot(cachedData);
+    await usage(env, { requestId, taskCount: 0, resultCount: data.top_keywords?.length ?? 0, actualCostUsd: 0, cacheHit: true, status: "success", httpStatus: 200, durationMs: Date.now() - startedAt });
+    return json({ ok: true, data, meta: {
+      request_id: requestId, cached: true, actual_cost_usd: 0, cache_ttl_days: 7, cached_at: cached?.cached_at ?? null,
+      location_code: locationCode, language_code: languageCode,
+    } });
+  }
   try {
     const disabled = dataForSeoDisabledResponse(env);
     if (disabled) return disabled;
@@ -51,14 +55,19 @@ export async function onRequestPost({ request, env }) {
     if (confirmation) return confirmation;
 
     if (!env.DATAFORSEO_LOGIN || !env.DATAFORSEO_PASSWORD) throw new Error("PROVIDER_CREDENTIALS_MISSING");
-    const response = await fetch(ENDPOINT, { method: "POST", headers: { Authorization: "Basic " + btoa(env.DATAFORSEO_LOGIN + ":" + env.DATAFORSEO_PASSWORD), "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify([{ target: domain, location_code: locationCode, language_code: languageCode, item_types: ["organic"], ignore_synonyms: true, include_clickstream_data: false, limit: 50, order_by: ["ranked_serp_element.serp_item.rank_group,asc", "keyword_data.keyword_info.search_volume,desc"], tag: "seo-pro-v2-competitor-snapshot" }]) });
+    const response = await fetch(ENDPOINT, { method: "POST", headers: { Authorization: "Basic " + btoa(env.DATAFORSEO_LOGIN + ":" + env.DATAFORSEO_PASSWORD), "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify([{ target: domain, location_code: locationCode, language_code: languageCode, item_types: ["organic"], ignore_synonyms: true, include_clickstream_data: false, limit: SNAPSHOT_SAMPLE_LIMIT, order_by: ["ranked_serp_element.serp_item.rank_group,asc", "keyword_data.keyword_info.search_volume,desc"], tag: "seo-pro-v2-competitor-snapshot" }]) });
     const payload = await response.json(), task = payload.tasks?.[0];
     if (!response.ok || payload.status_code !== 20000 || task?.status_code !== 20000) throw new Error("PROVIDER_REQUEST_FAILED");
-    const data = enrichSnapshot(normalizeResult(task.result?.[0], domain)), cost = typeof payload.cost === "number" ? payload.cost : (typeof task.cost === "number" ? task.cost : null);
-    await env.CACHE.put(cacheKey, JSON.stringify({ data, cached_at: new Date().toISOString() }), { expirationTtl: CACHE_TTL_SECONDS });
+    const data = enrichSnapshot(normalizeCompetitorSnapshotResult(task.result?.[0], domain, SNAPSHOT_SAMPLE_LIMIT));
+    const cost = typeof payload.cost === "number" ? payload.cost : (typeof task.cost === "number" ? task.cost : null);
+    const cachedAt = new Date().toISOString();
+    await env.CACHE.put(cacheKey, JSON.stringify({ data, cached_at: cachedAt }), { expirationTtl: CACHE_TTL_SECONDS });
     const taskCount = Number.isInteger(payload.tasks_count) ? payload.tasks_count : null;
     await usage(env, { requestId, taskCount, resultCount: data.top_keywords.length, actualCostUsd: cost, cacheHit: false, status: "success", httpStatus: 200, durationMs: Date.now() - startedAt });
-    return json({ ok: true, data, meta: { request_id: requestId, cached: false, actual_cost_usd: cost, task_count: taskCount, cache_ttl_days: 7 } });
+    return json({ ok: true, data, meta: {
+      request_id: requestId, cached: false, actual_cost_usd: cost, task_count: taskCount, cache_ttl_days: 7, cached_at: cachedAt,
+      location_code: locationCode, language_code: languageCode,
+    } });
   } catch (error) {
     const code = error?.message === "PROVIDER_CREDENTIALS_MISSING" ? error.message : "COMPETITOR_SNAPSHOT_FAILED", status = code === "PROVIDER_CREDENTIALS_MISSING" ? 503 : 502;
     await usage(env, { requestId, taskCount: null, resultCount: 0, actualCostUsd: null, cacheHit: false, status: "error", httpStatus: status, durationMs: Date.now() - startedAt });
