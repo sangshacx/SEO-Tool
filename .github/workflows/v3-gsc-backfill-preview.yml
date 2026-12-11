@@ -1,0 +1,56 @@
+name: V3 GSC backfill preview
+on:
+  push:
+    branches: [codex/v3-audit-handover]
+    paths: ['.github/workflows/v3-gsc-backfill-preview.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Record production GSC coverage and verify the backfill preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 8e391ddb4569628809750beadf7e7afd230e4276
+          persist-credentials: false
+      - name: Run all offline tests on the exact patch
+        run: node --test 'tests/*.test.mjs'
+      - name: Verify isolated bindings, deploy the exact preview and check access
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+          PREVIEW_BRANCH: codex/gsc-backfill-and-return
+          PATCH_SHA: 8e391ddb4569628809750beadf7e7afd230e4276
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
+          config="$(curl -fsS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api")"
+          jq -e '
+            def check($prod; $preview): ($prod | type) == "string" and ($prod | length) > 0 and ($preview | type) == "string" and ($preview | length) > 0 and $prod != $preview;
+            .result.deployment_configs as $cfg |
+            .success and .result.name == "seo-tool" and .result.subdomain == "seo-tool-dme.pages.dev" and .result.production_branch == "main" and
+            check(($cfg.production.d1_databases.DB.database_id // $cfg.production.d1_databases.DB.id); ($cfg.preview.d1_databases.DB.database_id // $cfg.preview.d1_databases.DB.id)) and
+            check(($cfg.production.kv_namespaces.CACHE.namespace_id // $cfg.production.kv_namespaces.CACHE.id); ($cfg.preview.kv_namespaces.CACHE.namespace_id // $cfg.preview.kv_namespaces.CACHE.id))
+          ' <<< "$config" >/dev/null
+          echo 'Preview D1 and KV are isolated.'
+          preview_url() {
+            curl -fsS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/deployments?env=preview&per_page=20" |
+              jq -r --arg sha "$PATCH_SHA" --arg branch "$PREVIEW_BRANCH" '[.result[] | select(.environment == "preview" and .latest_stage.status == "success" and .deployment_trigger.metadata.branch == $branch and .deployment_trigger.metadata.commit_hash == $sha)] | first | .url // empty'
+          }
+          host="$(preview_url)"
+          if [ -z "$host" ]; then
+            if ! npx --yes wrangler@4 pages deploy public --project-name seo-tool --branch "$PREVIEW_BRANCH" --commit-hash "$PATCH_SHA" > "$RUNNER_TEMP/gsc-preview-deploy.log" 2>&1; then
+              echo 'Preview upload failed.'
+              exit 1
+            fi
+            host="$(preview_url)"
+          fi
+          [[ "$host" =~ ^https://[a-z0-9-]+[.]seo-tool-dme[.]pages[.]dev$ ]]
+          for route in /v2 /api/v2/sites; do
+            read -r status target <<< "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "$host$route")"
+            [[ "$status" == 302 && "$target" =~ ^https://[a-z0-9-]+[.]cloudflareaccess[.]com/ ]]
+          done
+          printf 'Anonymous preview routes are protected: %s/v2\n' "$host"

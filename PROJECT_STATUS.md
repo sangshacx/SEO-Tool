@@ -1,5 +1,9 @@
 # SEO-Tool V3 项目状态
 
+生产 GSC 的 2026-11-11 至 2026-12-08 窗口已从 8/28 补至 20/28 天，60/84 个基础分区，未显示截断。站点当天额度达 60/60，下一次重置为香港时间 2026-12-12 08:00；固定窗口还缺 8 天。全站 GSC 的 $0 缓存复算评估 200 个页面，产生 25 个有效候选（展示 5 个），首项 Improve CTR 的证据为全站 GSC 页面汇总，搜索语言、市场及业务相关性仍有局限。
+
+七日回填和授权跳转已在[草稿 PR #15](https://github.com/sangshacx/SEO-Tool/pull/15)修复。全仓离线回归 765/765，托管预览验证另行记录，生产上线待批准。
+
 生产 GSC 已完成只读授权、域名属性映射和首批真实数据验收。已确认 8/28 天覆盖与全站 GSC 建议依据。待修复常规七日回填 `internal_failure` 及授权成功后跳回旧首页的问题。
 
 生产 V3 已部署为 `main@c866ff1`，由 [PR #13](https://github.com/sangshacx/SEO-Tool/pull/13) 合并。D1 迁移账本 31/31，匿名访问页面及站点 API 均被 Cloudflare Access 拦截。已登录生产入口和 Opportunity Center 可打开。首个生产站点已登记。美国英语和意大利语均缺少可用 DataForSEO 缓存及 GSC D1 数据，缓存重算均为 $0，真实建议待验收。[生产发布后只读核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48726515148)。
