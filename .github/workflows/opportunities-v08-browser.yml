@@ -50,6 +50,7 @@ jobs:
                           return {viewport,document:root.scrollWidth,offenders};
                       }""")
                       assert layout["document"]<=layout["viewport"]+1,(view,layout)
+                      print(f"SITE_EXPLORER_WIDTH {width} {view}: {layout['document']}/{layout['viewport']}")
                   if width <= 768:
                       page.evaluate("location.hash = 'website'")
                       website=page.locator('.v2-organic-workspace[data-v2-view="website"]')
