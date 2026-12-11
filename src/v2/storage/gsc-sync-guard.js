@@ -1,6 +1,6 @@
 // Application-local safety budget, NOT Google's actual quota.
 // All standard Search Analytics sync requests using this module share one D1 lease.
-export const SYNC_LIMITS=Object.freeze({global_daily:120,property_daily:60,request_max:28,lease_ms:900000});
+export const SYNC_LIMITS=Object.freeze({global_daily:120,property_daily:90,request_max:28,lease_ms:900000});
 const error=(code,message,httpStatus)=>Object.assign(new Error(message),{code,httpStatus});
 const changes=r=>Number(r?.meta?.changes??0);
 const dayOf=now=>new Date(now).toISOString().slice(0,10);
