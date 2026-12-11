@@ -6,6 +6,8 @@
 
 ### Verification
 
+- 在已登录的 V3 托管预览补验意大利语 Opportunity Center，确认两条建议的排序、置信度、首项证据来源及缓存重算 $0。
+
 - 预览预检加入两市场和两种推荐范围的 Opportunity Center 证据校验，复用真实缓存和 D1 只读查询，记录输入样本数、证据口径和零付费结果。
 
 ### Added
