@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Run isolated Google token transport probe'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Classify isolated Google token endpoint errors'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
@@ -41,7 +41,7 @@ jobs:
               grant_type: "authorization_code",
               redirect_uri: "https://example.invalid/callback",
             }).toString();
-            async function probe(usingTimer) {
+            async function probe(usingTimer, overrides = {}) {
               let timer;
               let phase = "initialize_deadline";
               const began = Date.now();
@@ -55,26 +55,32 @@ jobs:
                   signal = AbortSignal.timeout(20000);
                 }
                 phase = "fetch_headers";
-                const response = await fetch(endpoint, {
-                  redirect: "error", signal, method: "POST",
+                const response = await fetch(overrides.url ?? endpoint, {
+                  redirect: overrides.redirect ?? "error", signal, method: overrides.get ? "GET" : "POST",
                   headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
-                  body,
+                  body: overrides.get ? undefined : body,
                 });
                 phase = "read_body";
+                if (overrides.get || (response.status >= 300 && response.status < 400)) return { status: response.status };
                 const payload = await response.json();
                 const provider = ["invalid_client", "invalid_grant", "invalid_request"].includes(payload?.error)
                   ? payload.error : "other";
                 return { status: response.status, provider, duration_ms: Date.now() - began };
               } catch (error) {
                 const name = ["TypeError", "AbortError", "TimeoutError"].includes(error?.name) ? error.name : "Error";
-                return { phase, name, duration_ms: Date.now() - began };
+                return { phase, name, detail: String(error?.message ?? "").replace(/[\r\n]/g, " ").slice(0, 180), duration_ms: Date.now() - began };
               } finally {
                 if (timer !== undefined) clearTimeout(timer);
               }
             }
             const standard = await probe(false);
             const alternate = standard.status === undefined ? await probe(true) : null;
-            return Response.json({ standard, alternate }, { headers: { "Cache-Control": "no-store" } });
+            const [manual, discovery, external] = await Promise.all([
+              probe(false, { redirect: "manual" }),
+              probe(false, { url: "https://accounts.google.com/.well-known/openid-configuration", get: true }),
+              probe(false, { url: "https://example.com/", get: true }),
+            ]);
+            return Response.json({ standard, alternate, manual, discovery, external }, { headers: { "Cache-Control": "no-store" } });
           }
           WORKER
           if ! npx --yes wrangler@4 pages deploy public --project-name seo-tool --branch codex/gsc-transport-probe --commit-hash "$GITHUB_SHA" > "$work/deploy.log" 2>&1; then
@@ -95,7 +101,7 @@ jobs:
               -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
               -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" "$probe")"
             if [ "$status" = 200 ]; then
-              jq -c '{standard, alternate}' "$work/probe.json"
+              jq -c '{standard, alternate, manual, discovery, external}' "$work/probe.json"
               exit 0
             fi
             echo "CI access returned HTTP $status."
