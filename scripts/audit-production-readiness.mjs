@@ -1,0 +1,71 @@
+import { readFile, readdir } from "node:fs/promises";
+
+const { result: project } = JSON.parse(await readFile(process.argv[2], "utf8"));
+function binding(environment) {
+  const db = project?.deployment_configs?.[environment]?.d1_databases?.DB;
+  return typeof db === "string" ? db : db?.database_id ?? db?.id;
+}
+const production = binding("production");
+const preview = binding("preview");
+if (project?.name !== "seo-tool" || project.production_branch !== "main" || !production || !preview || production === preview) {
+  throw new Error("Expected separate production and preview D1 bindings for seo-tool");
+}
+
+const account = encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID);
+const origin = "https://api.cloudflare.com/client/v4/accounts/" + account;
+async function readApi(path, sql) {
+  const response = await fetch(origin + path, {
+    method: sql ? "POST" : "GET",
+    headers: { Authorization: "Bearer " + process.env.CLOUDFLARE_API_TOKEN, "Content-Type": "application/json" },
+    body: sql ? JSON.stringify({ sql }) : undefined,
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error("Cloudflare read returned HTTP " + response.status);
+  const payload = await response.json();
+  if (!payload.success) throw new Error("Cloudflare read failed");
+  return payload.result;
+}
+
+// Fixed SELECT statements. Report schema metadata and migration filenames only.
+const queryPath = "/d1/database/" + encodeURIComponent(production) + "/query";
+const [schemaResult, deployed] = await Promise.allSettled([
+  readApi(queryPath, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"),
+  readApi("/pages/projects/seo-tool/deployments?env=production&per_page=10"),
+]);
+const previous = deployed.status === "fulfilled" && Array.isArray(deployed.value)
+  ? deployed.value.filter(item => item.environment === "production" && item.latest_stage?.status === "success").slice(0, 2)
+  : [];
+console.log(JSON.stringify({
+  state: "production_deployment_read",
+  available: deployed.status === "fulfilled",
+  successful: previous.map(item => ({
+    captured_at: item.created_on, commit: item.deployment_trigger?.metadata?.commit_hash ?? null,
+  })),
+}));
+const tables = schemaResult.status === "fulfilled" ? schemaResult.value?.[0]?.results : null;
+if (!Array.isArray(tables)) {
+  console.log(JSON.stringify({ state: "production_schema_read_unavailable" }));
+} else {
+  const names = new Set(tables.map(row => row.name));
+  const expected = (await readdir(new URL("../migrations/", import.meta.url))).filter(name => name.endsWith(".sql")).sort();
+  let rows = [];
+  if (names.has("d1_migrations")) {
+    const ledger = await readApi(queryPath, "SELECT name FROM d1_migrations ORDER BY name");
+    rows = ledger?.[0]?.results;
+    if (!Array.isArray(rows)) throw new Error("Production migration ledger read unavailable");
+  }
+  const applied = new Set(rows.map(row => row.name));
+  console.log(JSON.stringify({
+    state: "production_schema_read",
+    ledger_exists: names.has("d1_migrations"),
+    table_count: names.size,
+    expected_migrations: expected.length,
+    matched_migrations: expected.filter(name => applied.has(name)).length,
+    untracked_ledger_rows: rows.filter(row => !expected.includes(row.name)).length,
+    filenames_absent_from_ledger: expected.filter(name => !applied.has(name)),
+    api_usage_exists: names.has("api_usage"),
+    site_profiles_exists: names.has("site_profiles"),
+    gsc_country_table_exists: names.has("gsc_query_page_market_daily"),
+  }));
+}
