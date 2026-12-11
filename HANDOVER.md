@@ -1,5 +1,45 @@
 # SEO-Tool V3 交接记录
 
+## Site Explorer 窄屏整页横向滚动
+
+- [隔离 Chromium 复现](https://github.com/sangshacx/SEO-Tool/actions/runs/48696163481) 在 390 像素视口测得 815 像素文档宽度，越界来自未换行的 Site Explorer 页签按钮。
+- 页签换行后，[回归](https://github.com/sangshacx/SEO-Tool/actions/runs/48696444610) 在 Site Explorer 及展开证据后的 Opportunity Center 分别测得 390/390 和 768/768。390、768 和 1440 像素的证据详情检查均通过，展开无新增请求。全仓断网测试 760/760。
+- [只读预检](https://github.com/sangshacx/SEO-Tool/actions/runs/48696444588/attempts/2) 确认修复提交 `9676775` 已部署到[独立预览](https://30ed642b.seo-tool-dme.pages.dev/v2.html)。改动已纳入 [草稿 PR #12](https://github.com/sangshacx/SEO-Tool/pull/12)，该部署的登录后布局仍待复核。
+
+## Opportunity Center 窄屏可读性
+
+- 首项建议卡完整显示页面网址和推荐查询。[隔离 Chromium 回归](https://github.com/sangshacx/SEO-Tool/actions/runs/48690967167) 使用长网址和长意大利语查询，390×844、768×1024、1440×900 均通过完整文本、证据展开、展开时零新增请求和无 JavaScript 异常检查，并保存各尺寸截图。全仓断网测试 760/760；独立浏览器诊断在 390 和 1440 像素未发现初始化异常或静态资源加载失败。
+- [Cloudflare 只读预检](https://github.com/sangshacx/SEO-Tool/actions/runs/48690967193/attempts/2) 确认修复提交 `8cf4aa3` 已发布到[独立托管预览](https://61b95b0e.seo-tool-dme.pages.dev/v2.html)。两市场只读复算与全站 GSC 一致性检查通过。
+- 登录后用约 619 像素窗格及 150% 页面缩放模拟约 410 CSS 像素宽度，校验意大利语真实缓存。长网址和关键词完整换行，首项证据可收起和再次展开，来源、缓存时间和排名完整。页面显示上次缓存重算 $0，验收后恢复 100%。页面整体仍可横向滚动，已核验的建议卡无需横向滚动。未检查托管控制台或实体手机。
+- GitHub 比对确认 `seo-pro-v3@1e41b5c` 相对于共同祖先 `07f08324` 没有文件差异。审计分支差异共 13 个文件，包括机会建议卡样式、隔离浏览器测试、只读缓存核验和交接文档，无迁移或业务 API 改动。
+
+## 2026-12-11：Opportunity Center 登录后真实缓存验收
+
+- 在 [V3 托管预览](https://a679c274.seo-tool-dme.pages.dev/v2.html) 的已登录会话，通过总览入口打开 Opportunity Center。美国英语的关键词缓存有 13 行，8 行进入评分，Top Pages 缓存有 8 行，6 行进入评分。首项为 Optimize，优先级 14.78，中等置信度。所选关键词排名 19，搜索量 210，KD 0，业务相关性未验证。
+- 美国英语缺少达到 28 个成功且未触及行数上限的国家级 GSC 数据。全站模式显示 GSC 覆盖 7/28 天，最新日期 2026-12-06，并明确标出 DataForSEO 缓存未用于全站建议。两次重算均显示 $0。
+- [真实数据只读预检](https://github.com/sangshacx/SEO-Tool/actions/runs/48684260917) 复用隔离预览 KV、D1 和现有建议计算函数。意大利语 9 行关键词都进入评分，未命中 Top Pages 缓存，生成 2 条可执行建议，首项 Optimize 为 14.78、低置信度。两市场的国家级 GSC 均未达到资格门槛。
+- 两种市场选择下的全站 GSC 行动队列逐项一致，共 5 条。首项 Improve CTR 为 18、中等置信度，源自全站 GSC 页面证据，无推荐查询。四组检查均为 0 次供应商请求、$0，断网测试 760/760。
+- 在同一 [V3 托管预览](https://a679c274.seo-tool-dme.pages.dev/v2#website) 的已登录桌面会话补验意大利语。操作路径为国家 Italy、语言 Italian → Site Explorer → Opportunities → 当前市场 → 首项查看依据。页面显示 9 条缓存全部用于评分、Top Pages 缓存缺失、2 条 Optimize 建议，两条优先级均为 14.78，置信度分别为低与中等。首项证据展开后显示 DataForSEO Organic Keywords、市场 2380 / it、缓存时间 2026-12-09T08:32:14.493Z、当前排名 4、月均搜索量 90，以及证据有限需复核。页面显示只读缓存重算 $0。桌面窗口为 1280×816，使用内嵌浏览器窗格，未运行移动端或控制台检查。
+
+## 2026-12-10：真实 Organic Keywords 缓存与 CSV
+
+- [专用凭据实测](https://github.com/sangshacx/SEO-Tool/actions/runs/48567513645/attempts/2) 在隔离预览 KV 成功读取美国英语 13 条、意大利语 9 条。两组行均有排名与搜索量，美国英语 3 条 CPC 未知，意大利语 9 条有 CPC。来源缓存深度均为 500，实际加载样本较小。
+- 只读预检内使用产品现有过滤和 CSV 生成代码逐行比对当前页与全部已加载行，并核对 D1 自然搜索模块时间和缓存时间。只输出计数及一致性结果，不上传源数据或 CSV。
+- 当前断网测试 760/760。托管页面凭据会话和 Opportunity Center 的真实建议尚需独立验收。
+
+## 2026-12-10：预览 KV 凭据复验
+
+- 维护者保存旧令牌设置后，[原预检重跑](https://github.com/sangshacx/SEO-Tool/actions/runs/48564799663) 仍显示两组市场 KV 401，Pages 和预览 D1 可读。GitHub 保存的预检凭据是否对应旧令牌尚未证实。
+- 预检优先采用 GitHub Actions Secret `CLOUDFLARE_PREVIEW_KV_READ_TOKEN` 读取已确认隔离的预览 KV，缺省仍兼容旧凭据。Pages / D1 继续使用原有配置。日志仅增加凭据来源标签、HTTP 状态和数字错误码。
+- 当前断网测试 758/758。没有记录任何令牌值、缓存内容或资源标识。
+
+## 2026-12-10：V3 合并后真实数据预检
+
+- PR #11 合并提交为 `1e41b5c`。只读预检同时列出 V3 集成分支和既有审计预览。未在生产应用迁移。
+- 真实数据核查新增 D1 当前模块表的覆盖统计。该表是总览的优先读取来源，分别记录 organic 和 top_keywords 的覆盖、模块时间及有排名或搜索量的行数。原历史快照统计继续独立核对。
+- [真实只读预检](https://github.com/sangshacx/SEO-Tool/actions/runs/48564185764) 确认 `seo-pro-v3@1e41b5c` 已部署至 [合并版 V3 预览](https://a679c274.seo-tool-dme.pages.dev/v2.html)。美国英语与意大利语当前 D1 都有 organic 累计排名指标，模块时间分别为 12 月 9 日 16:28:30 和 16:32:14（香港时间），两组均无 `top_keywords` 模块。美国英语历史概览最后写入时间仍为 12 月 10 日 17:54:50，与模块时间口径不同。
+- 当前断网测试 756/756。KV 两市场均返回 401，真实 Organic Keywords 逐词与 CSV 尚未对账。内嵌浏览器访问新预览超时。
+
 ## 2026-12-10：批量技术诊断缓存报告
 
 - 在现有页面诊断内加入缓存批量报告，限制当前已管理网站的最多 10 个去重 HTTPS URL。仍使用现有后端站点、子域和属性校验，逐条读取既有 24 小时 Google URL Inspection 缓存。

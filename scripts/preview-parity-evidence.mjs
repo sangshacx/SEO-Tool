@@ -1,4 +1,30 @@
-const branches = ["codex/v3-audit-handover", "audit/opportunities-v05"];
+import { readBoundedJson } from "../src/v2/providers/bounded-json.js";
+
+export function previewKvReadSettings(project, environment) {
+  const namespaceId = name => {
+    const value = project?.deployment_configs?.[name]?.kv_namespaces?.CACHE;
+    return typeof value === "string" ? value : value?.namespace_id || value?.id;
+  };
+  const namespace = namespaceId("preview");
+  const production = namespaceId("production");
+  const dedicated = environment.CLOUDFLARE_PREVIEW_KV_READ_TOKEN?.trim();
+  const token = dedicated || environment.CLOUDFLARE_API_TOKEN?.trim();
+  const account = environment.CLOUDFLARE_ACCOUNT_ID?.trim();
+  if (project?.name !== "seo-tool" || project.production_branch !== "main" ||
+      !namespace || !production || namespace === production || !token || !account) {
+    throw new Error("Preview KV audit requires verified isolated bindings and Cloudflare credentials.");
+  }
+  return { account, namespace, token, credentialSource: dedicated ? "preview_kv_secret" : "existing_cloudflare_secret" };
+}
+
+export async function previewKvFailure(response) {
+  const body = await readBoundedJson(response, { maxBytes: 16384 }).catch(() => null);
+  const errors = Array.isArray(body?.errors) ? body.errors : [];
+  const codes = errors.map(error => error?.code).filter(code => Number.isSafeInteger(code) && code > 0);
+  return { http_status: response.status, cloudflare_error_codes: [...new Set(codes)].slice(0, 5) };
+}
+
+const branches = ["codex/v3-audit-handover", "audit/opportunities-v05", "seo-pro-v3"];
 const deploymentPageSize = 25;
 const maxDeploymentPages = 10;
 
@@ -20,6 +46,30 @@ export const dashboardSampleSql = `
       THEN json_array_length(modules_json, '$.top_keywords.data.rows') END AS top_keyword_sample_rows
   FROM snapshots
   WHERE recency = 1`;
+
+export const dashboardCurrentModuleSql = `
+  WITH scoped AS (
+    SELECT location_code, language_code, module_id, updated_at,
+      CASE WHEN json_valid(module_json) THEN module_json END AS document
+    FROM site_dashboard_modules
+    WHERE site_domain = ?
+      AND ((location_code = ? AND language_code = ?) OR (location_code = ? AND language_code = ?))
+      AND module_id IN ('organic','top_keywords')
+  ), evidence AS (
+    SELECT *, CASE WHEN module_id = 'top_keywords' AND json_extract(document, '$.availability') = 'available'
+      AND json_type(document, '$.data.rows') = 'array' THEN json_extract(document, '$.data.rows') END AS sample
+    FROM scoped
+  )
+  SELECT location_code, language_code, module_id, updated_at,
+    CASE WHEN json_extract(document, '$.availability') = 'available' THEN 1 ELSE 0 END AS available,
+    CASE WHEN module_id = 'organic' THEN
+      json_type(document, '$.data.organic_keywords') IN ('integer','real') END AS ranked_keywords_known,
+    json_array_length(sample) AS sample_rows,
+    CASE WHEN sample IS NOT NULL THEN (SELECT COUNT(*) FROM json_each(sample) AS r
+      WHERE json_type(CASE WHEN r.type = 'object' THEN r.value END, '$.position') IN ('integer','real')) END AS rows_with_position,
+    CASE WHEN sample IS NOT NULL THEN (SELECT COUNT(*) FROM json_each(sample) AS r
+      WHERE json_type(CASE WHEN r.type = 'object' THEN r.value END, '$.search_volume') IN ('integer','real')) END AS rows_with_volume
+  FROM evidence ORDER BY location_code, language_code, module_id`;
 
 function publicPreviewHost(value, projectHost) {
   if (!/^[a-z0-9-]+\.pages\.dev$/.test(projectHost ?? "")) return null;

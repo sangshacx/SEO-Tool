@@ -4,6 +4,17 @@
 
 ## Unreleased
 
+### Fixed
+
+- Site Explorer 的分析页签在宽度不足时换行，避免手机端被整排页签撑宽。
+- Opportunity Center 的首项建议卡允许长网址和长关键词完整换行，窄屏无需依赖悬停查看截断内容。
+
+### Verification
+
+- 在已登录的 V3 托管预览补验意大利语 Opportunity Center，确认两条建议的排序、置信度、首项证据来源及缓存重算 $0。
+
+- 预览预检加入两市场和两种推荐范围的 Opportunity Center 证据校验，复用真实缓存和 D1 只读查询，记录输入样本数、证据口径和零付费结果。
+
 ### Added
 
 - 页面诊断支持批量汇总并导出最多 10 个本站 URL 的 Google URL Inspection 缓存证据。
@@ -32,6 +43,12 @@
 - 新增 Opportunities CI 契约测试，锁定旧基线 advisory、当前回归 blocking，以及浏览器失败诊断要求。
 
 ### Changed
+
+- 加入预览实际 Organic Keywords 缓存的脱敏 CSV 逐行对账和 D1 时间一致性检查。
+
+- 预览 KV 预检支持独立只读凭据和脱敏的 Cloudflare 错误码。
+
+- V3 合并后预览预检增加当前 D1 总览模块覆盖，以及集成分支部署查验。
 
 - Referring Domains 翻页保留域名和质量筛选，缺页确认后重试同一页，并加强 CSV 样本范围说明。
 

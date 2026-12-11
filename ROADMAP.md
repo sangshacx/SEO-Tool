@@ -5,7 +5,7 @@
 ## P0：发布可信度与数据安全
 
 - 在具备隔离绑定的 Cloudflare 预览验证 `DATAFORSEO_ENABLED=false` 的 503 和缓存读取。随后逐一核对旧版代理、关键词研究和竞品快照的请求级付费确认。
-- 利用预检核对实际部署提交和美国英语、意大利语快照样本覆盖。两市场总览已可加载，后续核对真实关键词缓存、浏览器数据与 CSV 一致性。
+- 两市场的真实关键词缓存已与 CSV 对账，Opportunity Center 已完成桌面和模拟手机宽度下的托管预览验收。Site Explorer 页签引起的整页溢出修复已通过隔离回归，待在对应新托管预览复核。
 - 完成桌面与移动端关键路径：导航、分页、筛选、排序、图表、导出、空态和错误态。
 - 对 D1/KV/live/GSC/fixture 建立统一来源、时间、市场、语言、置信度/限制展示契约。
 - 31 个迁移已在全新内存 SQLite 顺序通过。继续核查 Cloudflare 预览与生产的实际绑定隔离。
@@ -16,7 +16,7 @@
 - Organic Keywords、Organic Competitors、Top Pages、Provider History 的累计排名已统一缺失口径。Top Pages 和 Position Changes 已覆盖深样本排序、分页和 CSV 导出，跨市场真实缓存样本对账仍待完成。
 - Keywords/Mapping/Topical Map：已接入 Content Plan 本地 XLSX 关键词导入。继续核查多国家多语言、意图与聚类证据、映射冲突和批量导出。
 - Keyword Gap 和 Referring Domains 已补齐筛选导出及范围说明。继续核对真实缓存、外链历史与外联工作流。
-- Competitors/Opportunities：继续统一筛选与优先级解释。Opportunity Center 已能展开建议依据，概览也会标出 GSC 范围。下一步用授权的真实缓存逐条复核。
+- Competitors/Opportunities：继续统一筛选与优先级解释。美国英语 1 条、意大利语 2 条、全站 GSC 5 条可执行建议已用真实数据复算。继续抽查详情和业务相关性。
 - GSC：查询、页面、潜在重合及单页查询可导出已加载样本。已接入站点地图只读列表。后续用授权账号验收真实列表、多属性访问、增量同步和国家/设备数据口径。
 
 ## P2：深度分析
