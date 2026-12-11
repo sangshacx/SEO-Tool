@@ -11,6 +11,23 @@ if (project?.name !== "seo-tool" || project.production_branch !== "main" || !pro
   throw new Error("Expected separate production and preview D1 bindings for seo-tool");
 }
 
+const oauthBindingNames = [
+  "GOOGLE_OAUTH_CLIENT_ID",
+  "GOOGLE_OAUTH_CLIENT_SECRET",
+  "GSC_TOKEN_ENCRYPTION_KEY",
+  "GOOGLE_OAUTH_REDIRECT_URI",
+];
+function inspectBindingNames(bindings) {
+  if (bindings === undefined) return null;
+  return Object.fromEntries(oauthBindingNames.map(name => [name, Object.hasOwn(bindings ?? {}, name)]));
+}
+console.log(JSON.stringify({
+  state: "gsc_oauth_binding_names",
+  production: inspectBindingNames(project.deployment_configs.production.env_vars ?? null),
+  canonical_production: inspectBindingNames(project.canonical_deployment?.env_vars),
+  preview: inspectBindingNames(project.deployment_configs.preview.env_vars ?? null),
+}));
+
 const account = encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID);
 const origin = "https://api.cloudflare.com/client/v4/accounts/" + account;
 async function readApi(path, sql) {
