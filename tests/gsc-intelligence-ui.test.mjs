@@ -45,3 +45,35 @@ test("Potential Cannibalization swaps ordinary GSC metrics for overlap-specific 
   assert.match(gscUiSource,/Current-window overlap review/);
   assert.match(gscUiSource,/activeView === "cannibalization"/);
 });
+
+test("GSC Performance stops bounded backfill on a failed date and retains confirmed progress", async () => {
+  const {runGscPerformanceSync} = await import("../public/v2-gsc-intelligence-ui.js");
+  const requests = [];
+  const payload = await runGscPerformanceSync(async (url, options) => {
+    assert.equal(url, "/api/v2/gsc/sync");
+    const request = JSON.parse(options.body);
+    requests.push(request);
+    if (requests.length === 1) return Response.json({ok: true, data: {
+      status: "success",
+      property: "sc-domain:example.com",
+      synced_dates: ["2026-09-10"],
+      skipped_dates: ["2026-09-13"],
+      remaining_dates: ["2026-09-11", "2026-09-12", "2026-09-14", "2026-09-15", "2026-09-16"],
+      truncated_partitions: [{date: "2026-09-10", dimension_set: "query"}],
+    }});
+    assert.equal(request.target_date, "2026-09-11");
+    return Response.json({ok: false, error: {code: "GSC_LOCAL_BUDGET_EXHAUSTED", message: "Daily application query budget exhausted."}}, {status: 429});
+  }, {site_domain: "example.com", backfill_days: 7, row_limit_per_set: 1000, dimension_sets: ["query", "page", "query_page"]}, () => true);
+
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].bounded_backfill, true);
+  assert.equal(requests[1].backfill_days, 1);
+  assert.equal(requests[1].expected_property, "sc-domain:example.com");
+  assert.deepEqual(requests[1].dimension_sets, ["query", "page", "query_page"]);
+  assert.equal(requests[1].row_limit_per_set, 1000);
+  assert.equal(payload.data.status, "partial");
+  assert.deepEqual(payload.data.synced_dates, ["2026-09-10"]);
+  assert.deepEqual(payload.data.skipped_dates, ["2026-09-13"]);
+  assert.equal(payload.data.truncated_partitions.length, 1);
+  assert.equal(payload.data.errors[0].message, "Daily application query budget exhausted.");
+});

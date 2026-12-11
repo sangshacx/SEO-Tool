@@ -132,3 +132,66 @@ test("GSC backfill skips completed dates and becomes a zero-request no-op when e
   assert.deepEqual(secondPayload.data.synced_dates,[]);
   assert.equal(secondPayload.meta.provider_requests,0);
 });
+
+test("bounded GSC backfill completes seven dates below the D1 invocation limit", async (context) => {
+  const originalFetch = globalThis.fetch;
+  context.after(() => { globalThis.fetch = originalFetch; });
+  const {raw, d1} = await dashboardDatabase();
+  await seedProfile(d1, {domain: "example.com"});
+  const property = "sc-domain:example.com";
+  const encrypted = await encryptSecret("refresh-token", KEY);
+  await saveGscConnection(d1, {ciphertext: encrypted.ciphertext, iv: encrypted.iv, version: 1, scope: "readonly", tokenType: "Bearer"});
+  await saveGscMapping(d1, {siteDomain: "example.com", property, propertyType: "domain", permissionLevel: "siteOwner"});
+  const dimensionSets = ["query", "page", "query_page", "query_page_country_device"];
+  globalThis.fetch = async (url) => {
+    if (url === "https://oauth2.googleapis.com/token") {
+      return Response.json({access_token: "access-token", expires_in: 3600, scope: "readonly", token_type: "Bearer"});
+    }
+    if (String(url).includes("/searchAnalytics/query")) return Response.json({rows: []});
+    throw new Error("Unexpected fetch " + url);
+  };
+
+  const post = async (data) => {
+    // Each call to db.batch counts once against the published D1 invocation limit.
+    let calls = 0;
+    let insideBatch = false;
+    const countCall = () => {
+      if (++calls > 50) throw new Error("Too many API requests by single Worker invocation");
+    };
+    const {d1For} = await import("./dashboard-test-helpers.mjs");
+    const db = d1For(raw, {before: () => { if (!insideBatch) countCall(); }});
+    const batch = db.batch;
+    db.batch = async (...args) => {
+      countCall();
+      insideBatch = true;
+      try { return await batch(...args); }
+      finally { insideBatch = false; }
+    };
+    const reply = await onRequestPost({
+      request: new Request("https://preview.example/api/v2/gsc/sync", {method: "POST", headers: ACCESS, body: JSON.stringify({
+        site_domain: "example.com",
+        dimension_sets: dimensionSets,
+        row_limit_per_set: 1000,
+        ...data,
+      })}),
+      env: {DB: db, GOOGLE_OAUTH_CLIENT_ID: "client", GOOGLE_OAUTH_CLIENT_SECRET: "secret", GSC_TOKEN_ENCRYPTION_KEY: KEY},
+    });
+    assert.equal(reply.status, 200);
+    return reply.json();
+  };
+
+  const first = await post({target_date: "2026-09-16", backfill_days: 7, bounded_backfill: true});
+  assert.equal(first.data.status, "success");
+  assert.deepEqual(first.data.synced_dates, ["2026-09-10"]);
+  assert.deepEqual(first.data.remaining_dates, ["2026-09-11", "2026-09-12", "2026-09-13", "2026-09-14", "2026-09-15", "2026-09-16"]);
+  for (const target_date of first.data.remaining_dates) {
+    const next = await post({target_date, expected_property: first.data.property, backfill_days: 1});
+    assert.equal(next.data.status, "success");
+    assert.deepEqual(next.data.synced_dates, [target_date]);
+  }
+  const repeat = await post({target_date: "2026-09-16", backfill_days: 7, bounded_backfill: true});
+  assert.equal(repeat.meta.provider_requests, 0);
+  assert.deepEqual(repeat.data.skipped_dates, ["2026-09-10", ...first.data.remaining_dates]);
+  assert.deepEqual(repeat.data.remaining_dates, []);
+  assert.equal(raw.prepare("SELECT COUNT(*) AS total FROM gsc_sync_request_attempts").get().total, 28);
+});

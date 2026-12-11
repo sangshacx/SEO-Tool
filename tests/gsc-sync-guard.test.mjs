@@ -16,10 +16,13 @@ test("Atomic lease refuses parallel requests, expired owner cannot release new l
 test("Budget counts attempts, isolates property cap and enforces global cap, resets UTC",async()=>{
  const {d1}=await dashboardDatabase();const now=Date.parse("2026-12-09T00:00:00Z");
  const owner=await acquireSyncLease(d1,{now});
- for(const property of ["a","b"])for(let i=0;i<60;i++)await reserveSyncAttempt(d1,{owner,property,now});
+ for(let i=0;i<90;i++)await reserveSyncAttempt(d1,{owner,property:"a",now});
+ await assert.rejects(reserveSyncAttempt(d1,{owner,property:"a",now}),{code:"GSC_LOCAL_BUDGET_EXHAUSTED"});
+ assert.equal((await readSyncBudget(d1,"b",now)).remaining,30);
+ for(let i=0;i<30;i++)await reserveSyncAttempt(d1,{owner,property:"b",now});
  await assert.rejects(reserveSyncAttempt(d1,{owner,property:"c",now}),/budget exhausted/);
- const b=await readSyncBudget(d1,"a",now);assert.equal(b.property_used,60);assert.equal(b.global_used,120);assert.equal(b.remaining,0);
- assert.equal((await readSyncBudget(d1,"a",now+86400000)).remaining,60);
+ const b=await readSyncBudget(d1,"a",now);assert.equal(b.property_used,90);assert.equal(b.global_used,120);assert.equal(b.remaining,0);
+ assert.equal((await readSyncBudget(d1,"a",now+86400000)).remaining,90);
 });
 test("Sync endpoint rejects concurrent call before OAuth or Google",async ctx=>{
  const {d1}=await dashboardDatabase();await seedProfile(d1,{domain:"example.com"});

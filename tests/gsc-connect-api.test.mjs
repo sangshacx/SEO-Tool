@@ -40,7 +40,7 @@ test("GSC OAuth API connects, encrypts, lists, maps and disconnects without expo
 
   const callback=await oauthCallback({request:new Request("https://preview.example/api/v2/gsc/connect/callback?state="+state+"&code=google-code",{headers:{...ACCESS,"sec-fetch-site":"cross-site"}}),env});
   assert.equal(callback.status,302);
-  assert.match(callback.headers.get("location"),/gsc=connected/);
+  assert.equal(callback.headers.get("location"),"https://preview.example/v2?gsc=connected#settings");
   const row=await d1.prepare("SELECT refresh_token_ciphertext FROM gsc_connections WHERE id = 1").bind().first();
   assert.ok(row.refresh_token_ciphertext);
   assert.doesNotMatch(row.refresh_token_ciphertext,/plain-refresh-token/);
@@ -76,6 +76,31 @@ test("GSC OAuth API connects, encrypts, lists, maps and disconnects without expo
   assert.equal(await d1.prepare("SELECT id FROM gsc_connections WHERE id = 1").bind().first(),null);
   assert.equal(await d1.prepare("SELECT site_profile_id FROM gsc_site_mappings LIMIT 1").bind().first(),null);
 });
+
+for (const [outcome, query, errorCode] of [
+  ["Google denies authorization", "&error=access_denied", "GOOGLE_AUTH_DENIED"],
+  ["Google omits the authorization code", "", "GOOGLE_AUTH_CODE_MISSING"],
+]) {
+  test(`GSC OAuth returns to workspace settings when ${outcome}`, async () => {
+    const { d1 } = await dashboardDatabase();
+    const env = { DB: d1, CACHE: memoryCache(), GOOGLE_OAUTH_CLIENT_ID: "client-id" };
+    const start = await startConnect({
+      request: new Request("https://preview.example/api/v2/gsc/connect/start", { headers: ACCESS }),
+      env,
+    });
+    assert.equal(start.status, 302);
+    const state = new URL(start.headers.get("location")).searchParams.get("state");
+
+    const callback = await oauthCallback({
+      request: new Request(`https://preview.example/api/v2/gsc/connect/callback?state=${state}${query}`, {
+        headers: { ...ACCESS, "sec-fetch-site": "cross-site" },
+      }),
+      env,
+    });
+    assert.equal(callback.status, 302);
+    assert.equal(callback.headers.get("location"), `https://preview.example/v2?gsc=error&code=${errorCode}#settings`);
+  });
+}
 
 test("GSC connection endpoints require Cloudflare Access", async () => {
   const { d1 }=await dashboardDatabase();
