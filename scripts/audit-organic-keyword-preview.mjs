@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dashboardCurrentModuleSql, dashboardSampleSql, previewKvFailure, previewKvReadSettings, readPreviewDeploymentEvidence } from "./preview-parity-evidence.mjs";
 import { readOrganicKeywordsCache } from "../src/v2/organic/organic-keywords-cache.js";
 import { auditOrganicCsv } from "./audit-organic-csv-parity.mjs";
+import { auditPreviewOpportunities } from "./audit-opportunity-preview.mjs";
 
 const target = "great-ocean-waterproof.com";
 const markets = [
@@ -34,6 +35,7 @@ const iso = (value) => typeof value === "string" && Number.isFinite(Date.parse(v
 
 let parityFailed = false;
 const cachedDates = new Map();
+const cachedKeywordCounts = new Map();
 for (const market of markets) {
   try {
     const snapshot = await readOrganicKeywordsCache(cache, { target, ...market, depth: 100 });
@@ -42,6 +44,7 @@ for (const market of markets) {
       continue;
     }
     const { items, update_window: updates } = snapshot.data;
+    cachedKeywordCounts.set(market.locationCode, items.length);
     cachedDates.set(market.locationCode, iso(snapshot.data.generated_at ?? snapshot.cachedAt));
     if (items.length) {
       const parity = auditOrganicCsv(snapshot, market);
@@ -78,13 +81,13 @@ if (!previewDb || !productionDb || previewDb === productionDb
 
 const marketParams = [target, ...markets.flatMap(({locationCode, languageCode}) => [locationCode, languageCode])];
 
-async function readPreviewD1(sql) {
+async function readPreviewD1(sql, params = marketParams) {
   const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(account)
     + "/d1/database/" + encodeURIComponent(previewDb) + "/query", {
     // D1's query protocol uses POST. Both callers pass fixed, parameterized SELECT statements.
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    body: JSON.stringify({ sql, params: marketParams }),
+    body: JSON.stringify({ sql, params }),
     redirect: "error",
     signal: AbortSignal.timeout(8000),
   });
@@ -146,3 +149,4 @@ try {
 }
 
 if (parityFailed) process.exitCode = 1;
+await auditPreviewOpportunities({ target, markets, cache, readPreviewD1, cachedKeywordCounts });

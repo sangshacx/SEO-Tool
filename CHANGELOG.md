@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### Verification
+
+- 预览预检加入两市场和两种推荐范围的 Opportunity Center 证据校验，复用真实缓存和 D1 只读查询，记录输入样本数、证据口径和零付费结果。
+
 ### Added
 
 - 页面诊断支持批量汇总并导出最多 10 个本站 URL 的 Google URL Inspection 缓存证据。
