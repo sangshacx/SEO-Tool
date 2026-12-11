@@ -6,6 +6,7 @@
 
 ### Fixed
 
+- Site Explorer 的分析页签在宽度不足时换行，避免手机端被整排页签撑宽。
 - Opportunity Center 的首项建议卡允许长网址和长关键词完整换行，窄屏无需依赖悬停查看截断内容。
 
 ### Verification

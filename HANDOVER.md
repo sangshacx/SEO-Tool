@@ -1,5 +1,11 @@
 # SEO-Tool V3 交接记录
 
+## Site Explorer 窄屏整页横向滚动
+
+- [隔离 Chromium 复现](https://github.com/sangshacx/SEO-Tool/actions/runs/48696163481) 在 390 像素视口测得 815 像素文档宽度，越界来自未换行的 Site Explorer 页签按钮。
+- 页签换行后，[回归](https://github.com/sangshacx/SEO-Tool/actions/runs/48696444610) 在 Site Explorer 及展开证据后的 Opportunity Center 分别测得 390/390 和 768/768。390、768 和 1440 像素的证据详情检查均通过，展开无新增请求。全仓断网测试 760/760。
+- [只读预检](https://github.com/sangshacx/SEO-Tool/actions/runs/48696444588/attempts/2) 确认修复提交 `9676775` 已部署到[独立预览](https://30ed642b.seo-tool-dme.pages.dev/v2.html)。改动已纳入 [草稿 PR #12](https://github.com/sangshacx/SEO-Tool/pull/12)，该部署的登录后布局仍待复核。
+
 ## Opportunity Center 窄屏可读性
 
 - 首项建议卡完整显示页面网址和推荐查询。[隔离 Chromium 回归](https://github.com/sangshacx/SEO-Tool/actions/runs/48690967167) 使用长网址和长意大利语查询，390×844、768×1024、1440×900 均通过完整文本、证据展开、展开时零新增请求和无 JavaScript 异常检查，并保存各尺寸截图。全仓断网测试 760/760；独立浏览器诊断在 390 和 1440 像素未发现初始化异常或静态资源加载失败。
