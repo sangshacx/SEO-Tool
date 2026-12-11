@@ -35,10 +35,7 @@ jobs:
                   page.route("**/*",route)
                   page.goto("http://127.0.0.1:8765/v2.html",wait_until="networkidle")
                   assert page.locator(".v2-app-shell").count()
-                  if width <= 768:
-                      page.evaluate("location.hash = 'website'")
-                      website=page.locator('[data-v2-view="website"]')
-                      website.locator(".v2-organic-workspace").wait_for()
+                  def check_document_width(view):
                       layout=page.evaluate("""()=>{
                           const root=document.documentElement;
                           const viewport=root.clientWidth;
@@ -52,7 +49,12 @@ jobs:
                           }).slice(0,15);
                           return {viewport,document:root.scrollWidth,offenders};
                       }""")
-                      assert layout["document"]<=layout["viewport"]+1,layout
+                      assert layout["document"]<=layout["viewport"]+1,(view,layout)
+                  if width <= 768:
+                      page.evaluate("location.hash = 'website'")
+                      website=page.locator('.v2-organic-workspace[data-v2-view="website"]')
+                      website.wait_for()
+                      check_document_width("Site Explorer")
                   result=page.evaluate("""async()=>{const m=await import('/v2-page-evidence.js');const a=m.inspectPastedHtml('<title>Own</title><link rel="canonical" href="/p"><link rel="alternate" hreflang="it" href="/it/p"><h1>Gearbox</h1><h3>Specs</h3><a href="/catalog">Catalog</a><img src="https://invalid.example/should-not-load"><script>globalThis.evidenceExecuted=true</script>','https://example.com/p');const b=m.inspectPastedHtml('<h1>Gearbox</h1><h2>Warranty</h2><link rel="alternate" hreflang="en" href="/p">','https://example.com/it/p');return {a,c:m.comparePageEvidence(a,b),executed:globalThis.evidenceExecuted===true}}""")
                   assert result["a"]["title"]==["Own"]
                   assert result["a"]["internal_link_count"]==1
@@ -822,6 +824,8 @@ jobs:
                       assert "国家 ITA" in details and "2026-11-09" in details and "2026-12-06" in details
                       assert "搜索语言未知" in details and "点击 0" in details
                   assert len(page.evaluate("window.organicFixture.calls()"))==calls_before
+                  if width <= 768:
+                      check_document_width("Opportunity Center with evidence expanded")
                   assert not errors,errors
                   card.screenshot(path=f"/tmp/opportunity-details-{width}.png")
                   print(f"OPPORTUNITY_DETAILS {width}x{height}: full text, disclosure, zero requests on expand, no JavaScript exceptions")
