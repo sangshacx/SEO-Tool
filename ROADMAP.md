@@ -16,7 +16,7 @@
 - Organic Keywords、Organic Competitors、Top Pages、Provider History 的累计排名已统一缺失口径。Top Pages 和 Position Changes 已覆盖深样本排序、分页和 CSV 导出，跨市场真实缓存样本对账仍待完成。
 - Keywords/Mapping/Topical Map：已接入 Content Plan 本地 XLSX 关键词导入。继续核查多国家多语言、意图与聚类证据、映射冲突和批量导出。
 - Keyword Gap 和 Referring Domains 已补齐筛选导出及范围说明。继续核对真实缓存、外链历史与外联工作流。
-- Competitors/Opportunities：继续统一筛选与优先级解释。Opportunity Center 已能展开建议依据，概览也会标出 GSC 范围。下一步用授权的真实缓存逐条复核。
+- Competitors/Opportunities：继续统一筛选与优先级解释。美国英语 1 条、意大利语 2 条、全站 GSC 5 条可执行建议已用真实数据复算。继续抽查详情和业务相关性。
 - GSC：查询、页面、潜在重合及单页查询可导出已加载样本。已接入站点地图只读列表。后续用授权账号验收真实列表、多属性访问、增量同步和国家/设备数据口径。
 
 ## P2：深度分析
