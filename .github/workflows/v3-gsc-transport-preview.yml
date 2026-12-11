@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Classify isolated Google token endpoint errors'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify the exact GSC Pages patch on Cloudflare preview'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
@@ -17,6 +17,12 @@ jobs:
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
       WRANGLER_SEND_METRICS: 'false'
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: f472d6c82306b117a6800f983a348b5bc8736742
+          persist-credentials: false
+      - name: Test the exact patch without network or credentials
+        run: node --test 'tests/*.test.mjs'
       - name: Deploy and check a preview with synthetic OAuth parameters
         run: |
           set -euo pipefail
@@ -26,61 +32,31 @@ jobs:
           jq -c '.result.deployment_configs | {production: (.production | {compatibility_date, compatibility_flags}), preview: (.preview | {compatibility_date, compatibility_flags})}' <<< "$config"
           work="$(mktemp -d)"
           cd "$work"
-          mkdir -p public functions/api
+          mkdir -p public functions/api providers
+          cp "$GITHUB_WORKSPACE/src/v2/providers/"{google-oauth,google-search-console,bounded-json}.js providers/
           printf '%s\n' 'Isolated Google OAuth transport probe' > public/index.html
           cat > functions/api/gsc-transport.js <<'WORKER'
+          import { exchangeGoogleAuthorizationCode } from "../../providers/google-oauth.js";
+          import { listGscProperties } from "../../providers/google-search-console.js";
+          
           export async function onRequestGet({ request }) {
             if (!request.headers.get("cf-access-jwt-assertion")) {
               return Response.json({ error: "access_required" }, { status: 401 });
             }
-            const endpoint = "https://oauth2.googleapis.com/token";
-            const body = new URLSearchParams({
-              client_id: "diagnostic.invalid.apps.googleusercontent.com",
-              client_secret: "synthetic-placeholder",
-              code: "synthetic-placeholder",
-              grant_type: "authorization_code",
-              redirect_uri: "https://example.invalid/callback",
-            }).toString();
-            async function probe(usingTimer, overrides = {}) {
-              let timer;
-              let phase = "initialize_deadline";
-              const began = Date.now();
-              try {
-                let signal;
-                if (usingTimer) {
-                  const controller = new AbortController();
-                  signal = controller.signal;
-                  timer = setTimeout(() => controller.abort(), 20000);
-                } else {
-                  signal = AbortSignal.timeout(20000);
-                }
-                phase = "fetch_headers";
-                const response = await fetch(overrides.url ?? endpoint, {
-                  redirect: overrides.redirect ?? "error", signal, method: overrides.get ? "GET" : "POST",
-                  headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
-                  body: overrides.get ? undefined : body,
-                });
-                phase = "read_body";
-                if (overrides.get || (response.status >= 300 && response.status < 400)) return { status: response.status };
-                const payload = await response.json();
-                const provider = ["invalid_client", "invalid_grant", "invalid_request"].includes(payload?.error)
-                  ? payload.error : "other";
-                return { status: response.status, provider, duration_ms: Date.now() - began };
-              } catch (error) {
-                const name = ["TypeError", "AbortError", "TimeoutError"].includes(error?.name) ? error.name : "Error";
-                return { phase, name, detail: String(error?.message ?? "").replace(/[\r\n]/g, " ").slice(0, 180), duration_ms: Date.now() - began };
-              } finally {
-                if (timer !== undefined) clearTimeout(timer);
-              }
-            }
-            const standard = await probe(false);
-            const alternate = standard.status === undefined ? await probe(true) : null;
-            const [manual, discovery, external] = await Promise.all([
-              probe(false, { redirect: "manual" }),
-              probe(false, { url: "https://accounts.google.com/.well-known/openid-configuration", get: true }),
-              probe(false, { url: "https://example.com/", get: true }),
+            const results = await Promise.allSettled([
+              exchangeGoogleAuthorizationCode({
+                clientId: "diagnostic.invalid.apps.googleusercontent.com",
+                clientSecret: "synthetic-placeholder",
+                code: "synthetic-placeholder",
+                redirectUri: "https://example.invalid/callback",
+              }),
+              listGscProperties({ accessToken: "synthetic-placeholder" }),
             ]);
-            return Response.json({ standard, alternate, manual, discovery, external }, { headers: { "Cache-Control": "no-store" } });
+            const allowed = new Set(["GOOGLE_OAUTH_TOKEN_REQUEST_FAILED", "GSC_AUTH_EXPIRED", "GSC_ACCESS_DENIED"]);
+            const [oauth, gsc] = results.map(result => result.status === "rejected" && allowed.has(result.reason?.code)
+              ? { code: result.reason.code, upstream_status: result.reason.providerStatus }
+              : { code: "UNEXPECTED_RESULT" });
+            return Response.json({ oauth, gsc }, { headers: { "Cache-Control": "no-store" } });
           }
           WORKER
           if ! npx --yes wrangler@4 pages deploy public --project-name seo-tool --branch codex/gsc-transport-probe --commit-hash "$GITHUB_SHA" > "$work/deploy.log" 2>&1; then
@@ -101,7 +77,7 @@ jobs:
               -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
               -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" "$probe")"
             if [ "$status" = 200 ]; then
-              jq -c '{standard, alternate, manual, discovery, external}' "$work/probe.json"
+              jq -c '{oauth, gsc}' "$work/probe.json"
               exit 0
             fi
             echo "CI access returned HTTP $status."
