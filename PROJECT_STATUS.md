@@ -1,5 +1,7 @@
 # SEO-Tool V3 项目状态
 
+生产 GSC 已完成只读授权、域名属性映射和首批真实数据验收。已确认 8/28 天覆盖与全站 GSC 建议依据。待修复常规七日回填 `internal_failure` 及授权成功后跳回旧首页的问题。
+
 生产 V3 已部署为 `main@c866ff1`，由 [PR #13](https://github.com/sangshacx/SEO-Tool/pull/13) 合并。D1 迁移账本 31/31，匿名访问页面及站点 API 均被 Cloudflare Access 拦截。已登录生产入口和 Opportunity Center 可打开。首个生产站点已登记。美国英语和意大利语均缺少可用 DataForSEO 缓存及 GSC D1 数据，缓存重算均为 $0，真实建议待验收。[生产发布后只读核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48726515148)。
 
 2026-12-11 已在登录后的 V3 托管预览核对美国英语、意大利语和全站 GSC 的建议来源。意大利语首项建议通过约 410 CSS 像素宽度的托管预览检查。Site Explorer 页签换行已通过 390 和 768 像素的整页溢出回归。真实数据预检的两市场、两种推荐范围均为 $0。
