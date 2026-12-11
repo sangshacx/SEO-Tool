@@ -46,12 +46,28 @@ const candidateDeployment = candidate.status === "fulfilled" && Array.isArray(ca
   ? candidate.value.find(item => item.environment === "preview" && item.latest_stage?.status === "success"
     && item.deployment_trigger?.metadata?.branch === "codex/v3-production-candidate")
   : null;
+const candidateHost = /^https:\/\/[a-z0-9-]+\.seo-tool-dme\.pages\.dev\/?$/.test(candidateDeployment?.url ?? "")
+  ? new URL(candidateDeployment.url).hostname : null;
 console.log(JSON.stringify({
   state: "release_candidate_preview_read",
   commit: candidateDeployment?.deployment_trigger?.metadata?.commit_hash ?? null,
-  host: /^https:\/\/[a-z0-9-]+\.seo-tool-dme\.pages\.dev\/?$/.test(candidateDeployment?.url ?? "")
-    ? new URL(candidateDeployment.url).hostname : null,
+  host: candidateHost,
 }));
+if (candidateHost) {
+  const paths = ["/v2.html", "/api/v2/sites"];
+  const probes = await Promise.allSettled(paths.map(async path => {
+    const url = new URL(path, "https://" + candidateHost);
+    const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(8000) });
+    const location = response.headers.get("location");
+    const accessRedirect = Boolean(location && [301, 302, 303, 307, 308].includes(response.status)
+      && new URL(location, url).hostname.endsWith(".cloudflareaccess.com"));
+    return { path, status: response.status, access_redirect: accessRedirect };
+  }));
+  console.log(JSON.stringify({
+    state: "release_candidate_anonymous_access",
+    paths: probes.map((probe, index) => probe.status === "fulfilled" ? probe.value : { path: paths[index], unavailable: true }),
+  }));
+}
 const previous = deployed.status === "fulfilled" && Array.isArray(deployed.value)
   ? deployed.value.filter(item => item.environment === "production" && item.latest_stage?.status === "success").slice(0, 2)
   : [];

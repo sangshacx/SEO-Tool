@@ -2,6 +2,8 @@
 
 ## V3 生产发布只读核验
 
+- [候选提交](https://github.com/sangshacx/SEO-Tool/commit/45f1b4fd70c4f3cb1d6e3a7087524bc998af39ed) 保留 main 独有的 154 个文件，其余内容与合并版 V3 一致。[候选预览](https://2bff6149.seo-tool-dme.pages.dev/v2.html) 已由 Cloudflare 元数据核实。[只读预检](https://github.com/sangshacx/SEO-Tool/actions/runs/48705524815)确认生产 D1 Time Travel 恢复点可读取。实际迁移前须生成当时的新恢复点。迁移、核验、切换和回滚顺序见 `docs/opportunities-release-gate.md`。
+
 - [合并版预览](https://d33727ba.seo-tool-dme.pages.dev/v2.html) 对应 `seo-pro-v3@1355cbd`。登录后在 578×821 响应式视口核对页签及重算。美国英语 13 条缓存、8 条进入评估，意大利语 9 条缓存、9 条进入评估。全站 GSC 覆盖 7/28 天，DataForSEO 缓存没有进入全站评分。三次重算均显示 $0。[合并提交的浏览器诊断](https://github.com/sangshacx/SEO-Tool/actions/runs/48702879082)通过。
 - 生产当前成功部署对应 `main@f397e76`。[只读生产预检](https://github.com/sangshacx/SEO-Tool/actions/runs/48703861043)确认生产 D1 已记录 0001–0023，尚缺 0024–0031，国家级 GSC 日表也不存在。八个待应用文件只创建表和索引。本机以内存 SQLite 重放 23 项基线及八项升级，完整性通过、无外键违规、原表保留。预览迁移配置只绑定预览 D1。
 - 生产审批先暂停。发布候选须保留 main 独有提交，并形成待应用迁移及切换顺序。上线前验证生产 D1 恢复点，Pages 代码可退回当前成功部署 `f397e76`，D1 根据明确的恢复点单独处理。尚未做生产数据库恢复演练、应用迁移或发布生产。
