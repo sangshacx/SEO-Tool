@@ -38,14 +38,25 @@ export function buildGoogleAuthorizationUrl({ clientId, redirectUri, state, prom
   return url.toString();
 }
 
+function rejectOauthRedirect(response) {
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+    throw new GoogleOauthError("Google OAuth returned an unexpected redirect.", {
+      code: "GOOGLE_OAUTH_UNEXPECTED_REDIRECT",
+      httpStatus: 502,
+      providerStatus: response.status,
+    });
+  }
+}
+
 async function tokenRequest(params) {
   const response = await fetch(GOOGLE_TOKEN_ENDPOINT, {
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(20000),
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(params).toString(),
   });
+  rejectOauthRedirect(response);
   let payload;
   try { payload = await readBoundedJson(response); }
   catch (error) {
@@ -96,10 +107,12 @@ export async function refreshGoogleAccessToken({ clientId, clientSecret, refresh
 export async function revokeGoogleToken(token) {
   const value = requireValue(token, "GOOGLE_REVOKE_TOKEN_MISSING", "A Google OAuth token is required.");
   const response = await fetch(GOOGLE_REVOKE_ENDPOINT, {
+    redirect: "manual",
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ token: value }).toString(),
   });
+  rejectOauthRedirect(response);
   if (!response.ok) {
     throw new GoogleOauthError("Google OAuth token revocation failed.", {
       code: "GOOGLE_TOKEN_REVOCATION_FAILED",
