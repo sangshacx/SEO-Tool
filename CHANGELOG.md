@@ -2,7 +2,7 @@
 
 ## 2026-12-11 GSC 历史同步与返回路径（待发布）
 
-- [草稿 PR #15](https://github.com/sangshacx/SEO-Tool/pull/15)将七日回填拆为串行单日请求，并保留部分进度。Google 授权回调返回 V3 设置页。
+- [草稿 PR #15](https://github.com/sangshacx/SEO-Tool/pull/15)将七日回填拆为串行单日请求，并保留部分进度。Google 授权回调返回 V3 设置页。同一修复提交 `8e391dd` 已通过 [GitHub Actions](https://github.com/sangshacx/SEO-Tool/actions/runs/48785953147) 并部署至[隔离预览](https://a683e59a.seo-tool-dme.pages.dev/v2#settings)。CI 核对预览和生产的 D1、KV 绑定分别隔离，匿名页面和站点 API 均受 Cloudflare Access 保护。托管预览需有效的 Access 登录会话，真实 Google 授权回调仍待验收。
 - 生产的既有历史同步中心已补至 20/28 天、60/84 个基础分区，机会中心缓存重算费用 $0。
 
 ## 2026-12-11 生产 GSC 验收

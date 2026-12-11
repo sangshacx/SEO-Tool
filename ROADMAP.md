@@ -1,6 +1,6 @@
 # SEO-Tool V3 路线图
 
-- 站点 GSC 日额度重置后补齐生产 28 天滚动窗口，并用缓存验证全站机会建议。验证[草稿 PR #15](https://github.com/sangshacx/SEO-Tool/pull/15)的托管预览，获批后再发布并核对真实 OAuth 返回路径。
+- 站点 GSC 日额度重置后补齐生产 28 天滚动窗口，并用缓存验证全站机会建议。[草稿 PR #15](https://github.com/sangshacx/SEO-Tool/pull/15)已通过 [GitHub Actions](https://github.com/sangshacx/SEO-Tool/actions/runs/48785953147)。核对托管预览登录后页面，获批后发布并验证真实 OAuth 返回路径。
 
 ## 生产 GSC 后续
 
