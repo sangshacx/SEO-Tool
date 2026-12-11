@@ -6,6 +6,10 @@
 - 候选 `45f1b4f` 经 [PR #13](https://github.com/sangshacx/SEO-Tool/pull/13) 合并为 `main@c866ff1`，两提交没有文件差异。[生产发布后只读核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48726515148) 确认 Cloudflare Pages 生产部署成功，页面和站点 API 均向匿名请求返回 Cloudflare Access 登录跳转。上一成功部署 `f397e76` 可用于代码回滚。
 - 生产站点和数据验收见下节。
 
+## 2026-12-11 GSC 回调根因与预览修复
+
+与生产兼容日期和标志相同的 [隔离预览](https://9403013b.seo-tool-dme.pages.dev/api/gsc-transport) 明确复现：Cloudflare 在发送请求前拒绝 `redirect: "error"`，改用 `manual` 后 Google 返回预期的 400。补丁 `f472d6c` 将 OAuth 和 GSC 客户端改用手动处理，并拒绝 3xx 及 opaque redirects，防止转发凭据。[精确补丁 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48778249132) 全仓 761/761。[登录后运行补丁的探针](https://064db344.seo-tool-dme.pages.dev/api/gsc-transport) 使用模拟凭据从 Google 令牌端点和 GSC 接口分别收到预期 400、401。待批准合并及部署，随后验证真实 OAuth、站点属性映射与 $0 同步。
+
 ## 2026-12-11 生产 GSC 授权回调诊断
 
 Google 测试应用提示后，生产回调返回 `GSC_OAUTH_CALLBACK_FAILED`。[脱敏日志](https://github.com/sangshacx/SEO-Tool/actions/runs/48764820351/attempts/2)捕获到 `token_exchange_transport`，表示服务端交换令牌时的通信或超时类异常。分类未细分运行时错误、网络故障或超时，本次未确认底层原因。模拟回调分别验证了通信异常、密钥格式异常、Google 返回 invalid_client 和 D1 写入异常的响应。没有保存回调网址、授权码、凭据或原始日志。真实数据同步和建议验收仍待完成。
