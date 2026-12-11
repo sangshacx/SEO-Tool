@@ -2,6 +2,11 @@
 
 本项目的重要变更记录在此。日期使用 Asia/Hong_Kong。
 
+## 2026-12-11（Asia/Hong_Kong） V3 生产发布
+
+- `45f1b4f` 经 [PR #13](https://github.com/sangshacx/SEO-Tool/pull/13) 合并并上线为 `c866ff1`。[生产迁移验证](https://github.com/sangshacx/SEO-Tool/actions/runs/48725391623) 确认 D1 账本 31/31。
+- [生产发布后只读核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48726515148) 确认匿名访问保护生效。登录后生产页面可打开，首个站点仍待登记，真实生产缓存待验收。
+
 ## Unreleased
 
 ### Fixed
@@ -112,4 +117,3 @@
 - Cloudflare 预检要求生产分支为 `main`。预览就绪检查仅检查指定分支的成功部署，并要求迁移账本完整且当前 Access 策略可核实。
 
 - 审计期间未触发付费 DataForSEO 请求、未修改生产 D1/KV、未部署生产、未合并现有 PR。
-

@@ -1,6 +1,12 @@
 # SEO-Tool V3 交接记录
 
-## V3 生产发布只读核验
+## 2026-12-11（Asia/Hong_Kong） V3 生产切换
+
+- [生产迁移验证](https://github.com/sangshacx/SEO-Tool/actions/runs/48725391623) 执行了经批准的 0024–0031，迁移账本 31/31，九张预期表全部存在。迁移前的 D1 Time Travel 恢复点已记录于 14:04:17 HKT。
+- 候选 `45f1b4f` 经 [PR #13](https://github.com/sangshacx/SEO-Tool/pull/13) 合并为 `main@c866ff1`，两提交没有文件差异。[生产发布后只读核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48726515148) 确认 Cloudflare Pages 生产部署成功，页面和站点 API 均向匿名请求返回 Cloudflare Access 登录跳转。上一成功部署 `f397e76` 可用于代码回滚。
+- 登录后用 578×821 视口打开[生产入口](https://seo-tool-dme.pages.dev/v2.html)和 Opportunity Center。界面显示「尚未添加网站」，D1 只读核查确认站点档案为空。真实生产缓存与建议待验收。下一步须获批后登记首个生产站点，再按美国英语与意大利语检查缓存、市场和证据来源。未发起付费请求。
+
+## V3 生产发布只读核验（发布前记录）
 
 - [候选提交](https://github.com/sangshacx/SEO-Tool/commit/45f1b4fd70c4f3cb1d6e3a7087524bc998af39ed) 保留 main 独有的 154 个文件，其余内容与合并版 V3 一致。[候选预览](https://2bff6149.seo-tool-dme.pages.dev/v2.html) 已由 Cloudflare 元数据核实。[只读预检](https://github.com/sangshacx/SEO-Tool/actions/runs/48705524815)确认生产 D1 Time Travel 恢复点可读取。实际迁移前须生成当时的新恢复点。迁移、核验、切换和回滚顺序见 `docs/opportunities-release-gate.md`。
 
@@ -360,4 +366,3 @@ git diff --check
 2. 查看本节最终验证结果；若缺失，不得引用旧的 692/692 代替当前分支测试。
 3. 推送独立分支后运行 GitHub Actions，优先确认 full acceptance 与 browser evidence。
 4. 依据 `ROADMAP.md` 的 P0 顺序完成移动端、迁移链与来源契约，不要先增加新功能数量。
-

@@ -1,10 +1,10 @@
 # SEO-Tool V3 项目状态
 
-生产发布核验：合并版 `1355cbd` 的登录后预览抽查已通过。生产 D1 记录了 23 项迁移，0024–0031 尚待安排独立的迁移及恢复方案，生产发布未批准。
+生产 V3 已部署为 `main@c866ff1`，由 [PR #13](https://github.com/sangshacx/SEO-Tool/pull/13) 合并。D1 迁移账本 31/31，匿名访问页面及站点 API 均被 Cloudflare Access 拦截。已登录生产入口和 Opportunity Center 可打开。生产站点档案为空，须获批后登记首个站点，才能验证真实生产缓存与建议。[生产发布后只读核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48726515148)。
 
 2026-12-11 已在登录后的 V3 托管预览核对美国英语、意大利语和全站 GSC 的建议来源。意大利语首项建议通过约 410 CSS 像素宽度的托管预览检查。Site Explorer 页签换行已通过 390 和 768 像素的整页溢出回归。真实数据预检的两市场、两种推荐范围均为 $0。
 
-更新日期：2026-12-10（Asia/Hong_Kong）
+更新日期：2026-12-11（Asia/Hong_Kong）
 
 审计分支：`codex/v3-audit-handover`  
 审计基线：`audit/opportunities-v05` / `d07618c9479e42d2ec853cd6ed719e9358cf6b5d`
@@ -116,4 +116,3 @@ PR #11 经项目所有者批准合并到 `seo-pro-v3`。生产 `main`、生产�
 - 尚未连接真实 GSC 账户，也未触发 DataForSEO 实时请求。
 - 项目所有者已确认用获准账号打开现有 Cloudflare 预览并看见 SEO Overview。通配策略全域覆盖、移动端真实数据全流程仍待核验。
 - README 主要描述 V2/旧阶段，后续应在不丢失历史的前提下更新入口说明。
-
