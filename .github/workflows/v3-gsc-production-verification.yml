@@ -1,0 +1,43 @@
+name: V3 GSC production verification
+on:
+  push:
+    branches: [codex/v3-audit-handover]
+    paths: ['.github/workflows/v3-gsc-production-verification.yml']
+permissions:
+  contents: read
+jobs:
+  verify-production:
+    if: github.event.head_commit.message == 'Verify approved GSC production release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      APPROVED_COMMIT: 3992c25c55acd119e308e92e29c7ae9e44ae3133
+    steps:
+      - name: Verify canonical deployment, isolated storage and anonymous access
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
+          found=false
+          for attempt in $(seq 1 24); do
+            config="$(curl -fsS --max-time 12 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api")"
+            if jq -e --arg sha "$APPROVED_COMMIT" '
+              .success and .result.name == "seo-tool" and .result.subdomain == "seo-tool-dme.pages.dev" and .result.production_branch == "main" and
+              (.result.canonical_deployment | .environment == "production" and .latest_stage.status == "success" and .deployment_trigger.metadata.branch == "main" and .deployment_trigger.metadata.commit_hash == $sha)
+            ' <<< "$config" >/dev/null; then found=true; break; fi
+            sleep 10
+          done
+          if [ "$found" != true ]; then echo 'Approved production deployment is not canonical.'; exit 1; fi
+          jq -e '
+            def binding($field): if type == "object" then .[$field] // .id else . end;
+            def isolated($p; $v): ($p | type) == "string" and ($p | length) > 0 and ($v | type) == "string" and ($v | length) > 0 and $p != $v;
+            .result.deployment_configs as $cfg |
+            isolated(($cfg.production.d1_databases.DB | binding("database_id")); ($cfg.preview.d1_databases.DB | binding("database_id"))) and
+            isolated(($cfg.production.kv_namespaces.CACHE | binding("namespace_id")); ($cfg.preview.kv_namespaces.CACHE | binding("namespace_id")))
+          ' <<< "$config" >/dev/null
+          for route in /v2 /api/v2/sites; do
+            read -r status target <<< "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "https://seo-tool-dme.pages.dev$route")"
+            [[ "$status" == 302 && "$target" =~ ^https://[a-z0-9-]+[.]cloudflareaccess[.]com/ ]]
+          done
+          printf 'Verified canonical production commit %s, isolated bindings, and protected routes.\n' "$APPROVED_COMMIT"
