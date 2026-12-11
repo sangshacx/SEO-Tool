@@ -5,7 +5,7 @@
 ## 2026-12-11（Asia/Hong_Kong） V3 生产发布
 
 - `45f1b4f` 经 [PR #13](https://github.com/sangshacx/SEO-Tool/pull/13) 合并并上线为 `c866ff1`。[生产迁移验证](https://github.com/sangshacx/SEO-Tool/actions/runs/48725391623) 确认 D1 账本 31/31。
-- [生产发布后只读核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48726515148) 确认匿名访问保护生效。登录后生产页面可打开，首个站点仍待登记，真实生产缓存待验收。
+- [生产发布后只读核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48726515148) 确认匿名访问保护生效。登录后生产页面可打开，已登记首个站点。美国英语和意大利语重算均为 $0，两市场均缺少可用生产缓存，实际建议待验收。
 
 ## Unreleased
 
