@@ -1,5 +1,13 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-12 GSC 生产发布与 28 天验收
+
+[PR #16](https://github.com/sangshacx/SEO-Tool/pull/16) 先进入 [PR #15](https://github.com/sangshacx/SEO-Tool/pull/15)，合并至 `main@3992c25`。文件与 765 项测试通过的预览版本一致。[生产只读核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48839340376)确认正式提交已生效、D1/KV 环境隔离及 Cloudflare Access 保护。生产 GSC 查询预算显示单站 90、全工具 120。
+
+生产窗口 2026-11-11 至 2026-12-08 补齐至 28/28 天、84/84 个基础分区，无缺失、待重试或行数截断。两批分别完成 21 和 3 个分区。生产同日消耗 84/90，剩余 6。机会中心全站 GSC 缓存复算为 25 个候选，前 5 个展示，首项 Review overlap 来自 GSC Query+Page，复算和本次 GSC 同步均未触发付费 DataForSEO。
+
+比较期覆盖与真实 Google OAuth 回跳仍待后续验收，现有生产授权保持可用。回滚代码可参考前一正式提交 `a1c866f`。
+
 ## 2026-12-12 GSC 单站同步额度候选
 
 [草稿 PR #16](https://github.com/sangshacx/SEO-Tool/pull/16) 基于 PR #15，将单站每日同步尝试上限由 60 调至 90，保留全工具 120 的上限和串行分批。全仓测试 765/765，[隔离预览验证](https://github.com/sangshacx/SEO-Tool/actions/runs/48832036110)通过。浏览器登录后看到了 GSC Performance 与历史同步中心。在已登录的 [90 次额度预览](https://068ac4a3.seo-tool-dme.pages.dev/v2#website)核对真实站点的 90/120 上限，实测七日回填同步 2 个日期并跳过 5 个，预览覆盖由 7/28 增至 9/28，机会中心同步显示 9/28。美国英语建议使用 14 行缓存输入，费用 $0。真实 Google OAuth 回跳仍待发布后验收，生产同步仍受原日额度约束。 生产发布待批准。

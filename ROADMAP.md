@@ -1,5 +1,7 @@
 # SEO-Tool V3 路线图
 
+- GSC 当前 28 天已补齐。后续核对前一比较窗口、国家与设备数据和 OAuth 实际回跳。
+
 - 在已登录的 [90 次额度预览](https://068ac4a3.seo-tool-dme.pages.dev/v2#website)核对真实站点的 90/120 上限，实测七日回填同步 2 个日期并跳过 5 个，预览覆盖由 7/28 增至 9/28，机会中心同步显示 9/28。美国英语建议使用 14 行缓存输入，费用 $0。真实 Google OAuth 回跳仍待发布后验收，生产同步仍受原日额度约束。
 - 站点 GSC 日额度重置后补齐生产 28 天滚动窗口，并用缓存验证全站机会建议。[草稿 PR #15](https://github.com/sangshacx/SEO-Tool/pull/15)已通过 [GitHub Actions](https://github.com/sangshacx/SEO-Tool/actions/runs/48785953147)。核对托管预览登录后页面，获批后发布并验证真实 OAuth 返回路径。
 
