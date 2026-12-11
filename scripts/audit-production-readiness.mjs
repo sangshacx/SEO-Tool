@@ -29,10 +29,29 @@ async function readApi(path, sql) {
 
 // Fixed SELECT statements. Report schema metadata and migration filenames only.
 const queryPath = "/d1/database/" + encodeURIComponent(production) + "/query";
-const [schemaResult, deployed] = await Promise.allSettled([
+const checkedAt = new Date().toISOString();
+const [schemaResult, deployed, bookmark, candidate] = await Promise.allSettled([
   readApi(queryPath, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"),
   readApi("/pages/projects/seo-tool/deployments?env=production&per_page=10"),
+  readApi("/d1/database/" + encodeURIComponent(production) + "/time_travel/bookmark"),
+  readApi("/pages/projects/seo-tool/deployments?env=preview&per_page=25"),
 ]);
+console.log(JSON.stringify({
+  state: "production_recovery_point_read",
+  checked_at: checkedAt,
+  bookmark_available: bookmark.status === "fulfilled" && Boolean(bookmark.value?.bookmark),
+  failure: bookmark.status === "rejected" ? bookmark.reason?.message : null,
+}));
+const candidateDeployment = candidate.status === "fulfilled" && Array.isArray(candidate.value)
+  ? candidate.value.find(item => item.environment === "preview" && item.latest_stage?.status === "success"
+    && item.deployment_trigger?.metadata?.branch === "codex/v3-production-candidate")
+  : null;
+console.log(JSON.stringify({
+  state: "release_candidate_preview_read",
+  commit: candidateDeployment?.deployment_trigger?.metadata?.commit_hash ?? null,
+  host: /^https:\/\/[a-z0-9-]+\.seo-tool-dme\.pages\.dev\/?$/.test(candidateDeployment?.url ?? "")
+    ? new URL(candidateDeployment.url).hostname : null,
+}));
 const previous = deployed.status === "fulfilled" && Array.isArray(deployed.value)
   ? deployed.value.filter(item => item.environment === "production" && item.latest_stage?.status === "success").slice(0, 2)
   : [];
