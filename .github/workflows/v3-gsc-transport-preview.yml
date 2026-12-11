@@ -1,0 +1,103 @@
+name: V3 GSC transport probe preview
+on:
+  push:
+    branches: [codex/v3-audit-handover]
+    paths: ['.github/workflows/v3-gsc-transport-preview.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Run isolated Google token transport probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Deploy and check a preview with synthetic OAuth parameters
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
+          config="$(curl -fsS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api")"
+          jq -e '.success and .result.name == "seo-tool" and .result.subdomain == "seo-tool-dme.pages.dev" and .result.production_branch == "main"' <<< "$config" >/dev/null
+          jq -c '.result.deployment_configs | {production: (.production | {compatibility_date, compatibility_flags}), preview: (.preview | {compatibility_date, compatibility_flags})}' <<< "$config"
+          work="$(mktemp -d)"
+          cd "$work"
+          mkdir -p public functions/api
+          printf '%s\n' 'Isolated Google OAuth transport probe' > public/index.html
+          cat > functions/api/gsc-transport.js <<'WORKER'
+          export async function onRequestGet({ request }) {
+            if (!request.headers.get("cf-access-jwt-assertion")) {
+              return Response.json({ error: "access_required" }, { status: 401 });
+            }
+            const endpoint = "https://oauth2.googleapis.com/token";
+            const body = new URLSearchParams({
+              client_id: "diagnostic.invalid.apps.googleusercontent.com",
+              client_secret: "synthetic-placeholder",
+              code: "synthetic-placeholder",
+              grant_type: "authorization_code",
+              redirect_uri: "https://example.invalid/callback",
+            }).toString();
+            async function probe(usingTimer) {
+              let timer;
+              let phase = "initialize_deadline";
+              const began = Date.now();
+              try {
+                let signal;
+                if (usingTimer) {
+                  const controller = new AbortController();
+                  signal = controller.signal;
+                  timer = setTimeout(() => controller.abort(), 20000);
+                } else {
+                  signal = AbortSignal.timeout(20000);
+                }
+                phase = "fetch_headers";
+                const response = await fetch(endpoint, {
+                  redirect: "error", signal, method: "POST",
+                  headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+                  body,
+                });
+                phase = "read_body";
+                const payload = await response.json();
+                const provider = ["invalid_client", "invalid_grant", "invalid_request"].includes(payload?.error)
+                  ? payload.error : "other";
+                return { status: response.status, provider, duration_ms: Date.now() - began };
+              } catch (error) {
+                const name = ["TypeError", "AbortError", "TimeoutError"].includes(error?.name) ? error.name : "Error";
+                return { phase, name, duration_ms: Date.now() - began };
+              } finally {
+                if (timer !== undefined) clearTimeout(timer);
+              }
+            }
+            const standard = await probe(false);
+            const alternate = standard.status === undefined ? await probe(true) : null;
+            return Response.json({ standard, alternate }, { headers: { "Cache-Control": "no-store" } });
+          }
+          WORKER
+          if ! npx --yes wrangler@4 pages deploy public --project-name seo-tool --branch codex/gsc-transport-probe --commit-hash "$GITHUB_SHA" > "$work/deploy.log" 2>&1; then
+            echo "Preview upload failed."
+            exit 1
+          fi
+          deployments="$(curl -fsS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/deployments?env=preview&per_page=20")"
+          host="$(jq -er --arg sha "$GITHUB_SHA" '[.result[] | select(.environment == "preview" and .deployment_trigger.metadata.branch == "codex/gsc-transport-probe" and .deployment_trigger.metadata.commit_hash == $sha)] | first | .url | select(test("^https://[a-z0-9-]+[.]seo-tool-dme[.]pages[.]dev$"))' <<< "$deployments")"
+          echo "Isolated preview: $host"
+          probe="$host/api/gsc-transport"
+          status="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$probe")"
+          if [ "$status" != 302 ] && [ "$status" != 401 ]; then
+            echo "Anonymous access check returned HTTP $status."
+            exit 1
+          fi
+          if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then
+            status="$(curl -sS --max-time 55 -o "$work/probe.json" -w '%{http_code}' \
+              -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
+              -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" "$probe")"
+            if [ "$status" = 200 ]; then
+              jq -c '{standard, alternate}' "$work/probe.json"
+              exit 0
+            fi
+            echo "CI access returned HTTP $status."
+          fi
+          echo 'Open the isolated preview endpoint with the existing Cloudflare Access session.'
