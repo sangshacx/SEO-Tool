@@ -1,0 +1,3 @@
+# GSC history center v1.2
+
+Read-only 28/56/90-day plan over mapped property sync ledger, latest per date/dimension. 3 default sets, optional joint country/device. Explicit 7-partition batch, one day/one set per request, stop on error, no background work or auto retry. Cap 1000/2500/5000, skip uncapped success, capped eligible at higher cap, failed deeper partitions require equal/higher cap. Legacy partial runs are ambiguous and eligible for manual retry. Not a concurrency lock across tabs; avoid simultaneous sync. Google top-row limitations persist even without cap. No live API calls in development, no production deployment. 90 days do not supply both 90-day before/after cohorts; 56 days minimum for 28-day comparison.

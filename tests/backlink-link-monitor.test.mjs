@@ -1,0 +1,32 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {summarizeLinkObservations,observationFromEvidence,readLinkObservations} from "../src/v2/intelligence/backlink-link-monitor.js";
+import {dashboardDatabase,seedProfile,memoryCache} from "./dashboard-test-helpers.mjs";
+import {onRequestPost} from "../functions/api/v2/backlinks/public-evidence.js";
+import {onRequestGet} from "../functions/api/v2/backlinks/link-monitor.js";
+const row=(outcome,date,attributes=[])=>({outcome,checked_at:date+"T00:00:00Z",attributes});
+test("Repeated negative evidence is not confirmed lost; failures interrupt sequence",()=>{
+ const seen=row("observed","2026-12-01"),n1=row("not_observed","2026-12-02"),n2=row("page_missing","2026-12-03");
+ assert.equal(summarizeLinkObservations([seen,n1,n2]).state,"possible_loss_review");
+ assert.equal(summarizeLinkObservations([n1,n2]).state,"not_yet_observed");
+ assert.equal(summarizeLinkObservations([seen,n1,row("unavailable","2026-12-04")]).state,"unavailable");
+ assert.equal(summarizeLinkObservations([seen,n1,row("unavailable","2026-12-03"),row("not_observed","2026-12-04")]).state,"recheck_required");
+ assert.equal(observationFromEvidence({status:"unavailable",http_status:403,reason:"http_error"}).outcome,"unavailable");
+ assert.equal(observationFromEvidence({status:"unavailable",http_status:410,reason:"http_error"}).outcome,"page_missing");
+ const changed=summarizeLinkObservations([row("observed","2026-12-01",[{anchor:"X",rel:[]}]),n1,row("observed","2026-12-03",[{anchor:"X",rel:["nofollow"]}])]);
+ assert.equal(changed.anchor_or_rel_changed,true);assert.equal(changed.reobserved_after_negative,true);
+});
+test("Explicit live verify records once; cached reads do not count as new observation; history scoped to current URL pair",async()=>{
+ const {d1}=await dashboardDatabase();await seedProfile(d1,{domain:"own.com"});await d1.prepare("INSERT INTO backlink_opportunities(own_domain,referring_domain) VALUES(?,?)").bind("own.com","directory.com").run();
+ const p=await d1.prepare("SELECT id FROM backlink_opportunities WHERE own_domain=?").bind("own.com").first();
+ const research={acquired_source_url:"https://directory.com/post",acquired_target_url:"https://own.com/product"};
+ await d1.prepare("INSERT INTO backlink_prospect_research(prospect_id,research_json,revision,updated_at) VALUES(?,?,1,?)").bind(p.id,JSON.stringify(research),new Date().toISOString()).run();
+ const env={DB:d1,CACHE:memoryCache()};let calls=0;const data={testPreview:true,fetchImpl:async()=>{calls++;return new Response("html",{headers:{"content-type":"text/html"}});},parseImpl:async()=>({anchors:[{href:research.acquired_target_url,text:"TPO",rel:"nofollow"}]})};
+ const headers={"cf-access-jwt-assertion":"test","content-type":"application/json"},req=()=>new Request("https://preview.example/api/v2/backlinks/public-evidence",{method:"POST",headers,body:JSON.stringify({own_domain:"own.com",referring_domain:"directory.com",mode:"verify",allow_public_fetch:true})});
+ assert.equal((await (await onRequestPost({request:req(),env,data})).json()).data.history_saved,true);
+ assert.equal((await (await onRequestPost({request:req(),env,data})).json()).meta.cached,true);assert.equal(calls,1);
+ const history=()=>onRequestGet({request:new Request("https://preview.example/api/v2/backlinks/link-monitor?own_domain=own.com&referring_domain=directory.com",{headers}),env});
+ const h=await (await history()).json();assert.equal(h.data.rows.length,1);assert.equal(h.data.summary.state,"observed");
+ await d1.prepare("UPDATE backlink_prospect_research SET research_json=? WHERE prospect_id=?").bind(JSON.stringify({...research,acquired_target_url:"https://own.com/other"}),p.id).run();
+ assert.equal((await (await history()).json()).data.rows.length,0);
+ assert.equal((await readLinkObservations(d1,p.id,research.acquired_source_url,research.acquired_target_url)).length,1);
+});

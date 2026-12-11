@@ -1,0 +1,61 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {contentBriefMarkdown,contentBriefVariant,contentScope,readScopedPlan,rememberContentBrief,writeScopedPlan} from "../public/v2-content-scope.js";
+import {generateContentBrief} from "../src/v2/content/content-brief.js";
+import {onRequestPost as requestContentBrief} from "../functions/api/v2/content/brief.js";
+test("Content workspace isolates domain, country and language and never assigns legacy records",()=>{
+ const values=new Map([["seo-pro-v2-content-plan",'[{"keyword":"legacy"}]']]),storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)};
+ const a=contentScope({domain:"own.com",location_code:2840,language_code:"en"}),b=contentScope({domain:"own.com",location_code:2380,language_code:"it"}),c=contentScope({domain:"other.com",location_code:2840,language_code:"en"});
+ assert.equal(readScopedPlan(storage,a).items.length,0);writeScopedPlan(storage,a,[{keyword:"gearbox"}],null);assert.equal(readScopedPlan(storage,a).items[0].keyword,"gearbox");assert.equal(readScopedPlan(storage,b).items.length,0);assert.equal(readScopedPlan(storage,c).items.length,0);assert.equal(contentScope({domain:"own.com"}),null);assert.ok(values.has("seo-pro-v2-content-plan"));
+});
+test("General content brief does not inject waterproofing industry and marks evidence unverified",()=>{
+ const g=generateContentBrief({keyword:"dog harness",intent:"informational",target_language:"it"});assert.equal(g.evidence_status,"unverified");assert.equal(g.target_language,"it");assert.equal(g.draft_language,"en");assert.doesNotMatch(JSON.stringify(g),/waterproofing/i);assert.ok(g.evidence_checklist.length>=5);
+ const w=generateContentBrief({keyword:"SBS membrane",intent:"transactional",industry_profile:"waterproofing"});assert.match(w.meta_description,/waterproofing/);
+});
+
+test("content brief templates preserve scope and change the editorial requirements", () => {
+ const b2b=generateContentBrief({keyword:"工业齿轮箱",intent:"transactional",template:"b2b",target_language:"zh-cn"});
+ assert.equal(b2b.template,"b2b");
+ assert.equal(b2b.draft_language,"zh-CN");
+ assert.equal(b2b.target_language,"zh-cn");
+ assert.equal(b2b.evidence_status,"unverified");
+ assert.equal(b2b.slug,"工业齿轮箱");
+ assert.match(b2b.outline[0].heading,/规格|选型/);
+ assert.ok(b2b.outline[0].subheading);
+ const tools=generateContentBrief({keyword:"calcolatore pressione",template:"tool",target_language:"it"});
+ assert.equal(tools.draft_language,"en");
+ assert.equal(tools.target_language,"it");
+ assert.equal(tools.intent_source,"template_default");
+ assert.ok(tools.outline.some(item=>/boundaries|limits/i.test(item.heading)));
+});
+
+test("the Content Brief API rejects an unknown template and generates affiliate requirements without provider requests", async () => {
+ const call=template=>requestContentBrief({request:new Request("https://fixture.example/api/v2/content/brief",{
+  method:"POST",body:JSON.stringify({keyword:"hand drill",template,target_language:"en",intent:"commercial"}),
+ })});
+ const invalid=await call("miscellaneous");
+ assert.equal(invalid.status,400);
+ assert.equal((await invalid.json()).error.field,"template");
+ const response=await call("affiliate");
+ const payload=await response.json();
+ assert.equal(response.status,200);
+ assert.equal(payload.data.template,"affiliate");
+ assert.equal(payload.data.intent_source,"input");
+ assert.equal(payload.meta.actual_cost_usd,0);
+ assert.ok(payload.data.evidence_checklist.some(item=>/disclosure/i.test(item)));
+});
+
+test("a new brief variant retains a previously saved standard brief and exports H1/H2/H3 structure", () => {
+ const legacy={working_title:"Previous draft"};
+ const item={keyword:"压力计算器",brief:legacy};
+ const current=generateContentBrief({keyword:item.keyword,template:"tool",target_language:"zh-cn"});
+ rememberContentBrief(item,current);
+ assert.equal(contentBriefVariant(item,"standard"),legacy);
+ assert.equal(contentBriefVariant(item,"tool"),current);
+ assert.equal(contentBriefVariant(item,"b2b"),null);
+ const markdown=contentBriefMarkdown(current);
+ assert.match(markdown,/^# 压力计算器/m);
+ assert.match(markdown,/^## 输入数据与使用步骤/m);
+ assert.match(markdown,/^### 单位、默认值与输入边界/m);
+ assert.match(markdown,/Evidence status: unverified/);
+ assert.match(markdown,/Draft language: zh-CN/);
+});

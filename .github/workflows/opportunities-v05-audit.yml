@@ -1,0 +1,23 @@
+name: Opportunities integration regression
+on:
+  push:
+    branches: [audit/opportunities-v05]
+  pull_request:
+    branches: [seo-pro-v3]
+    paths:
+      - 'src/v2/intelligence/organic-opportunities.js'
+      - 'functions/api/v2/organic/opportunities.js'
+      - 'public/v2-organic-opportunity-ui.js'
+      - 'tests/organic-opportunities*.test.mjs'
+      - '.github/workflows/opportunities-v05-audit.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/opportunity-validation.test.mjs tests/seo-action-outcomes.test.mjs tests/ga4-commercial.test.mjs tests/technical-evidence.test.mjs tests/page-evidence-api.test.mjs tests/gsc-market-diagnostics.test.mjs tests/site-relevance-profile.test.mjs tests/country-evidence.test.mjs tests/gsc-sync-guard.test.mjs tests/gsc-history-plan.test.mjs tests/gsc-sync-plan.test.mjs tests/gsc-sync-api.test.mjs tests/gsc-search-analytics-storage.test.mjs tests/gsc-intelligence-ui.test.mjs tests/historical-ctr.test.mjs tests/site-relevance.test.mjs tests/organic-opportunities.test.mjs tests/organic-opportunities-api.test.mjs tests/organic-opportunity-ui.test.mjs tests/cannibalization-actions.test.mjs tests/seo-action-workflow.test.mjs tests/ai-visibility-actions.test.mjs tests/ai-prompt-actions.test.mjs tests/gsc-generative-ai-actions.test.mjs
