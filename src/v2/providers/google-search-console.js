@@ -40,7 +40,7 @@ async function authorizedJson(url, accessToken, options = {}) {
   }
   const response = await fetch(url, {
     ...options,
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(30000),
     headers: {
       Accept: "application/json",
@@ -49,6 +49,13 @@ async function authorizedJson(url, accessToken, options = {}) {
       ...(options.headers ?? {}),
     },
   });
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+    throw new GscProviderError("Google Search Console returned an unexpected redirect.", {
+      code: "GSC_UNEXPECTED_REDIRECT",
+      httpStatus: 502,
+      providerStatus: response.status,
+    });
+  }
   let payload;
   try {
     payload = await readBoundedJson(response);
