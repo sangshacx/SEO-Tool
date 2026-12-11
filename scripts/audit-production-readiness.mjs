@@ -53,10 +53,11 @@ console.log(JSON.stringify({
   commit: candidateDeployment?.deployment_trigger?.metadata?.commit_hash ?? null,
   host: candidateHost,
 }));
-if (candidateHost) {
+for (const [label, host] of [["production", "seo-tool-dme.pages.dev"], ["release_candidate", candidateHost]]) {
+  if (!host) continue;
   const paths = ["/v2.html", "/api/v2/sites"];
   const probes = await Promise.allSettled(paths.map(async path => {
-    const url = new URL(path, "https://" + candidateHost);
+    const url = new URL(path, "https://" + host);
     const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(8000) });
     const location = response.headers.get("location");
     const accessRedirect = Boolean(location && [301, 302, 303, 307, 308].includes(response.status)
@@ -64,7 +65,7 @@ if (candidateHost) {
     return { path, status: response.status, access_redirect: accessRedirect };
   }));
   console.log(JSON.stringify({
-    state: "release_candidate_anonymous_access",
+    state: label + "_anonymous_access",
     paths: probes.map((probe, index) => probe.status === "fulfilled" ? probe.value : { path: paths[index], unavailable: true }),
   }));
 }
@@ -74,6 +75,10 @@ const previous = deployed.status === "fulfilled" && Array.isArray(deployed.value
 console.log(JSON.stringify({
   state: "production_deployment_read",
   available: deployed.status === "fulfilled",
+  canonical_commit: project.canonical_deployment?.deployment_trigger?.metadata?.commit_hash ?? null,
+  canonical_status: project.canonical_deployment?.latest_stage?.status ?? null,
+  git_source_type: project.source?.type ?? null,
+  production_auto_deploy: project.source?.config?.production_deployments_enabled ?? null,
   successful: previous.map(item => ({
     captured_at: item.created_on, commit: item.deployment_trigger?.metadata?.commit_hash ?? null,
   })),
@@ -90,6 +95,7 @@ if (!Array.isArray(tables)) {
     rows = ledger?.[0]?.results;
     if (!Array.isArray(rows)) throw new Error("Production migration ledger read unavailable");
   }
+  const profiles = names.has("site_profiles") ? await readApi(queryPath, "SELECT EXISTS(SELECT 1 FROM site_profiles) AS initialized") : null;
   const applied = new Set(rows.map(row => row.name));
   console.log(JSON.stringify({
     state: "production_schema_read",
@@ -100,6 +106,7 @@ if (!Array.isArray(tables)) {
     untracked_ledger_rows: rows.filter(row => !expected.includes(row.name)).length,
     filenames_absent_from_ledger: expected.filter(name => !applied.has(name)),
     api_usage_exists: names.has("api_usage"),
+    site_profiles_initialized: profiles?.[0]?.results?.[0]?.initialized === 1,
     site_profiles_exists: names.has("site_profiles"),
     gsc_country_table_exists: names.has("gsc_query_page_market_daily"),
   }));
