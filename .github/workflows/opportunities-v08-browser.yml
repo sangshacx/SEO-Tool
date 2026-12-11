@@ -35,6 +35,24 @@ jobs:
                   page.route("**/*",route)
                   page.goto("http://127.0.0.1:8765/v2.html",wait_until="networkidle")
                   assert page.locator(".v2-app-shell").count()
+                  if width <= 768:
+                      page.evaluate("location.hash = 'website'")
+                      website=page.locator('[data-v2-view="website"]')
+                      website.locator(".v2-organic-workspace").wait_for()
+                      layout=page.evaluate("""()=>{
+                          const root=document.documentElement;
+                          const viewport=root.clientWidth;
+                          const offenders=[...document.querySelectorAll('body *')].flatMap(element=>{
+                              const box=element.getBoundingClientRect();
+                              if(!box.width || box.right<=viewport+1)return [];
+                              for(let parent=element.parentElement;parent && parent!==document.body;parent=parent.parentElement){
+                                  if(getComputedStyle(parent).overflowX!=='visible' && parent.getBoundingClientRect().right<=viewport+1)return [];
+                              }
+                              return [{element:element.tagName,id:element.id,className:element.getAttribute('class'),right:Math.round(box.right)}];
+                          }).slice(0,15);
+                          return {viewport,document:root.scrollWidth,offenders};
+                      }""")
+                      assert layout["document"]<=layout["viewport"]+1,layout
                   result=page.evaluate("""async()=>{const m=await import('/v2-page-evidence.js');const a=m.inspectPastedHtml('<title>Own</title><link rel="canonical" href="/p"><link rel="alternate" hreflang="it" href="/it/p"><h1>Gearbox</h1><h3>Specs</h3><a href="/catalog">Catalog</a><img src="https://invalid.example/should-not-load"><script>globalThis.evidenceExecuted=true</script>','https://example.com/p');const b=m.inspectPastedHtml('<h1>Gearbox</h1><h2>Warranty</h2><link rel="alternate" hreflang="en" href="/p">','https://example.com/it/p');return {a,c:m.comparePageEvidence(a,b),executed:globalThis.evidenceExecuted===true}}""")
                   assert result["a"]["title"]==["Own"]
                   assert result["a"]["internal_link_count"]==1
