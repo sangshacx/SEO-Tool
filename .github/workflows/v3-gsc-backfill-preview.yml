@@ -15,6 +15,9 @@ jobs:
         with:
           ref: 8e391ddb4569628809750beadf7e7afd230e4276
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Run all offline tests on the exact patch
         run: node --test 'tests/*.test.mjs'
       - name: Verify isolated bindings, deploy the exact preview and check access
