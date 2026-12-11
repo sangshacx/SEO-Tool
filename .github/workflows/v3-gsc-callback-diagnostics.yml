@@ -1,0 +1,86 @@
+name: V3 production GSC callback diagnostics
+on:
+  push:
+    branches: [codex/v3-audit-handover]
+    paths: ['.github/workflows/v3-gsc-callback-diagnostics.yml']
+permissions:
+  contents: read
+jobs:
+  classify-callback:
+    if: github.event.head_commit.message == 'Diagnose production GSC OAuth callback'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Watch the production callback without retaining authorization data
+        shell: bash
+        run: |
+          set -eu
+          curl --fail --silent --max-time 20 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool" \
+            | jq -er '.result.canonical_deployment | select(.environment == "production" and .latest_stage.status == "success" and .deployment_trigger.metadata.commit_hash == "c866ff1e8a3da9262f79fda82e6cc99cda6558a7") | .id' > "$RUNNER_TEMP/gsc-deployment-id"
+          cat > "$RUNNER_TEMP/gsc-tail-filter.py" <<'PY'
+          import json
+          import sys
+          from urllib.parse import urlsplit
+
+          def classify(event):
+              request = event.get("event", {}).get("request") or {}
+              url = urlsplit(request.get("url", ""))
+              if url.hostname != "seo-tool-dme.pages.dev" or url.path != "/api/v2/gsc/connect/callback":
+                  return
+              for log in event.get("logs", []):
+                  for item in log.get("message", []):
+                      if not isinstance(item, str):
+                          continue
+                      try:
+                          error = json.loads(item)
+                      except ValueError:
+                          continue
+                      if not isinstance(error, dict) or error.get("message") != "GSC operation failed":
+                          continue
+                      detail = str(error.get("error", ""))
+                      if detail.startswith("Encryption key must "):
+                          reason = "invalid_encryption_key_format"
+                      elif detail.startswith("D1_"):
+                          reason = "d1_error"
+                      elif any(term in detail.lower() for term in ("fetch", "network", "timeout", "timed out")):
+                          reason = "token_exchange_transport"
+                      else:
+                          reason = "unclassified_application_error"
+                      print("gsc_callback_reason=" + reason, flush=True)
+                      return
+              status = (event.get("event", {}).get("response") or {}).get("status")
+              print("gsc_callback_http=" + (str(status) if isinstance(status, int) else "unknown"), flush=True)
+
+          buffer = ""
+          for line in sys.stdin:
+              if not buffer and not line.startswith("{"):
+                  continue
+              if len(buffer) + len(line) > 2097152:
+                  buffer = ""
+                  continue
+              buffer += line
+              try:
+                  value = json.loads(buffer)
+              except ValueError:
+                  continue
+              buffer = ""
+              if isinstance(value, dict):
+                  classify(value)
+          PY
+          echo 'Starting filtered tail. Only fixed error categories and HTTP status are emitted.'
+          set +e
+          timeout 420 npx --yes wrangler@4 pages deployment tail "$(cat "$RUNNER_TEMP/gsc-deployment-id")" \
+            --project-name seo-tool --environment production --method GET --format json 2>/dev/null \
+            | python -u "$RUNNER_TEMP/gsc-tail-filter.py"
+          statuses=("${PIPESTATUS[@]}")
+          if [ "${statuses[0]}" -ne 0 ] && [ "${statuses[0]}" -ne 124 ]; then
+            echo "Cloudflare tail unavailable (exit ${statuses[0]})."
+            exit 1
+          fi
+          exit "${statuses[1]}"
