@@ -1,0 +1,3 @@
+# V1.3 site profiles and country evidence
+
+New additive migration 0026 pending preview application. Explicit server save with optimistic revision; no silent browser import. Existing local values can be manually saved after reading revision zero. Legacy explicit request override retained. Selected-market matching requires ISO country mapping, all-device joint data with 28 successful uncapped days, latest data within seven days, exact cached DFS query/page match; no global fallback, no GSC language inference, no country click-change comparison. Mapping covers listed markets; unknown fails closed. Query rows only, no page aggregation; top 200 and Google omissions apply. No paid API or real data sync. Batch budget and concurrency improvements remain pending.

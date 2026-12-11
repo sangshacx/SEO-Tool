@@ -268,8 +268,10 @@ th[data-col]:hover{color:var(--text) !important}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>批量域名分析
     </div>
   </div>
+  <div class="nav-section"><a class="nav-item" href="/domain-intelligence.html" style="text-decoration:none">域名情报</a></div>
   <div class="sidebar-footer">
     <div class="api-status" onclick="openApiModal()"><div class="api-dot" id="api-dot"></div><span id="api-status-text">点击配置 API</span></div>
+    <p id="api-cost-status" role="status" hidden style="margin:8px 10px;color:var(--text2);font-size:11px"></p>
     <div style="margin-top:6px;padding:6px 10px;font-size:11px;color:var(--text3);display:flex;align-items:center;justify-content:space-between">
       <span id="cache-stat">缓存: 0 条</span>
       <button onclick="cacheClear()" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:11px;font-family:inherit;padding:0" title="清空所有缓存">🗑 清空</button>
@@ -425,12 +427,12 @@ th[data-col]:hover{color:var(--text) !important}
           <span style="font-size:18px">🌐</span>
           <div>
             <div style="font-size:15px;font-weight:800;letter-spacing:-.3px">批量域名分析</div>
-            <div style="font-size:12px;color:var(--text3);margin-top:2px">最多200个 · 每域名约 $0.003 · 支持缓存</div>
+            <div style="font-size:12px;color:var(--text3);margin-top:2px">最多 200 个域名 · 支持缓存 · 实时任务按实际使用计费</div>
           </div>
         </div>
         <textarea id="batch-input" placeholder="每行输入一个域名，如：&#10;example.com&#10;blog.io&#10;industry-site.net" style="width:100%;min-height:150px;font-size:13px;background:#0f1525;border:1px solid #243352;border-radius:6px;color:#e8eeff;padding:12px 14px;font-family:inherit;resize:vertical;line-height:1.8;display:block" oninput="updateBatchCnt()"></textarea>
         <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap;gap:8px">
-          <span id="batch-cnt" style="font-size:12px;color:var(--text3)">0 个域名，预计费用 $0.000</span>
+          <span id="batch-cnt" style="font-size:12px;color:var(--text3)">0 个域名</span>
           <button class="btn btn-primary" id="batch-btn" onclick="runBatch()">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>开始批量分析
           </button>
@@ -602,10 +604,43 @@ async function saveApiAndTest(){
 async function apiFetch(method,path,body){
   if(!S.login||!S.pass) throw new Error('请先在左下角配置 API 登录信息');
   const opts={method,headers:{'Content-Type':'application/json','login':S.login,'password':S.pass}};
+  const liveProxy=method==='POST'&&path.startsWith('/api/dataforseo/');
   if(body)opts.body=JSON.stringify(body);
-  const r=await fetch(path,opts);
+  let r=await fetch(path,opts);
+  if(liveProxy&&r.status===409){
+    const payload=await r.clone().json().catch(()=>null);
+    if(payload?.error?.code==='LIVE_REQUEST_CONFIRMATION_REQUIRED'){
+      const operation=path.slice('/api/dataforseo/'.length);
+      const pending=payload.meta.estimated_task_count;
+      const confirmed=window.confirm(`允许本次付费 DataForSEO 请求？\n${operation}\n预计提交 ${pending} 个任务，实际费用以返回为准。`);
+      if(!confirmed){
+        updateApiCostStatus('本次请求已取消 · $0');
+        throw new Error('已取消实时请求，本次费用 $0。');
+      }
+      r=await fetch(path,{...opts,body:JSON.stringify({allow_live_request:true,tasks:JSON.parse(opts.body)})});
+    }
+  }
+  if(liveProxy){
+    const payload=await r.json().catch(()=>null);
+    if(!r.ok||!payload){
+      const disabled=payload?.error?.code==='DATAFORSEO_DISABLED';
+      const message=disabled?'此环境的 DataForSEO 请求已停用。':`DataForSEO 请求失败（HTTP ${r.status}）。`;
+      updateApiCostStatus(message);
+      throw new Error(message);
+    }
+    const cost=typeof payload.cost==='number'&&Number.isFinite(payload.cost)?`$${payload.cost}`:'费用未返回';
+    const tasks=Number.isInteger(payload.tasks_count)?`${payload.tasks_count} 个任务`:'任务数未返回';
+    updateApiCostStatus(`最近一次请求 · ${tasks} · ${cost}`);
+    return payload;
+  }
   if(!r.ok){const t=await r.text();throw new Error(`HTTP ${r.status}: ${t.slice(0,200)}`);}
   return r.json();
+}
+
+function updateApiCostStatus(message){
+  const status=document.getElementById('api-cost-status');
+  status.textContent=message;
+  status.hidden=false;
 }
 
 function fmt(n){if(n===null||n===undefined||n==='')return'—';n=Number(n);if(isNaN(n))return'—';if(n>=1e6)return(n/1e6).toFixed(1)+'M';if(n>=1e3)return(n/1e3).toFixed(1)+'K';return String(Math.round(n));}
@@ -1643,9 +1678,8 @@ var batchData = [];
 function updateBatchCnt(){
   var lines = document.getElementById('batch-input').value.split('\n').map(function(l){return l.trim();}).filter(Boolean);
   var n = Math.min(lines.length, 200);
-  var cost = (n * 0.003).toFixed(3);
   var el = document.getElementById('batch-cnt');
-  if(el){ el.textContent = n + ' 个域名，预计费用 $' + cost; el.style.color = lines.length > 200 ? 'var(--amber)' : 'var(--text3)'; }
+  if(el){ el.textContent = n + ' 个域名'; el.style.color = lines.length > 200 ? 'var(--amber)' : 'var(--text3)'; }
 }
 
 async function runBatch(){

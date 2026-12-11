@@ -1,0 +1,3 @@
+# Backlink evidence audit
+
+Google Search Central spam policies and outbound link qualification; Ahrefs Link Intersect and Semrush Backlink Gap/Audit official references support competitor-gap, anchor, source/target and attribute checks. Our weights are uncalibrated heuristics, not equivalent to those vendors or Google. v0.2 withholds quality points and caps score for missing spam/broken rate, uses backlinks denominator for broken backlinks, recomputes legacy caches with original rows. Fee mode reads saved same-domain HTTPS entry page only, quotes limited English static text, always leaves cost unknown; no actual eligibility or payment inference. No paid API calls, no automatic record edits. Real HTMLRewriter and multilingual coverage pending.

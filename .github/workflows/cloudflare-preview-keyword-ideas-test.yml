@@ -1,0 +1,23 @@
+name: Verify Keyword Ideas without provider requests
+
+on:
+  push:
+    branches:
+      - seo-pro-v2
+    paths:
+      - .github/workflows/cloudflare-preview-keyword-ideas-test.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify-keyword-ideas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run cache and paid-consent route tests
+        run: node --import ./tests/no-network-preload.mjs --test tests/v2-market-api-validation.test.mjs
