@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Opportunity Center 的首项建议卡允许长网址和长关键词完整换行，窄屏无需依赖悬停查看截断内容。
+
 ### Verification
 
 - 在已登录的 V3 托管预览补验意大利语 Opportunity Center，确认两条建议的排序、置信度、首项证据来源及缓存重算 $0。

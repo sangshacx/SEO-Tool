@@ -606,8 +606,8 @@ jobs:
                           finishOpportunity:(index, sampleRows=5, withEvidence=false)=>{
                               const scope=pending[index].request.recommendation_scope;
                               const inputs={organic_keywords:true,top_pages:true,gsc_query_page:true};
-                              const page='https://example.com/review/';
-                              const action={page,action:'optimize',query:'membrana',query_source:'gsc_query_page',
+                              const page='https://example.com/it/applicazione-del-rivestimento-impermeabilizzante-in-poliuretano/';
+                              const action={page,action:'optimize',query:'rivestimento impermeabilizzante per tetti e terrazzi',query_source:'gsc_query_page',
                                   evidence:{position:8,impressions:280,clicks:0},scoring_inputs:inputs};
                               pending[index].resolve(new Response(JSON.stringify({ok:true,data:{
                                   recommendation_scope:scope,ready:withEvidence,
@@ -784,6 +784,17 @@ jobs:
                   page.evaluate("window.organicFixture.finishOpportunity(13, 8, true)")
                   page.wait_for_function("document.querySelector('#organic-test [data-v2-opportunity-source=top_pages] b').textContent.includes('缓存 8 行')")
                   assert "提供商总数未知" in pages_source.text_content()
+                  card=organic.locator("[data-v2-next-best-action]")
+                  for field in ("page","query"):
+                      fact=card.locator(f"[data-v2-next-best-action-{field}]")
+                      layout=fact.evaluate("""element=>{
+                          const style=getComputedStyle(element);
+                          const bounds=element.getBoundingClientRect();
+                          return {wrap:style.whiteSpace,width:bounds.width,right:bounds.right,
+                              scrollWidth:element.scrollWidth,clientWidth:element.clientWidth,viewport:innerWidth};
+                      }""")
+                      assert layout["wrap"]=="normal" and layout["width"]>0,layout
+                      assert layout["scrollWidth"]<=layout["clientWidth"]+1 and layout["right"]<=layout["viewport"]+1,layout
                   calls_before=len(page.evaluate("window.organicFixture.calls()"))
                   for selector in ["[data-v2-next-best-provenance]", "[data-v2-action-queue-body]", "[data-v2-organic-opportunities-body]"]:
                       disclosure=organic.locator(selector).locator(".v2-opportunity-evidence-details")
@@ -793,6 +804,9 @@ jobs:
                       assert "国家 ITA" in details and "2026-11-09" in details and "2026-12-06" in details
                       assert "搜索语言未知" in details and "点击 0" in details
                   assert len(page.evaluate("window.organicFixture.calls()"))==calls_before
+                  assert not errors,errors
+                  card.screenshot(path=f"/tmp/opportunity-details-{width}.png")
+                  print(f"OPPORTUNITY_DETAILS {width}x{height}: full text, disclosure, zero requests on expand, no JavaScript exceptions")
                   page.evaluate("window.organicFixture.switchSite()")
                   assert "缓存 8 行" not in pages_source.text_content()
                   assert organic.locator("[data-v2-next-best-provenance] li").count()==0
@@ -1099,6 +1113,7 @@ jobs:
             /tmp/evidence-*.png
             /tmp/organic-*.png
             /tmp/opportunities-*.png
+            /tmp/opportunity-details-*.png
             /tmp/gsc-coverage-*.png
             /tmp/gsc-export-*.png
             /tmp/dashboard-scope-*.png
