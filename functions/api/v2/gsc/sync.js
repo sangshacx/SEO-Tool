@@ -122,6 +122,9 @@ export async function onRequestPost({ request, env }) {
   }
   const datesToSync = requestedDates.filter((date) => !completedDates.has(date));
   const skippedDates = requestedDates.filter((date) => completedDates.has(date));
+  const boundedBackfill = body.bounded_backfill === true && plan.backfill_days > 1;
+  // A full seven-day window can exceed the Workers Free D1 invocation limit.
+  const batchDates = boundedBackfill ? datesToSync.slice(0, 1) : datesToSync;
 
   if (!datesToSync.length) {
     const completedAt = new Date().toISOString();
@@ -135,6 +138,7 @@ export async function onRequestPost({ request, env }) {
         requested_dates: requestedDates,
         synced_dates: [],
         skipped_dates: skippedDates,
+        ...(boundedBackfill ? { remaining_dates: [] } : {}),
         dimension_sets: plan.dimension_sets,
         row_limit_per_set: plan.row_limit_per_set,
         status: "success",
@@ -175,7 +179,7 @@ export async function onRequestPost({ request, env }) {
   let rowsWritten = 0;
 
   let halt=false;
-  for (const targetDate of datesToSync) {
+  for (const targetDate of batchDates) {
     if(halt)break;
     const dateStartedAt = new Date().toISOString();
     const dateResults = [];
@@ -306,6 +310,7 @@ export async function onRequestPost({ request, env }) {
       requested_dates: requestedDates,
       synced_dates: syncedDates,
       skipped_dates: skippedDates,
+      ...(boundedBackfill ? { remaining_dates: datesToSync.slice(batchDates.length) } : {}),
       dimension_sets: plan.dimension_sets,
       row_limit_per_set: plan.row_limit_per_set,
       status,

@@ -6,7 +6,7 @@ import { gscJson, gscMappedError, requireGscAccess } from "../../../../../src/v2
 
 function finishUrl(redirectUri, state, code) {
   const origin = new URL(redirectUri).origin;
-  const url = new URL("/", origin);
+  const url = new URL("/v2", origin);
   url.searchParams.set("gsc", state);
   if (code) url.searchParams.set("code", code);
   url.hash = "settings";

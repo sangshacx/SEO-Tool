@@ -153,6 +153,44 @@ async function jsonFetch(fetchImpl, url, options = {}) {
   return payload;
 }
 
+export async function runGscPerformanceSync(fetchImpl, request, isCurrent) {
+  const post = (data) => jsonFetch(fetchImpl, SYNC_ENDPOINT, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  if (request.backfill_days === 1) return post(request);
+
+  const payload = await post({ ...request, bounded_backfill: true });
+  const data = payload.data;
+  if (data.status !== "success") return payload;
+  for (const targetDate of data.remaining_dates) {
+    if (!isCurrent()) break;
+    let next;
+    try {
+      next = (await post({
+        ...request,
+        backfill_days: 1,
+        target_date: targetDate,
+        expected_property: data.property,
+      })).data;
+    } catch (error) {
+      data.status = "partial";
+      data.errors = [{ target_date: targetDate, code: error.code, message: error.message }];
+      break;
+    }
+    data.synced_dates.push(...(next.synced_dates ?? []));
+    data.skipped_dates.push(...(next.skipped_dates ?? []));
+    data.truncated_partitions.push(...(next.truncated_partitions ?? []));
+    if (next.status !== "success") {
+      data.status = "partial";
+      data.errors = next.errors;
+      break;
+    }
+  }
+  return payload;
+}
+
 function actionBadge(documentLike, action = {}) {
   const badge = documentLike.createElement("span");
   badge.className = "v2-organic-action";
@@ -615,16 +653,12 @@ export function mountGscPerformanceTab({
       "info",
     );
     try {
-      const payload = await jsonFetch(fetchImpl, SYNC_ENDPOINT, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          site_domain: domain,
-          dimension_sets: ["query", "page", "query_page", ...(section.querySelector("[data-v2-gsc-market-sync]")?.checked?["query_page_country_device"]:[])],
-          row_limit_per_set: multiDay ? 1000 : 2500,
-          backfill_days: backfillDays,
-        }),
-      });
+      const payload = await runGscPerformanceSync(fetchImpl, {
+        site_domain: domain,
+        dimension_sets: ["query", "page", "query_page", ...(section.querySelector("[data-v2-gsc-market-sync]")?.checked?["query_page_country_device"]:[])],
+        row_limit_per_set: multiDay ? 1000 : 2500,
+        backfill_days: backfillDays,
+      }, currentSite);
       if (!currentSite()) return;
       loadedKey = null;
       connection = null;
@@ -633,7 +667,16 @@ export function mountGscPerformanceTab({
       const truncated = payload.data?.truncated_partitions ?? [];
       const syncedDates = payload.data?.synced_dates ?? [];
       const skippedDates = payload.data?.skipped_dates ?? [];
-      if(payload.data?.status!=="success"){panelStatus("部分同步失败，请检查历史同步中心后重试。","warning");}
+      if (payload.data?.status !== "success") {
+        const failure = payload.data?.errors?.[0];
+        const details = [failure?.target_date, failure?.message].filter(Boolean).join(" · ");
+        panelStatus(
+          "GSC 同步已停止。有分区写入 " + syncedDates.length + " 个日期，跳过 " + skippedDates.length +
+          " 个已完成日期；" + truncated.length + " 个分区达到行数上限。请检查历史同步中心后重试。" +
+          (details ? " " + details : ""),
+          "warning",
+        );
+      }
       else if (truncated.length) {
         panelStatus(
           "GSC 已同步 " + syncedDates.length + " 个日期，跳过 " + skippedDates.length +
