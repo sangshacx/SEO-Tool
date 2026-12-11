@@ -3,7 +3,9 @@
 ## Opportunity Center 窄屏可读性
 
 - 首项建议卡完整显示页面网址和推荐查询。[隔离 Chromium 回归](https://github.com/sangshacx/SEO-Tool/actions/runs/48690967167) 使用长网址和长意大利语查询，390×844、768×1024、1440×900 均通过完整文本、证据展开、展开时零新增请求和无 JavaScript 异常检查，并保存各尺寸截图。全仓断网测试 760/760；独立浏览器诊断在 390 和 1440 像素未发现初始化异常或静态资源加载失败。
-- [Cloudflare 只读预检](https://github.com/sangshacx/SEO-Tool/actions/runs/48690967193/attempts/2) 确认修复提交 `8cf4aa3` 已发布到[独立托管预览](https://61b95b0e.seo-tool-dme.pages.dev/v2.html)。两市场只读复算与全站 GSC 一致性检查通过。托管浏览器连接超时，登录后的移动端真实数据布局和控制台仍待复核。
+- [Cloudflare 只读预检](https://github.com/sangshacx/SEO-Tool/actions/runs/48690967193/attempts/2) 确认修复提交 `8cf4aa3` 已发布到[独立托管预览](https://61b95b0e.seo-tool-dme.pages.dev/v2.html)。两市场只读复算与全站 GSC 一致性检查通过。
+- 登录后用约 619 像素窗格及 150% 页面缩放模拟约 410 CSS 像素宽度，校验意大利语真实缓存。长网址和关键词完整换行，首项证据可收起和再次展开，来源、缓存时间和排名完整。页面显示上次缓存重算 $0，验收后恢复 100%。页面整体仍可横向滚动，已核验的建议卡无需横向滚动。未检查托管控制台或实体手机。
+- GitHub 比对确认 `seo-pro-v3@1e41b5c` 相对于共同祖先 `07f08324` 没有文件差异。审计分支差异共 13 个文件，包括机会建议卡样式、隔离浏览器测试、只读缓存核验和交接文档，无迁移或业务 API 改动。
 
 ## 2026-12-11：Opportunity Center 登录后真实缓存验收
 
