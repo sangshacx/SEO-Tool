@@ -2,7 +2,7 @@
 
 ## 2026-12-12 GSC 单站同步额度候选
 
-[草稿 PR #16](https://github.com/sangshacx/SEO-Tool/pull/16) 基于 PR #15，将单站每日同步尝试上限由 60 调至 90，保留全工具 120 的上限和串行分批。全仓测试 765/765，[隔离预览验证](https://github.com/sangshacx/SEO-Tool/actions/runs/48832036110)通过。浏览器登录后看到了 GSC Performance 与历史同步中心。预览未登记站点，实际同步未运行，生产发布待批准。
+[草稿 PR #16](https://github.com/sangshacx/SEO-Tool/pull/16) 基于 PR #15，将单站每日同步尝试上限由 60 调至 90，保留全工具 120 的上限和串行分批。全仓测试 765/765，[隔离预览验证](https://github.com/sangshacx/SEO-Tool/actions/runs/48832036110)通过。浏览器登录后看到了 GSC Performance 与历史同步中心。在已登录的 [90 次额度预览](https://068ac4a3.seo-tool-dme.pages.dev/v2#website)核对真实站点的 90/120 上限，实测七日回填同步 2 个日期并跳过 5 个，预览覆盖由 7/28 增至 9/28，机会中心同步显示 9/28。美国英语建议使用 14 行缓存输入，费用 $0。真实 Google OAuth 回跳仍待发布后验收，生产同步仍受原日额度约束。 生产发布待批准。
 
 ## 2026-12-11 生产历史同步与 GSC 修复
 

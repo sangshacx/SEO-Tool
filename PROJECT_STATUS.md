@@ -1,5 +1,7 @@
 # SEO-Tool V3 项目状态
 
+在已登录的 [90 次额度预览](https://068ac4a3.seo-tool-dme.pages.dev/v2#website)核对真实站点的 90/120 上限，实测七日回填同步 2 个日期并跳过 5 个，预览覆盖由 7/28 增至 9/28，机会中心同步显示 9/28。美国英语建议使用 14 行缓存输入，费用 $0。真实 Google OAuth 回跳仍待发布后验收，生产同步仍受原日额度约束。
+
 生产 GSC 的 2026-11-11 至 2026-12-08 窗口已从 8/28 补至 20/28 天，60/84 个基础分区，未显示截断。站点当天额度达 60/60，下一次重置为香港时间 2026-12-12 08:00；固定窗口还缺 8 天。全站 GSC 的 $0 缓存复算评估 200 个页面，产生 25 个有效候选（展示 5 个），首项 Improve CTR 的证据为全站 GSC 页面汇总，搜索语言、市场及业务相关性仍有局限。
 
 七日回填和授权跳转已在[草稿 PR #15](https://github.com/sangshacx/SEO-Tool/pull/15)修复。全仓离线回归 765/765，同一修复提交 `8e391dd` 已通过 [GitHub Actions](https://github.com/sangshacx/SEO-Tool/actions/runs/48785953147) 并部署至[隔离预览](https://a683e59a.seo-tool-dme.pages.dev/v2#settings)。CI 核对预览和生产的 D1、KV 绑定分别隔离，匿名页面和站点 API 均受 Cloudflare Access 保护。托管预览需有效的 Access 登录会话，真实 Google 授权回调仍待验收。 生产上线待批准。
