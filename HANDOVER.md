@@ -6,6 +6,10 @@
 - 候选 `45f1b4f` 经 [PR #13](https://github.com/sangshacx/SEO-Tool/pull/13) 合并为 `main@c866ff1`，两提交没有文件差异。[生产发布后只读核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48726515148) 确认 Cloudflare Pages 生产部署成功，页面和站点 API 均向匿名请求返回 Cloudflare Access 登录跳转。上一成功部署 `f397e76` 可用于代码回滚。
 - 生产站点和数据验收见下节。
 
+## 2026-12-11 生产 GSC 配置核对
+
+[Cloudflare 只读核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48733539886)只检查指定绑定名称。生产项目和当前正式部署均缺少 `GOOGLE_OAUTH_CLIENT_ID`、`GOOGLE_OAUTH_CLIENT_SECRET`、`GSC_TOKEN_ENCRYPTION_KEY`。预览项目配置含这三项。两环境均未配置可选的 `GOOGLE_OAUTH_REDIRECT_URI`，应用默认使用请求来源的 `/api/v2/gsc/connect/callback`。生产 GSC 仍须配置生产凭据、完成 Google 授权与站点属性映射，才能同步并验收真实建议。此核查无生产写入或付费请求。
+
 ## 2026-12-11 生产站点登记与两市场检查
 
 经项目所有者批准，已通过生产网站管理登记 `great-ocean-waterproof.com`（Great Ocean Waterproof），默认市场为美国英语。登录后在 578×821 视口验收美国英语和意大利语。Opportunity Center 两次只读取缓存并显示 $0，Organic Keywords 和 Top Pages 均显示缺少缓存，GSC 显示无 D1 数据。因缺少证据，生产建议及其逐条依据尚无法验收。下一步先核对生产 GSC 属性绑定及可复用快照，任何生产回填须单独批准。
