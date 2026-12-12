@@ -1,5 +1,11 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-12 GSC 56 天与前一期对比验收
+
+生产 GSC 已完成 2026-10-15 至 2026-12-09 的 56 天历史回填。四批各 21 个基础分区，累计 168/168、56/56 天，缺失、待重试和行数截断均为 0。当天单站用量 84/90，剩余 6。本次仅用标准 GSC 基础维度，DataForSEO 费用 $0。
+
+在生产 GSC Performance 的 Pages 和 Queries 分别确认近期 28/28 天、前一比较期 28/28 天，页面显示完整比较窗口可用。历史同步完成时进度已更新，当前打开的明细视图需切换页签才重新读 D1。历史计划、GSC 数据接口和界面回归 10/10。
+
 ## 2026-12-12 GSC 生产发布与 28 天验收
 
 [PR #16](https://github.com/sangshacx/SEO-Tool/pull/16) 先进入 [PR #15](https://github.com/sangshacx/SEO-Tool/pull/15)，合并至 `main@3992c25`。文件与 765 项测试通过的预览版本一致。[生产只读核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48839340376)确认正式提交已生效、D1/KV 环境隔离及 Cloudflare Access 保护。生产 GSC 查询预算显示单站 90、全工具 120。
