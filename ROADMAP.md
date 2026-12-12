@@ -1,5 +1,7 @@
 # SEO-Tool V3 路线图
 
+- 合并候选的站点列表仍返回 HTTP 500，待查预览运行日志并复测。Top Pages 与 Position Changes 的真实缓存对账待完成。
+
 - 域名情报导出和来源已完成离线及托管页面验收，草稿 PR #21 待审。真实 RDAP、DNS 和 Wayback 数据对账仍待验。
 
 - 内容简报模板状态和 Markdown 市场范围已验收，草稿 PR #20 依赖 PR #18 的内容计划导出修复。

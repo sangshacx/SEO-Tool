@@ -1,5 +1,7 @@
 # SEO-Tool V3 项目状态
 
+生产意大利语与预览美国英语的 Top Pages 和 Position Changes 都无兼容缓存，14 项离线定向测试通过。真实行的排序、分页和导出对账待缓存。PR #20 依赖 #18，PR #19、#21、#22 可独立评审。五项改动的候选提交 a9e99ca 通过 773 项离线测试暨两种尺寸的技术 CSV 浏览器下载回归，无数据库迁移。#22 增加首次站点列表连接异常重试和错误提示。只读诊断页返回 HTTP 200 与一个站点，候选工作台的请求仍返回 HTTP 500，站点选择器禁用。CI 授权浏览器探针缺少 Access 服务凭据。仍待核对预览运行日志以及登录后站点读取。未执行付费查询、GSC 同步或生产发布。 [草稿 PR #22](https://github.com/sangshacx/SEO-Tool/pull/22) · [候选预览](https://f477bf1e.seo-tool-dme.pages.dev/v2#sites) · [CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48968391359)
+
 域名情报展示每条结果的 UTC 查询时间，说明 Google Public DNS 与 Cloudflare DNS 的回退路径。CSV 保留负的到期剩余天数为数字，新增 Wayback 来源和快照状态，缺失或无效时间留空。桌面 1440×900 与移动 390×844 的离线 Chromium 用模拟响应验证页面、实际下载并读回 CSV。登录隔离预览核对页面、DNS 说明与空结果时导出禁用。精确提交 768 项离线测试通过，CI 核实预览绑定隔离。未对真实域名发起 RDAP、DNS 或 Wayback 查询，未执行 GSC 同步或 DataForSEO 请求，未部署生产。 [草稿 PR #21](https://github.com/sangshacx/SEO-Tool/pull/21) · [隔离预览](https://996f50ce.seo-tool-dme.pages.dev/domain-intelligence.html) · [验收 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48943598478)
 
 内容计划按当前简报模板显示逐行生成状态、操作和简报数。单独导出的 Markdown 补充网站、国家代码和市场语言，并验证当前市场。以隔离 fixture 在 1440×900 和 390×844 实际切换模板，下载并读回 Markdown。登录托管隔离预览确认模板入口和空计划导出状态，含关键词的交互以离线浏览器测试完成。精确提交 769 项离线测试通过，CI 确认 D1/KV 隔离和匿名访问保护。PR #20 基于 PR #18 的分支。未调用 DataForSEO、未同步 GSC、未部署生产。 [草稿 PR #20](https://github.com/sangshacx/SEO-Tool/pull/20) · [隔离预览](https://787dabad.seo-tool-dme.pages.dev/v2#keywords) · [验收 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48942012124)
