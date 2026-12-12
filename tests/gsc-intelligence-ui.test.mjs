@@ -77,3 +77,74 @@ test("GSC Performance stops bounded backfill on a failed date and retains confir
   assert.equal(payload.data.truncated_partitions.length, 1);
   assert.equal(payload.data.errors[0].message, "Daily application query budget exhausted.");
 });
+
+
+test("History sync refreshes the open GSC report after a partition is saved", async (ctx) => {
+  const { mountGscPerformanceTab } = await import("../public/v2-gsc-intelligence-ui.js");
+  const controls = new Map();
+  const element = () => ({
+    dataset: {},
+    handlers: {},
+    addEventListener(type, listener) { this.handlers[type] = listener; },
+    replaceChildren() {},
+    append() {},
+  });
+  const section = {
+    querySelector(selector) {
+      if (!controls.has(selector)) controls.set(selector, element());
+      return controls.get(selector);
+    },
+    querySelectorAll() { return []; },
+  };
+  const originalDocument = globalThis.document;
+  globalThis.document = { createElement: element };
+  ctx.after(() => {
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+  });
+
+  const control = name => section.querySelector("[data-v2-gsc-" + name + "]");
+  for (const [name, value] of [
+    ["history-days", "56"], ["history-limit", "2500"], ["history-size", "7"],
+    ["performance-days", "28"],
+  ]) control(name).value = value;
+  const domain = "example.com";
+  const property = "sc-domain:" + domain;
+  let saved = false;
+  const requests = [];
+  mountGscPerformanceTab({
+    section,
+    target: { ...element(), value: domain },
+    context: { get: () => ({ domain }) },
+    async fetchImpl(url, options) {
+      const route = url.split("?")[0].split("/").at(-1);
+      requests.push(route);
+      if (route === "status") return Response.json({ ok: true, data: { connected: true } });
+      if (route === "history-plan") return Response.json({ ok: true, data: {
+        property,
+        budget: { busy: false },
+        next_batch: saved ? [] : [{ target_date: "2026-10-15", dimension_set: "page", row_limit_per_set: 2500 }],
+      } });
+      if (route === "sync") {
+        assert.equal(JSON.parse(options.body).expected_property, property);
+        saved = true;
+        return Response.json({ ok: true, data: { status: "success" } });
+      }
+      assert.equal(route, "intelligence");
+      return Response.json({ ok: true, data: {
+        site_domain: domain, view: "queries", latest_date: "2026-12-09", rows: [],
+        summary: { comparison_complete: saved },
+      } });
+    },
+  });
+
+  section.querySelector('[data-v2-organic-tab="gsc"]').handlers.click();
+  await new Promise(setImmediate);
+  assert.notEqual(control("performance-comparison").textContent, "Full comparison available");
+
+  await control("history-plan").handlers.click();
+  await control("history-next").handlers.click();
+  assert.deepEqual(requests, ["status", "intelligence", "history-plan", "sync", "history-plan", "intelligence"]);
+  assert.match(control("history-status").textContent, /本批完成 1 个分区/);
+  assert.equal(control("performance-comparison").textContent, "Full comparison available");
+});

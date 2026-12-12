@@ -630,6 +630,9 @@ export function mountGscPerformanceTab({
     finally{
       historyBusy=false;historyCheck.disabled=false;sync.disabled=false;backfill.disabled=false;
       if(id===historyGeneration){await loadHistory();if(historyStatus)historyStatus.textContent="本批完成 "+completed+" 个分区。"+(failure?" 已停止："+failure:" 继续前请检查剩余进度。");}
+      if (completed > 0 && !signal?.aborted && domain === ownDomain() && isOwnSite()) {
+        await load({ force: true });
+      }
     }
   };
   for(const n of [historyDays,historyLimit,historyJoint,historySize])n?.addEventListener("change",invalidateHistory,{signal});
