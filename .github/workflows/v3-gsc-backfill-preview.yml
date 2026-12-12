@@ -7,26 +7,34 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify Domain Intelligence export in isolated preview'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify combined release candidate in isolated preview'
     runs-on: ubuntu-latest
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 8b34d89498ead0f171e4ffff73df9c200ee831d8
+          ref: 77f4e4e826f54160b9ba4b5afd06f24e05144b1f
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
       - name: Run all offline tests on the exact patch
         run: node --import ./tests/no-network-preload.mjs --test 'tests/*.test.mjs'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify technical evidence download on the exact release candidate
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          python scripts/test-technical-cache-download.py
       - name: Verify isolated bindings, deploy the exact preview and check access
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
-          PREVIEW_BRANCH: codex/domain-intelligence-export-evidence
-          PATCH_SHA: 8b34d89498ead0f171e4ffff73df9c200ee831d8
+          PREVIEW_BRANCH: codex/release-candidate-18-21
+          PATCH_SHA: 77f4e4e826f54160b9ba4b5afd06f24e05144b1f
         run: |
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
