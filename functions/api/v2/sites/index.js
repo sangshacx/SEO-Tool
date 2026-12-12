@@ -139,7 +139,13 @@ export async function onRequestGet({ request, env }) {
       : await STORAGE.listSiteProfiles(env.DB);
     return success(data);
   } catch (error) {
-    return mappedError(error);
+    const message = String(error?.message ?? "");
+    const kind = /no such table|no such column/i.test(message) ? "SCHEMA"
+      : /overload|temporar|busy|timeout|connection|connection reset|network|unavailable|internal error/i.test(message) ? "TRANSIENT"
+      : /limit|quota|exceed|too many|denied/i.test(message) ? "LIMIT"
+      : /D1|SQLITE/i.test(message) ? "D1_OTHER"
+      : error instanceof TypeError ? "TYPE" : "OTHER";
+    return failure("PREVIEW_SITE_" + kind, "Preview diagnostic category.", 500);
   }
 }
 
