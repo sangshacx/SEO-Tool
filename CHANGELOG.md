@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-12 D1 读取额度识别
+
+预览只读诊断定位到 D1 免费层每日行读取额度已耗尽，独立于 GSC 同步额度。PR #22 识别 Cloudflare 的明确错误并返回 503 与稳定错误码，工作台提示 UTC 00:00（香港时间 08:00）重置后再试。耗尽情况下，合并候选 f8cbd58 的登录预览已显示提示，站点选择器禁用。775 项离线测试通过，包括同一响应下无重试或写入的回归。耗尽后的恢复验收仍需在额度重置后检查。未改变套餐或额度，未发起 GSC 同步或 DataForSEO 请求，未发布生产。 [PR #22](https://github.com/sangshacx/SEO-Tool/pull/22) · [候选预览](https://81736945.seo-tool-dme.pages.dev/v2#sites) · [CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48985774595)
+
 ## 2026-12-12 预览站点故障诊断
 
 候选预览精确部署的 Cloudflare Functions 实时日志捕获 4 次站点列表 GET：3 次工作台请求由站点接口捕获为 SITE_PROFILE_OPERATION_FAILED（HTTP 500），1 次直接请求为 HTTP 200。隔离诊断预览将工作台返回的错误归入 PREVIEW_SITE_LIMIT（底层错误包含限制、额度超出或拒绝类关键词），尚未识别具体限制。站点读取路径不会调用 GSC 或 DataForSEO，也未写生产数据库。诊断分支 d74e670 通过 773 项离线测试，保留独立部署。候选版暂缓发布。另有既有 Cloudflare 只读预检在预览 D1 查询时返回 400，尚未证明与此故障同源。 [运行日志](https://github.com/sangshacx/SEO-Tool/actions/runs/48984341958) · [诊断 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48984746861)
