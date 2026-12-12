@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Check site-profile reads from a diagnostic preview page'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify site profile load recovery in combined candidate'
     runs-on: ubuntu-latest
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 786a1816c0e8e996b025bc9ed20aea7b8bb98138
+          ref: a9e99caef3a10c3bf02d09a2d8a5f5a58d8cda4f
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -33,8 +33,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
-          PREVIEW_BRANCH: codex/site-profile-preview-diagnostics
-          PATCH_SHA: 786a1816c0e8e996b025bc9ed20aea7b8bb98138
+          PREVIEW_BRANCH: codex/release-candidate-18-21
+          PATCH_SHA: a9e99caef3a10c3bf02d09a2d8a5f5a58d8cda4f
         run: |
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
@@ -60,7 +60,7 @@ jobs:
             host="$(preview_url)"
           fi
           [[ "$host" =~ ^https://[a-z0-9-]+[.]seo-tool-dme[.]pages[.]dev$ ]]
-          for route in /v2 /api/v2/sites /preview-site-profile-diagnostics.html; do
+          for route in /v2 /api/v2/sites; do
             read -r status target <<< "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "$host$route")"
             [[ "$status" == 302 && "$target" =~ ^https://[a-z0-9-]+[.]cloudflareaccess[.]com/ ]]
           done
