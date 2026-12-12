@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/v3-browser-diagnostics.yml"
       - "tests/browser-module-parity.test.mjs"
+      - "scripts/test-technical-cache-download.py"
       - "public/**"
       - "src/v2/intelligence/**"
       - "src/v2/organic/**"
@@ -29,6 +30,8 @@ jobs:
       - name: Verify public modules match reviewed source
         run: |
           node --test tests/browser-module-parity.test.mjs
+      - name: Verify technical cache report CSV download in Chromium
+        run: python scripts/test-technical-cache-download.py
       - name: Reproduce workspace initialization in Chromium, with network calls isolated
         shell: bash
         run: |
