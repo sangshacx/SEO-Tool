@@ -1,5 +1,7 @@
 # SEO-Tool V3 项目状态
 
+[PR #17](https://github.com/sangshacx/SEO-Tool/pull/17) 经批准合并发布为 `main@d7e20d1`。历史同步写入后，当前 GSC 报告自动重新读取 D1。正式提交与 766 项测试通过的候选文件完全一致。[生产核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48928284750)确认正式版本已上线、D1/KV 隔离和 Cloudflare Access 保护有效。自动刷新交互已在预览通过，生产本轮未运行额外回填或付费请求。
+
 [草稿 PR #17](https://github.com/sangshacx/SEO-Tool/pull/17) 修复历史同步完成后当前 GSC 查询或页面报告仍显示旧数据的问题。预览回归 766/766，未触发 DataForSEO 付费请求。
 
 [隔离预览](https://da27f95d.seo-tool-dme.pages.dev/v2#website) 使用已连接站点完成 7 个基础分区。未切换 Queries 页签，报告自动从 9/28 更新为 12/28、最新日期从 12-08 更新为 12-09。历史计划的 11/28 表示三种基础维度均完成的日期。默认桌面视口 1265×720 无浏览器错误，390 像素预设下可读且页面无横向溢出。[CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48927032331)确认预览与生产隔离。生产发布待批准。

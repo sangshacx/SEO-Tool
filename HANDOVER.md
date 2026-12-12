@@ -1,5 +1,9 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-12 GSC 报告自动刷新正式发布
+
+[PR #17](https://github.com/sangshacx/SEO-Tool/pull/17) 经批准合并发布为 `main@d7e20d1`。历史同步写入后，当前 GSC 报告自动重新读取 D1。正式提交与 766 项测试通过的候选文件完全一致。[生产核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48928284750)确认正式版本已上线、D1/KV 隔离和 Cloudflare Access 保护有效。自动刷新交互已在预览通过，生产本轮未运行额外回填或付费请求。
+
 ## 2026-12-12 历史同步后报告自动刷新
 
 [草稿 PR #17](https://github.com/sangshacx/SEO-Tool/pull/17) 修复历史同步完成后当前 GSC 查询或页面报告仍显示旧数据的问题。预览回归 766/766，未触发 DataForSEO 付费请求。
