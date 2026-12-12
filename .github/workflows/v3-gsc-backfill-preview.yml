@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify combined release candidate in isolated preview'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Diagnose candidate site-profile reads in authenticated preview'
     runs-on: ubuntu-latest
     timeout-minutes: 9
     steps:
@@ -29,6 +29,7 @@ jobs:
           python -m playwright install --with-deps chromium
           python scripts/test-technical-cache-download.py
       - name: Verify isolated bindings, deploy the exact preview and check access
+        id: preview
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -65,3 +66,65 @@ jobs:
             [[ "$status" == 302 && "$target" =~ ^https://[a-z0-9-]+[.]cloudflareaccess[.]com/ ]]
           done
           printf 'Anonymous preview routes are protected: %s/v2\n' "$host"
+          echo "host=$host" >> "$GITHUB_OUTPUT"
+      - name: Check authenticated same-origin site-profile request
+        env:
+          PREVIEW_HOST: ${{ steps.preview.outputs.host }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          from urllib.parse import urlsplit
+          from playwright.sync_api import sync_playwright
+
+          host = os.environ["PREVIEW_HOST"]
+          assert re.fullmatch(r"https://[a-z0-9-]+[.]seo-tool-dme[.]pages[.]dev", host)
+          credentials = {
+              "CF-Access-Client-Id": os.environ.get("CF_ACCESS_CLIENT_ID", ""),
+              "CF-Access-Client-Secret": os.environ.get("CF_ACCESS_CLIENT_SECRET", ""),
+          }
+          if not all(credentials.values()):
+              print("SITE_PROFILE_BROWSER_CHECK skipped: Access service credentials unavailable")
+              raise SystemExit(0)
+
+          api = host + "/api/v2/sites"
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch()
+              page = browser.new_page()
+              def preview_read(route):
+                  request = route.request
+                  if request.method != "GET" or not request.url.startswith(host + "/"):
+                      route.abort()
+                      return
+                  path = urlsplit(request.url).path
+                  if path.startswith("/api/") and path != "/api/v2/sites":
+                      route.fulfill(status=403, json={"ok": False})
+                      return
+                  response = route.fetch(headers={**request.all_headers(), **credentials}, max_redirects=0, timeout=15000)
+                  if request.url == api or path == "/v2":
+                      status, content_type = response.status, response.headers.get("content-type", "").split(";")[0]
+                      if request.url == api:
+                          try:
+                              data = response.json()
+                          except ValueError:
+                              data = {}
+                          profiles = data.get("data")
+                          code = data.get("error", {}).get("code", "")
+                          code = code if isinstance(code, str) and re.fullmatch(r"[A-Z0-9_]+", code) else ""
+                          print("SITE_PROFILE_BROWSER_CHECK", status, content_type, "count", len(profiles) if isinstance(profiles, list) else None, "code", code)
+                      else:
+                          print("SITE_PROFILE_PREVIEW_PAGE", status, content_type)
+                  route.fulfill(response=response)
+              page.route("**/*", preview_read)
+              try:
+                  page.goto(host + "/v2#sites", wait_until="networkidle", timeout=25000)
+                  select = page.get_by_role("combobox", name="当前网站")
+                  if select.count():
+                      print("SITE_PROFILE_SELECTION enabled=", select.is_enabled(), "options=", select.get_by_role("option").count())
+                  else:
+                      print("SITE_PROFILE_SELECTION not available")
+              finally:
+                  browser.close()
+          PY
