@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-12 内容简报模板与市场范围
+
+- 内容计划按当前简报模板显示逐行生成状态、操作和简报数。单独导出的 Markdown 补充网站、国家代码和市场语言，并验证当前市场。以隔离 fixture 在 1440×900 和 390×844 实际切换模板，下载并读回 Markdown。登录托管隔离预览确认模板入口和空计划导出状态，含关键词的交互以离线浏览器测试完成。精确提交 769 项离线测试通过，CI 确认 D1/KV 隔离和匿名访问保护。PR #20 基于 PR #18 的分支。未调用 DataForSEO、未同步 GSC、未部署生产。 [草稿 PR #20](https://github.com/sangshacx/SEO-Tool/pull/20) · [隔离预览](https://787dabad.seo-tool-dme.pages.dev/v2#keywords) · [验收 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48942012124)
+
 ## 2026-12-12 技术诊断逐行原因
 
 - 批量技术诊断现在在每个 URL 的结果行解释缓存缺失和读取失败原因。登录隔离预览后，用两个真实站内 URL 确认均显示 24 小时内无可用检查缓存，未知索引和抓取字段留空。GSC 属性未匹配提示及 CSV 下载通过 1440×900 和 390×844 的隔离 Chromium 回归。PR 精确提交 766 项离线测试全通过。未执行 GSC 同步、Google 实时检查或 DataForSEO 请求。生产 CSV 实际文件与正向缓存仍待核对。 [草稿 PR #19](https://github.com/sangshacx/SEO-Tool/pull/19) · [隔离预览](https://48b24e80.seo-tool-dme.pages.dev/v2#website) · [浏览器 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48939297026) · [预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48939347852)
