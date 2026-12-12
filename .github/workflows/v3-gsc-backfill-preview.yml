@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify Content Brief template and market in isolated preview'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify Domain Intelligence export in isolated preview'
     runs-on: ubuntu-latest
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 269d2a844b7b8c60c155cd1d829b49ac30cea230
+          ref: 8b34d89498ead0f171e4ffff73df9c200ee831d8
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -25,8 +25,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
-          PREVIEW_BRANCH: codex/content-brief-template-context
-          PATCH_SHA: 269d2a844b7b8c60c155cd1d829b49ac30cea230
+          PREVIEW_BRANCH: codex/domain-intelligence-export-evidence
+          PATCH_SHA: 8b34d89498ead0f171e4ffff73df9c200ee831d8
         run: |
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
