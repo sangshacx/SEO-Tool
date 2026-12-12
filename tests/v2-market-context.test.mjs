@@ -266,3 +266,36 @@ test("profile import posts the exact envelope to the relative zero-cost endpoint
   assert.equal(calls[0][1].method, "POST");
   assert.deepEqual(JSON.parse(calls[0][1].body), envelope);
 });
+
+
+test("initial site list retries a transient connection failure without writing profiles", async () => {
+  const seen = [];
+  const result = await loadSiteProfilesD1First({
+    storage: storage({}), catalog,
+    fetchImpl: async (_url, init = {}) => {
+      seen.push(init.method || "GET");
+      if (seen.length === 1) throw new TypeError("offline");
+      return jsonResponse({ ok: true, data: [{domain: "site.example"}] });
+    },
+  });
+  assert.deepEqual(seen, ["GET", "GET"]);
+  assert.equal(result.source, "d1");
+  assert.equal(result.profiles[0].domain, "site.example");
+  assert.equal(result.warning, "");
+});
+
+test("a denied site list requests sign-in without retrying or implying local data exists", async () => {
+  let requests = 0;
+  const result = await loadSiteProfilesD1First({
+    storage: storage({}), catalog,
+    fetchImpl: async () => {
+      requests++;
+      return jsonResponse({ ok: false, error: { code: "ACCESS_AUTHENTICATION_REQUIRED" } }, 401);
+    },
+  });
+  assert.equal(requests, 1);
+  assert.deepEqual(result.profiles, []);
+  assert.equal(result.source, "local-fallback");
+  assert.match(result.warning, /重新登录/);
+  assert.doesNotMatch(result.warning, /正在使用本机资料/);
+});
