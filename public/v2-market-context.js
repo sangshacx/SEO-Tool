@@ -198,18 +198,39 @@ function normalizeLocalProfiles(storage, catalog) {
 
 async function readJson(response) {
   const body = await response.json().catch(() => ({}));
-  if (!response.ok || !body.ok) throw new Error(body?.error?.message || "SITE_PROFILE_SYNC_FAILED");
+  if (!response.ok || !body.ok) {
+    throw Object.assign(new Error(body?.error?.message || "SITE_PROFILE_SYNC_FAILED"), { code: body?.error?.code });
+  }
   return body.data;
+}
+
+async function requestSiteProfiles(fetchImpl) {
+  const options = { headers: { accept: "application/json" }, cache: "no-store" };
+  try {
+    return await fetchImpl(SITES_URL, options);
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    return fetchImpl(SITES_URL, options);
+  }
 }
 
 export async function loadSiteProfilesD1First({ fetchImpl = fetch, storage, catalog }) {
   const localProfiles = normalizeLocalProfiles(storage, catalog);
+  let response;
   let serverProfiles;
   try {
-    serverProfiles = await readJson(await fetchImpl(SITES_URL, { headers: { accept: "application/json" } }));
+    response = await requestSiteProfiles(fetchImpl);
+    serverProfiles = await readJson(response);
     if (!Array.isArray(serverProfiles)) throw new Error("INVALID_SITE_PROFILE_RESPONSE");
-  } catch {
-    return { profiles: localProfiles, source: "local-fallback", warning: "网站配置暂时未同步；当前仅使用本机临时资料。" };
+  } catch (error) {
+    const detail = error?.code === "SITE_PROFILE_READ_LIMIT" ? "数据库今日读取额度已用完。请在 UTC 00:00 重置后再试。"
+      : response?.status === 401 ? "请重新登录后刷新页面。"
+      : response?.status === 403 ? "当前请求无权读取站点。"
+      : !response ? "连接失败，请刷新页面重试。"
+      : !response.ok ? "服务器返回 HTTP " + response.status + "，请刷新页面重试。"
+      : "返回的网站列表格式无法识别，请刷新页面重试。";
+    const fallback = localProfiles.length ? "正在使用本机资料。" : "本机没有可用的网站资料。";
+    return { profiles: localProfiles, source: "local-fallback", warning: "网站配置暂时未同步。" + detail + fallback };
   }
   if (serverProfiles.length) return { profiles: serverProfiles, source: "d1", warning: "" };
   if (storage?.getItem(MIGRATION_KEY) === "complete" || !localProfiles.length) return { profiles: [], source: "d1", warning: "" };

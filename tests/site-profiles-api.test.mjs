@@ -55,6 +55,17 @@ async function handlers(storage) {
 
 async function payload(response) { return response.json(); }
 
+test("GET distinguishes a daily D1 read limit from an unexpected failure", async () => {
+  const api = await handlers({
+    async listSiteProfiles() { throw new Error("D1_ERROR: Your account has exceeded D1's free tier daily row read limit."); },
+  });
+  const response = await api.onRequestGet({ request: request("GET"), env: { DB: {} } });
+  assert.equal(response.status, 503);
+  const body = await payload(response);
+  assert.equal(body.error.code, "SITE_PROFILE_READ_LIMIT");
+  assert.doesNotMatch(body.error.message, /account|free tier/i);
+});
+
 test("GET lists profiles and export preserves the versioned storage envelope", async () => {
   const fixture = memoryStorage([{ domain: "example.com", competitors: [] }]);
   const api = await handlers(fixture.storage);
