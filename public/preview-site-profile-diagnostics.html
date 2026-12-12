@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>站点读取诊断</title>
+<h1>站点读取诊断 · 隔离预览</h1>
+<p id="result" role="status">正在查询</p>
+<script type="module">
+const status = document.querySelector("#result");
+try {
+  const response = await fetch("/api/v2/sites", { headers: { accept: "application/json" } });
+  const data = await response.json().catch(() => null);
+  const code = typeof data?.error?.code === "string" && /^[A-Z0-9_]+$/.test(data.error.code) ? data.error.code : null;
+  status.textContent = JSON.stringify({
+    http: response.status, redirected: response.redirected,
+    json: !!data, ok: data?.ok === true,
+    siteCount: Array.isArray(data?.data) ? data.data.length : null, code,
+  });
+} catch (error) {
+  status.textContent = JSON.stringify({ networkFailure: true, type: error?.name || "Error" });
+}
+</script></html>
