@@ -1,5 +1,7 @@
 # SEO-Tool V3 项目状态
 
+候选预览精确部署的 Cloudflare Functions 实时日志捕获 4 次站点列表 GET：3 次工作台请求由站点接口捕获为 SITE_PROFILE_OPERATION_FAILED（HTTP 500），1 次直接请求为 HTTP 200。隔离诊断预览将工作台返回的错误归入 PREVIEW_SITE_LIMIT（底层错误包含限制、额度超出或拒绝类关键词），尚未识别具体限制。站点读取路径不会调用 GSC 或 DataForSEO，也未写生产数据库。诊断分支 d74e670 通过 773 项离线测试，保留独立部署。候选版暂缓发布。另有既有 Cloudflare 只读预检在预览 D1 查询时返回 400，尚未证明与此故障同源。 [运行日志](https://github.com/sangshacx/SEO-Tool/actions/runs/48984341958) · [诊断 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48984746861)
+
 生产意大利语与预览美国英语的 Top Pages 和 Position Changes 都无兼容缓存，14 项离线定向测试通过。真实行的排序、分页和导出对账待缓存。PR #20 依赖 #18，PR #19、#21、#22 可独立评审。五项改动的候选提交 a9e99ca 通过 773 项离线测试暨两种尺寸的技术 CSV 浏览器下载回归，无数据库迁移。#22 增加首次站点列表连接异常重试和错误提示。只读诊断页返回 HTTP 200 与一个站点，候选工作台的请求仍返回 HTTP 500，站点选择器禁用。CI 授权浏览器探针缺少 Access 服务凭据。仍待核对预览运行日志以及登录后站点读取。未执行付费查询、GSC 同步或生产发布。 [草稿 PR #22](https://github.com/sangshacx/SEO-Tool/pull/22) · [候选预览](https://f477bf1e.seo-tool-dme.pages.dev/v2#sites) · [CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48968391359)
 
 域名情报展示每条结果的 UTC 查询时间，说明 Google Public DNS 与 Cloudflare DNS 的回退路径。CSV 保留负的到期剩余天数为数字，新增 Wayback 来源和快照状态，缺失或无效时间留空。桌面 1440×900 与移动 390×844 的离线 Chromium 用模拟响应验证页面、实际下载并读回 CSV。登录隔离预览核对页面、DNS 说明与空结果时导出禁用。精确提交 768 项离线测试通过，CI 核实预览绑定隔离。未对真实域名发起 RDAP、DNS 或 Wayback 查询，未执行 GSC 同步或 DataForSEO 请求，未部署生产。 [草稿 PR #21](https://github.com/sangshacx/SEO-Tool/pull/21) · [隔离预览](https://996f50ce.seo-tool-dme.pages.dev/domain-intelligence.html) · [验收 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48943598478)
