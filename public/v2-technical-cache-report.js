@@ -2,6 +2,13 @@ import { encodeCsvRows } from "./v2-organic-keywords-export.js";
 
 const endpoint = "/api/v2/organic/technical-evidence";
 const maxUrls = 10;
+const reportStates = { observed: "有缓存证据", cache_miss: "无新鲜缓存", unavailable: "读取不可用" };
+const reportReasons = {
+  NO_FRESH_CACHE: "过去 24 小时内没有可用的检查缓存。",
+  GSC_PROPERTY_MISMATCH: "该 URL 未匹配当前站点的 Search Console 属性。",
+  MANAGED_SITE_REQUIRED: "该 URL 不在当前站点允许检查的域名范围内。",
+  BINDINGS_MISSING: "当前环境无法访问站点数据库或检查缓存。",
+};
 
 export function parseTechnicalReportUrls(input, target) {
   const urls = new Set();
@@ -133,15 +140,23 @@ export function mountTechnicalCacheReport({ section, getTarget, fetchImpl, signa
       const rows = await readTechnicalCacheReport({ target, urls: parsed.urls, fetchImpl, signal: controller.signal });
       if (controller.signal.aborted || target !== getTarget()) return;
       report = { target, rows };
-      const labels = { observed: "有缓存证据", cache_miss: "无新鲜缓存", unavailable: "读取不可用" };
       for (const row of rows) {
         const tr = body.insertRow();
+        tr.insertCell().textContent = row.url;
+        const stateCell = tr.insertCell();
+        stateCell.textContent = reportStates[row.state];
+        if (row.reason) {
+          const detail = section.ownerDocument.createElement("div");
+          detail.textContent = Object.hasOwn(reportReasons, row.reason)
+            ? reportReasons[row.reason] : "未能读取检查缓存（" + row.reason + "）。";
+          stateCell.append(detail);
+        }
         for (const value of [
-          row.url, labels[row.state], row.checkedAt, row.evidence?.robots_txt_state,
+          row.checkedAt, row.evidence?.robots_txt_state,
           row.evidence?.indexing_state, row.evidence?.page_fetch_state, row.evidence?.google_canonical,
         ]) tr.insertCell().textContent = value ?? "—";
       }
-      const counts = Object.entries(labels).map(([state, label]) =>
+      const counts = Object.entries(reportStates).map(([state, label]) =>
         label + " " + rows.filter(row => row.state === state).length + " 条");
       status.textContent = ["Google URL Inspection 缓存", ...counts].join(" · ");
       download.disabled = false;
