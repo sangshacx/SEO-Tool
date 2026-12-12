@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify technical cache row explanations in isolated preview'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify Content Brief template and market in isolated preview'
     runs-on: ubuntu-latest
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: e77793bc54c59056699dc63ca401d3d44b4ab3c0
+          ref: 269d2a844b7b8c60c155cd1d829b49ac30cea230
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -25,8 +25,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
-          PREVIEW_BRANCH: codex/technical-cache-result-reasons
-          PATCH_SHA: e77793bc54c59056699dc63ca401d3d44b4ab3c0
+          PREVIEW_BRANCH: codex/content-brief-template-context
+          PATCH_SHA: 269d2a844b7b8c60c155cd1d829b49ac30cea230
         run: |
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
