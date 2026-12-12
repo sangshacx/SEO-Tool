@@ -1,5 +1,9 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-12 技术诊断逐行原因
+
+批量技术诊断现在在每个 URL 的结果行解释缓存缺失和读取失败原因。登录隔离预览后，用两个真实站内 URL 确认均显示 24 小时内无可用检查缓存，未知索引和抓取字段留空。GSC 属性未匹配提示及 CSV 下载通过 1440×900 和 390×844 的隔离 Chromium 回归。PR 精确提交 766 项离线测试全通过。未执行 GSC 同步、Google 实时检查或 DataForSEO 请求。生产 CSV 实际文件与正向缓存仍待核对。 [草稿 PR #19](https://github.com/sangshacx/SEO-Tool/pull/19) · [隔离预览](https://48b24e80.seo-tool-dme.pages.dev/v2#website) · [浏览器 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48939297026) · [预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48939347852)
+
 ## 2026-12-12 技术诊断 CSV 浏览器回归
 
 生产页面实查的两个 URL 均无新鲜缓存，索引与抓取字段留空。点击导出后，内置浏览器未返回可核对的生产文件。新增隔离 Chromium 下载回归，在 1440×900 和 390×844 分别从真实组件下载测试 CSV，核对 UTF-8 BOM、文件名、已缓存证据来源及时间、缺失或不可用时的空字段。三种结果由本地 fixture 提供。767 项离线测试通过，未执行 GSC 同步或 DataForSEO 请求。生产的正向缓存命中和实际文件仍待核对。
