@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Run isolated preview site storage trace'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify precise D1 limit category in isolated preview'
     runs-on: ubuntu-latest
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: d74e67061e38103a8369f829d7d8570e052e58bd
+          ref: 169a1e4a76ceea769003355d1ba9da222af75165
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -34,7 +34,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
           PREVIEW_BRANCH: codex/site-profile-storage-trace
-          PATCH_SHA: d74e67061e38103a8369f829d7d8570e052e58bd
+          PATCH_SHA: 169a1e4a76ceea769003355d1ba9da222af75165
         run: |
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
