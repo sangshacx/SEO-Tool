@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   verify-production:
-    if: github.event.head_commit.message == 'Verify approved GSC production release'
+    if: github.event.head_commit.message == 'Verify approved GSC report refresh production release'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      APPROVED_COMMIT: 3992c25c55acd119e308e92e29c7ae9e44ae3133
+      APPROVED_COMMIT: d7e20d1a8865eed14ff4e1379cb260ee6726d87c
     steps:
       - name: Verify canonical deployment, isolated storage and anonymous access
         run: |
