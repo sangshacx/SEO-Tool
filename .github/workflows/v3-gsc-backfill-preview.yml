@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify the Content Plan export state in isolated preview'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify technical cache row explanations in isolated preview'
     runs-on: ubuntu-latest
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: f1336ed0b36f47a862636aa395f5fabe4f97ff46
+          ref: e77793bc54c59056699dc63ca401d3d44b4ab3c0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -25,8 +25,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
-          PREVIEW_BRANCH: codex/content-plan-export-empty-state
-          PATCH_SHA: f1336ed0b36f47a862636aa395f5fabe4f97ff46
+          PREVIEW_BRANCH: codex/technical-cache-result-reasons
+          PATCH_SHA: e77793bc54c59056699dc63ca401d3d44b4ab3c0
         run: |
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
