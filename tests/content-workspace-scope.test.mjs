@@ -59,3 +59,87 @@ test("a new brief variant retains a previously saved standard brief and exports 
  assert.match(markdown,/Evidence status: unverified/);
  assert.match(markdown,/Draft language: zh-CN/);
 });
+
+
+test("Content Plan enables export only when the current scope has keyword rows", async () => {
+ const {readFile} = await import("node:fs/promises");
+ const {runInNewContext} = await import("node:vm");
+ const html = await readFile(new URL("../public/v2.html", import.meta.url), "utf8");
+ const source = html.match(/function renderPlan\(\)\{[\s\S]*?(?=\r?\nfunction exportContentPlan)/)?.[0];
+ assert.ok(source);
+ const node = () => ({replaceChildren() {}, appendChild() {}, append() {}, addEventListener() {}});
+ const buttons = new Map();
+ const document = {
+  createElement: node,
+  getElementById(id) {
+   if (!buttons.has(id)) buttons.set(id, node());
+   return buttons.get(id);
+  },
+ };
+ const context = {document, contentPlan: [], clusterPlan: null, planScope: null, planStore: null, briefTemplate: {value: "standard"}, text() {}};
+ runInNewContext(source + "\nrenderPlan();", context);
+ assert.equal(buttons.get("exportPlan")?.disabled, true);
+ assert.match(html, /<button id="exportPlan" type="button" disabled>/);
+ context.planScope = {key: "own.com:2840:en"};
+ context.contentPlan = [{keyword: "gearbox"}];
+ context.renderPlan();
+ assert.equal(buttons.get("exportPlan").disabled, false);
+ context.planScope = {key: "own.com:2380:it"};
+ context.contentPlan = [];
+ context.renderPlan();
+ assert.equal(buttons.get("exportPlan").disabled, true);
+});
+
+
+test("Content Plan reports readiness for the selected template", async () => {
+ const {readFile} = await import("node:fs/promises");
+ const {runInNewContext} = await import("node:vm");
+ const html = await readFile(new URL("../public/v2.html", import.meta.url), "utf8");
+ const source = html.match(/function renderPlan\(\)\{[\s\S]*?(?=\r?\nfunction exportContentPlan)/)?.[0];
+ assert.ok(source);
+ const node = () => ({
+  children: [],
+  replaceChildren() { this.children = []; },
+  appendChild(child) { this.children.push(child); },
+  append(...children) { this.children.push(...children); },
+  addEventListener() {},
+ });
+ const elements = new Map();
+ const document = {
+  createElement: node,
+  getElementById(id) {
+   if (!elements.has(id)) elements.set(id, node());
+   return elements.get(id);
+  },
+ };
+ const context = {
+  document,
+  contentPlan: [{keyword: "gearbox", brief: {template: "standard"}}],
+  planScope: {key: "own.com:2840:en"},
+  clusterPlan: null,
+  planStore: {contentBriefVariant},
+  briefTemplate: {value: "b2b"},
+  text(id, value) { document.getElementById(id).textContent = value; },
+ };
+ runInNewContext(source + "\nrenderPlan();", context);
+ const row = () => elements.get("planBody").children[0];
+ assert.equal(row().children[6].textContent, "未生成");
+ assert.equal(row().children[8].children[0].textContent, "生成 Brief");
+ assert.match(elements.get("planSummary").textContent, /当前模板 0 个 Brief/);
+ context.briefTemplate.value = "standard";
+ context.renderPlan();
+ assert.equal(row().children[6].textContent, "已生成");
+ assert.equal(row().children[8].children[0].textContent, "查看 Brief");
+ assert.match(elements.get("planSummary").textContent, /当前模板 1 个 Brief/);
+});
+
+test("a standalone Markdown brief preserves the website and target market", () => {
+ const scope = contentScope({domain: "own.com", location_code: 2380, language_code: "it"});
+ const brief = generateContentBrief({keyword: "calcolatore pressione", target_language: "it"});
+ const markdown = contentBriefMarkdown(brief, scope);
+ assert.match(markdown, /^- Site: own\.com$/m);
+ assert.match(markdown, /^- Target market \(location code\): 2380$/m);
+ assert.match(markdown, /^- Market language: it$/m);
+ assert.match(markdown, /^- Evidence status: unverified$/m);
+ assert.doesNotMatch(contentBriefMarkdown(brief), /^- Site:/m);
+});

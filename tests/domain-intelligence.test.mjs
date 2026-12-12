@@ -60,3 +60,40 @@ test("address evidence distinguishes no records, NXDOMAIN, partial and failure",
  assert.equal(describeAddressEvidence(partial).status, "partial_addresses");
  assert.match(describeAddressEvidence(partial).label,/192\.0\.2\.1/);
 });
+
+
+test("domain CSV preserves numeric expiry, safe text and public-source provenance", async () => {
+ const { domainIntelligenceCsv } = await import("../public/domain-intelligence-evidence.js");
+ const csv = domainIntelligenceCsv([{
+  domain: "expired.example", checkedAt: "2026-12-12T04:00:00.000Z",
+  rdap: {ok: true, data: {ageDays: 200, expiresInDays: -3, registrar: "=1+2", source: "https://rdap.example/domain/expired.example"}},
+  dns: {ok: true, data: {items: [{type: "A", source: "Cloudflare DNS", status: "ok", records: []}]}},
+  archive: {ok: true, data: {available: false, source: "https://archive.org/wayback/available"}},
+ }, {
+  domain: "unknown.example",
+  archive: {ok: false, error: "Archive unavailable"},
+ }]);
+ const rows = csv.split("\r\n");
+ assert.match(rows[0], /"dns_error","archive_source","archive_status"$/);
+ assert.match(rows[1], /^"expired\.example","",200,"",-3,"'=1\+2",/);
+ assert.match(rows[1], /"2026-12-12T04:00:00\.000Z","https:\/\/rdap\.example/);
+ assert.match(rows[1], /Cloudflare DNS/);
+ assert.match(rows[1], /"https:\/\/archive\.org\/wayback\/available","not_found"$/);
+ assert.match(rows[2], /^"unknown\.example","","","","","",/);
+ assert.match(rows[2], /"Archive unavailable"/);
+ assert.match(rows[2], /"","lookup_failed"$/);
+});
+
+test("domain archive evidence only exports a usable timestamp when a snapshot was found", async () => {
+ const { domainIntelligenceCsv } = await import("../public/domain-intelligence-evidence.js");
+ const result = (available, timestamp) => ({domain: "example.org", archive: {ok: true, data: {available, timestamp}}});
+ const [, found, malformed, unavailable] = domainIntelligenceCsv([
+  result(true, "20260102030405"), result(true, "invalid"), result(false, "19990102030405"),
+ ]).split("\r\n");
+ assert.match(found, /"20260102030405"/);
+ assert.match(found, /"available"$/);
+ assert.doesNotMatch(malformed, /,"invalid",/);
+ assert.match(malformed, /"unknown_timestamp"$/);
+ assert.doesNotMatch(unavailable, /19990102030405/);
+ assert.match(unavailable, /"not_found"$/);
+});
