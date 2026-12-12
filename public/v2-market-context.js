@@ -198,7 +198,7 @@ function normalizeLocalProfiles(storage, catalog) {
 
 async function readJson(response) {
   const body = await response.json().catch(() => ({}));
-  if (!response.ok || !body.ok) throw new Error(/^PREVIEW_SITE_(SCHEMA|TRANSIENT|LIMIT|D1_OTHER|TYPE|OTHER)$/.test(body?.error?.code) ? body.error.code : "SITE_PROFILE_SYNC_FAILED");
+  if (!response.ok || !body.ok) throw new Error(/^PREVIEW_SITE_(DAILY_READ|DAILY_WRITE|STORAGE|SUBREQUEST|DENIED|SCHEMA|TRANSIENT|LIMIT|D1_OTHER|TYPE|OTHER)$/.test(body?.error?.code) ? body.error.code : "SITE_PROFILE_SYNC_FAILED");
   return body.data;
 }
 
@@ -221,7 +221,7 @@ export async function loadSiteProfilesD1First({ fetchImpl = fetch, storage, cata
     serverProfiles = await readJson(response);
     if (!Array.isArray(serverProfiles)) throw new Error("INVALID_SITE_PROFILE_RESPONSE");
   } catch (error) {
-    const detail = /^PREVIEW_SITE_(SCHEMA|TRANSIENT|LIMIT|D1_OTHER|TYPE|OTHER)$/.test(error?.message) ? "诊断类别 " + error.message + "。" : response?.status === 401 ? "请重新登录后刷新页面。"
+    const detail = /^PREVIEW_SITE_(DAILY_READ|DAILY_WRITE|STORAGE|SUBREQUEST|DENIED|SCHEMA|TRANSIENT|LIMIT|D1_OTHER|TYPE|OTHER)$/.test(error?.message) ? "诊断类别 " + error.message + "。" : response?.status === 401 ? "请重新登录后刷新页面。"
       : response?.status === 403 ? "当前请求无权读取站点。"
       : !response ? "连接失败，请刷新页面重试。"
       : !response.ok ? "服务器返回 HTTP " + response.status + "，请刷新页面重试。"

@@ -140,7 +140,12 @@ export async function onRequestGet({ request, env }) {
     return success(data);
   } catch (error) {
     const message = String(error?.message ?? "");
-    const kind = /no such table|no such column/i.test(message) ? "SCHEMA"
+    const kind = /daily row read limit/i.test(message) ? "DAILY_READ"
+      : /daily row write limit/i.test(message) ? "DAILY_WRITE"
+      : /account storage limit|maximum DB size/i.test(message) ? "STORAGE"
+      : /too many subrequests|too many api requests|too many DB requests/i.test(message) ? "SUBREQUEST"
+      : /permission|denied|not authorized/i.test(message) ? "DENIED"
+      : /no such table|no such column/i.test(message) ? "SCHEMA"
       : /overload|temporar|busy|timeout|connection|connection reset|network|unavailable|internal error/i.test(message) ? "TRANSIENT"
       : /limit|quota|exceed|too many|denied/i.test(message) ? "LIMIT"
       : /D1|SQLITE/i.test(message) ? "D1_OTHER"
