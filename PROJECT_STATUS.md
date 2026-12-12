@@ -1,5 +1,7 @@
 # SEO-Tool V3 项目状态
 
+生产 2026-11-12 至 2026-12-09 的联合维度同步仅补 12-07、12-08 两个 query/page/country/device 分区。完整日期 1/28 → 3/28，87/112 个基础加联合分区，无截断或待重试，缺 25 个联合分区。站点 UTC 当日 90/90，香港时间 12 月 13 日 08:00 重置。全站 GSC 覆盖仍为 28/28。机会中心重算确认 USA/DESKTOP 显示 3/28 天并继续抑制证据不足的分组建议。本次 DataForSEO 费用 $0。
+
 生产全站 GSC 显示到 2026-12-09 的当前窗口 28/28 天。意大利移动端（ITA/MOBILE）、美国桌面端（USA/DESKTOP）诊断均显示联合维度 1/28 天，并保留搜索语言未知、排名样本限制与完整覆盖门槛。生产 Italy / Italian 的当前市场 DataForSEO 缺 Organic Keywords 和 Top Pages 缓存，亦无合格国家级 GSC 证据。切回全站 GSC 以 $0 重算成功，未将全站信号用作市场加分。本轮只读缓存，GSC 国家设备及机会中心定向回归 36/36。
 
 [PR #17](https://github.com/sangshacx/SEO-Tool/pull/17) 经批准合并发布为 `main@d7e20d1`。历史同步写入后，当前 GSC 报告自动重新读取 D1。正式提交与 766 项测试通过的候选文件完全一致。[生产核查](https://github.com/sangshacx/SEO-Tool/actions/runs/48928284750)确认正式版本已上线、D1/KV 隔离和 Cloudflare Access 保护有效。自动刷新交互已在预览通过，生产本轮未运行额外回填或付费请求。
