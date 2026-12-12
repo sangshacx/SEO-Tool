@@ -299,3 +299,17 @@ test("a denied site list requests sign-in without retrying or implying local dat
   assert.match(result.warning, /重新登录/);
   assert.doesNotMatch(result.warning, /正在使用本机资料/);
 });
+
+test("D1 quota tells the user to wait for reset without retrying or writing", async () => {
+  let requests = 0;
+  const result = await loadSiteProfilesD1First({
+    storage: storage({}), catalog,
+    fetchImpl: async () => {
+      requests++;
+      return jsonResponse({ ok: false, error: { code: "SITE_PROFILE_READ_LIMIT" } }, 503);
+    },
+  });
+  assert.equal(requests, 1);
+  assert.match(result.warning, /读取额度已用完.*UTC 00:00/);
+  assert.doesNotMatch(result.warning, /刷新页面/);
+});
