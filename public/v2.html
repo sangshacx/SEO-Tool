@@ -215,7 +215,75 @@ async function generateBrief(item,button){
 }
 function renderPlan(){
   document.getElementById("exportPlan").disabled = !planScope || !contentPlan.length;
-  const body=document.getElementById("planBody");body.replaceChildren();if(!contentPlan.length){const td=document.createElement("td");td.colSpan=9;td.className="emptyrow";td.textContent="从 Keyword Ideas 或 Keyword Gap 选择关键词后，加入 Content Plan";const tr=document.createElement("tr");tr.appendChild(td);body.appendChild(tr)}contentPlan.slice().sort((a,b)=>(b.priority??-1)-(a.priority??-1)).forEach(item=>{const tr=document.createElement("tr");[item.keyword,item.page_type,item.funnel,item.priority??"—",item.angle,item.status].forEach((value,index)=>{const td=document.createElement("td");td.textContent=value;if(index===0)td.className="keywordcell";if(index===1)td.className="plantype";if(index===4)td.className="planangle";tr.appendChild(td)});const ready=document.createElement("td");ready.textContent=item.brief?"Ready":"Not generated";if(item.brief)ready.className="briefready";tr.appendChild(ready);const cluster=document.createElement("td");cluster.textContent=item.cluster_id?(item.cluster_role==="pillar"?"Pillar · ":"Support · ")+item.cluster_id:"Not clustered";if(item.cluster_id)cluster.className="briefready";tr.appendChild(cluster);const action=document.createElement("td"),brief=document.createElement("button"),remove=document.createElement("button");action.className="planactioncell";brief.type="button";brief.className="briefbtn";brief.textContent=planStore?.contentBriefVariant(item,briefTemplate.value)?"查看 Brief":"生成 Brief";brief.addEventListener("click",()=>generateBrief(item,brief));remove.type="button";remove.className="removeplan";remove.textContent="移除";remove.addEventListener("click",()=>{contentPlan=contentPlan.filter(row=>row.keyword!==item.keyword);if(currentBrief?.target_keyword===item.keyword){currentBrief=null;document.getElementById("briefPanel").classList.add("hidden")}invalidateClusters();savePlan()});action.append(brief,remove);tr.appendChild(action);body.appendChild(tr)});const briefs=contentPlan.filter(item=>item.brief).length,clusters=clusterPlan?.cluster_count??0;text("planSummary",(planScope?planScope.key+" · ":"未选择市场 · ")+(contentPlan.length?contentPlan.length+" 个规划关键词 · "+briefs+" 个 Brief · "+clusters+" 个 Cluster · 自动保存在当前浏览器":"尚未添加关键词"));document.getElementById("buildClusters").disabled=!contentPlan.length;document.getElementById("exportClusters").disabled=!clusterPlan}
+  const body = document.getElementById("planBody");
+  body.replaceChildren();
+  if (!contentPlan.length) {
+    const td = document.createElement("td");
+    td.colSpan = 9;
+    td.className = "emptyrow";
+    td.textContent = "从 Keyword Ideas 或 Keyword Gap 选择关键词后，加入 Content Plan";
+    const tr = document.createElement("tr");
+    tr.appendChild(td);
+    body.appendChild(tr);
+  }
+  const template = briefTemplate.value;
+  let briefCount = 0;
+  for (const item of contentPlan.slice().sort((a, b) => (b.priority ?? -1) - (a.priority ?? -1))) {
+    const tr = document.createElement("tr");
+    [item.keyword, item.page_type, item.funnel, item.priority ?? "—", item.angle, item.status].forEach((value, index) => {
+      const td = document.createElement("td");
+      td.textContent = value;
+      if (index === 0) td.className = "keywordcell";
+      if (index === 1) td.className = "plantype";
+      if (index === 4) td.className = "planangle";
+      tr.appendChild(td);
+    });
+    const hasBrief = Boolean(planStore?.contentBriefVariant(item, template));
+    const ready = document.createElement("td");
+    ready.textContent = hasBrief ? "已生成" : "未生成";
+    if (hasBrief) {
+      ready.className = "briefready";
+      briefCount++;
+    }
+    tr.appendChild(ready);
+    const cluster = document.createElement("td");
+    cluster.textContent = item.cluster_id
+      ? (item.cluster_role === "pillar" ? "Pillar · " : "Support · ") + item.cluster_id
+      : "Not clustered";
+    if (item.cluster_id) cluster.className = "briefready";
+    tr.appendChild(cluster);
+    const action = document.createElement("td");
+    const brief = document.createElement("button");
+    const remove = document.createElement("button");
+    action.className = "planactioncell";
+    brief.type = "button";
+    brief.className = "briefbtn";
+    brief.textContent = hasBrief ? "查看 Brief" : "生成 Brief";
+    brief.addEventListener("click", () => generateBrief(item, brief));
+    remove.type = "button";
+    remove.className = "removeplan";
+    remove.textContent = "移除";
+    remove.addEventListener("click", () => {
+      contentPlan = contentPlan.filter(row => row.keyword !== item.keyword);
+      if (currentBrief?.target_keyword === item.keyword) {
+        currentBrief = null;
+        document.getElementById("briefPanel").classList.add("hidden");
+      }
+      invalidateClusters();
+      savePlan();
+    });
+    action.append(brief, remove);
+    tr.appendChild(action);
+    body.appendChild(tr);
+  }
+  const clusters = clusterPlan?.cluster_count ?? 0;
+  const summary = contentPlan.length
+    ? contentPlan.length + " 个规划关键词 · 当前模板 " + briefCount + " 个 Brief · " + clusters + " 个 Cluster · 自动保存在当前浏览器"
+    : "尚未添加关键词";
+  text("planSummary", (planScope ? planScope.key : "未选择市场") + " · " + summary);
+  document.getElementById("buildClusters").disabled = !contentPlan.length;
+  document.getElementById("exportClusters").disabled = !clusterPlan;
+}
 function exportContentPlan(){
   if(!contentPlan.length||!planReady())return;
   const csv=planStore.contentPlanCsv(contentPlan,planScope);
@@ -277,8 +345,8 @@ planXlsxForm.addEventListener("submit",async event=>{
   }
 });
 function exportCurrentBrief(){
-  if(!currentBrief)return;
-  const blob=new Blob([planStore.contentBriefMarkdown(currentBrief)],{type:"text/markdown;charset=utf-8"});
+  if(!currentBrief||!planReady())return;
+  const blob=new Blob([planStore.contentBriefMarkdown(currentBrief,planScope)],{type:"text/markdown;charset=utf-8"});
   const url=URL.createObjectURL(blob),link=document.createElement("a");
   link.href=url;
   link.download=(currentBrief.slug||"content-plan")+(currentBrief.template&&currentBrief.template!=="standard"?"-"+currentBrief.template:"")+"-brief.md";

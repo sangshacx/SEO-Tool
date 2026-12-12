@@ -28,13 +28,18 @@ function markdownText(value) {
   return String(value ?? "—").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/([\\`*_[\]<>#])/g, "\\$1");
 }
 
-export function contentBriefMarkdown(brief) {
+export function contentBriefMarkdown(brief, scope) {
   const title = markdownText(brief.working_title);
   const intent = markdownText(brief.search_intent) + (brief.intent_source === "template_default" ? " (template default)" : "");
   const lines = [
     "# " + title, "",
     "- Target keyword: " + markdownText(brief.target_keyword),
     "- Brief template: " + markdownText(brief.template_label ?? "Standard"),
+    ...(scope ? [
+      "- Site: " + markdownText(scope.domain),
+      "- Target market (location code): " + markdownText(scope.location_code),
+      "- Market language: " + markdownText(scope.language_code),
+    ] : []),
     "- Draft language: " + markdownText(brief.draft_language),
     "- Target language: " + markdownText(brief.target_language),
     "- Evidence status: " + markdownText(brief.evidence_status ?? "unverified"),
