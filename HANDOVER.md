@@ -1,5 +1,9 @@
 # SEO-Tool V3 交接记录
 
+## 排名报表缺缓存提示
+
+Top Pages 与 Position Changes 在 Standard · 500 或 Deep · 1000 缺缓存时先提示手动切换 Quick · 100。勾选付费确认仍是独立操作。Quick 缺缓存时不重复推荐同一档。PR #23 的确切提交 `0eb3d57` 通过 776 项离线测试。Chromium 以 1440 px 和 390 px 的离线响应验证了两报表、三档深度和每次手动加载的 `allow_live_request: false`。Cloudflare 核对了隔离 D1/KV 和未登录访问限制。托管预览登录后的交互待验收。未调用付费 DataForSEO、未运行 GSC 同步、未部署生产。 [草稿 PR #23](https://github.com/sangshacx/SEO-Tool/pull/23) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49307263097) · [预览](https://ab6a1e2c.seo-tool-dme.pages.dev/v2)
+
 ## 预览现有排名缓存与 CSV 对账
 
 使用正式提交 d6fd4cc 的报表处理代码，在 GitHub Actions 只读访问隔离预览 KV，不连接实际 D1，不调用供应商。标准 500 条档下，美国英语与意大利语的 Top Pages 和 Position Changes 均未命中。快速 100 条档下，美国英语成功命中：Top Pages 8 条、Position Changes 22 条。对照真实行验证了排序、单页 CSV、筛选后 CSV、市场与缓存时间。筛选分别命中 1 和 3 条。两组均无需翻页，未获得真实第 2 页。意大利语快速档仍未命中。14 项定向离线测试通过。生产缓存状态未从这次预览工作推断。 [标准档 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49303391907) · [快速档 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49303732133)

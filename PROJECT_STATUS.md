@@ -1,5 +1,7 @@
 # SEO-Tool V3 项目状态
 
+Top Pages 与 Position Changes 在 Standard · 500 或 Deep · 1000 缺缓存时先提示手动切换 Quick · 100。勾选付费确认仍是独立操作。Quick 缺缓存时不重复推荐同一档。PR #23 的确切提交 `0eb3d57` 通过 776 项离线测试。Chromium 以 1440 px 和 390 px 的离线响应验证了两报表、三档深度和每次手动加载的 `allow_live_request: false`。Cloudflare 核对了隔离 D1/KV 和未登录访问限制。托管预览登录后的交互待验收。未调用付费 DataForSEO、未运行 GSC 同步、未部署生产。 [草稿 PR #23](https://github.com/sangshacx/SEO-Tool/pull/23) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49307263097) · [预览](https://ab6a1e2c.seo-tool-dme.pages.dev/v2)
+
 使用正式提交 d6fd4cc 的报表处理代码，在 GitHub Actions 只读访问隔离预览 KV，不连接实际 D1，不调用供应商。标准 500 条档下，美国英语与意大利语的 Top Pages 和 Position Changes 均未命中。快速 100 条档下，美国英语成功命中：Top Pages 8 条、Position Changes 22 条。对照真实行验证了排序、单页 CSV、筛选后 CSV、市场与缓存时间。筛选分别命中 1 和 3 条。两组均无需翻页，未获得真实第 2 页。意大利语快速档仍未命中。14 项定向离线测试通过。生产缓存状态未从这次预览工作推断。 [标准档 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49303391907) · [快速档 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49303732133)
 
 预览当前模块审计将关键词样本的排名与搜索量覆盖统计合并到一次 JSON 遍历。零值、空数组、坏 JSON 和模块不可用仍有不同含义。SQLite 查询计划仅有一次 JSON 虚表扫描，7 项定向测试通过。两市场各 500 条本地测试数据、120 次交替测量的中位执行耗时约 1.45→1.02 ms，空样本约 10.9→12.8 μs。新查询在大样本的 SQLite 指令数增加，但减少了 JSON 遍历和本机测得耗时。不作为 D1 计费或生产性能结论。未改动生产、执行迁移或运行线上详细对账。

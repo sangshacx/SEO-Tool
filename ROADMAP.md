@@ -1,5 +1,7 @@
 # SEO-Tool V3 路线图
 
+- 草稿 PR #23 已完成两个排名报表的免费缓存查找提示。待完成托管预览登录后的报表验收，再提交生产合并审批。[草稿 PR #23](https://github.com/sangshacx/SEO-Tool/pull/23) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49307263097) · [预览](https://ab6a1e2c.seo-tool-dme.pages.dev/v2)
+
 - 美国英语快速档的 Top Pages 和 Position Changes 已取得真实单页缓存并对账。意大利语、标准深度及真实多页缓存仍待有样本后验收。
 
 - 预览当前模块的两项关键词覆盖统计共用一次 JSON 遍历。待有需要时开展线上 D1 数据对账。
