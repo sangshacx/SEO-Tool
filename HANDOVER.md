@@ -1,5 +1,9 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-14 D1 额度重置后恢复验收
+
+2026-12-14 用户完成 Cloudflare Access 登录后，同一隔离候选 f8cbd589 的网站管理正常读取并选中 Great Ocean Waterproof，站点选择器可用，未显示 D1 额度或同步失败告警。针对 D1 额度重置的恢复验收已完成。候选 CI 775 项离线测试通过。草稿 PR #18、#19、#20、#21、#22 尚未合并，#20 依赖 #18，其余可独立评审。生产合并和部署待明确批准。没有写入生产数据库、触发 GSC 同步或调用 DataForSEO。 [候选预览](https://81736945.seo-tool-dme.pages.dev/v2#sites) · [CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48985774595) · [PR #22](https://github.com/sangshacx/SEO-Tool/pull/22)
+
 ## 2026-12-12 已确认 D1 每日读取额度耗尽
 
 预览只读诊断定位到 D1 免费层每日行读取额度已耗尽，独立于 GSC 同步额度。PR #22 识别 Cloudflare 的明确错误并返回 503 与稳定错误码，工作台提示 UTC 00:00（香港时间 08:00）重置后再试。耗尽情况下，合并候选 f8cbd58 的登录预览已显示提示，站点选择器禁用。775 项离线测试通过，包括同一响应下无重试或写入的回归。耗尽后的恢复验收仍需在额度重置后检查。未改变套餐或额度，未发起 GSC 同步或 DataForSEO 请求，未发布生产。 [PR #22](https://github.com/sangshacx/SEO-Tool/pull/22) · [候选预览](https://81736945.seo-tool-dme.pages.dev/v2#sites) · [CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48985774595)
