@@ -1,6 +1,6 @@
 # SEO-Tool V3 路线图
 
-- 草稿 PR #23 已完成两个排名报表的免费缓存查找提示。托管预览已验证美国英语标准档缺缓存和快速档真实缓存命中。生产合并待批准。 [草稿 PR #23](https://github.com/sangshacx/SEO-Tool/pull/23) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49307263097) · [预览](https://ab6a1e2c.seo-tool-dme.pages.dev/v2)
+- PR #23 已发布，意大利语市场的标准档与快速档缺缓存提示已通过生产验收。生产真实缓存命中和多页样本仍待有数据后验收。 [PR #23](https://github.com/sangshacx/SEO-Tool/pull/23) · [生产核验](https://github.com/sangshacx/SEO-Tool/actions/runs/49323619343) · [正式 Site Explorer](https://seo-tool-dme.pages.dev/v2#website)
 
 - 美国英语快速档的 Top Pages 和 Position Changes 已取得真实单页缓存并对账。意大利语、标准深度及真实多页缓存仍待有样本后验收。
 
