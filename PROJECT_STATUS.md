@@ -1,5 +1,7 @@
 # SEO-Tool V3 项目状态
 
+经用户批准，PR #18、#20、#19、#21、#22 依次合并为 main@d6fd4cc。该提交的 14 个变更文件与候选 f8cbd589 逐文件一致，无迁移。Cloudflare 确认正式站点已上线该提交，生产与预览 D1/KV 绑定分离，匿名访问生产工作台、站点接口及域名情报页受保护。全量离线测试 775/775。登录生产验收已选中 Great Ocean Waterproof，意大利语内容计划显示市场 2380/it、简报模板及空计划禁用 CSV 按钮。机会中心只读重算显示缺证据，费用 $0。生产技术诊断入口操作浏览器超时，未核对本次的真实技术 CSV 文件，域名情报未发起真实查询。未执行 GSC 同步、付费 DataForSEO 或生产数据库迁移。 [生产核验](https://github.com/sangshacx/SEO-Tool/actions/runs/49274154725) · [正式环境](https://seo-tool-dme.pages.dev/v2#keywords)
+
 候选 f8cbd589 在登录后的托管预览复测通过：Great Ocean Waterproof 的美国英语内容计划可打开，简报模板可见，空计划导出禁用。侧栏点击在本次自动化未完成导航，经直接进入关键词页面完成页面与页签验收。GitHub 逐文件核对 PR #18–#22 的最终内容与候选一致，14 个文件，无迁移；生产 main 保持 d7e20d1。#20 仍以 #18 为基础。候选 CI 775 项通过，发布待明确授权。 [候选预览](https://81736945.seo-tool-dme.pages.dev/v2#keywords) · [CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48985774595)
 
 2026-12-14 用户完成 Cloudflare Access 登录后，同一隔离候选 f8cbd589 的网站管理正常读取并选中 Great Ocean Waterproof，站点选择器可用，未显示 D1 额度或同步失败告警。针对 D1 额度重置的恢复验收已完成。候选 CI 775 项离线测试通过。草稿 PR #18、#19、#20、#21、#22 尚未合并，#20 依赖 #18，其余可独立评审。生产合并和部署待明确批准。没有写入生产数据库、触发 GSC 同步或调用 DataForSEO。 [候选预览](https://81736945.seo-tool-dme.pages.dev/v2#sites) · [CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48985774595) · [PR #22](https://github.com/sangshacx/SEO-Tool/pull/22)

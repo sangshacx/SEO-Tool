@@ -1,5 +1,9 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-14 已批准生产发布
+
+经用户批准，PR #18、#20、#19、#21、#22 依次合并为 main@d6fd4cc。该提交的 14 个变更文件与候选 f8cbd589 逐文件一致，无迁移。Cloudflare 确认正式站点已上线该提交，生产与预览 D1/KV 绑定分离，匿名访问生产工作台、站点接口及域名情报页受保护。全量离线测试 775/775。登录生产验收已选中 Great Ocean Waterproof，意大利语内容计划显示市场 2380/it、简报模板及空计划禁用 CSV 按钮。机会中心只读重算显示缺证据，费用 $0。生产技术诊断入口操作浏览器超时，未核对本次的真实技术 CSV 文件，域名情报未发起真实查询。未执行 GSC 同步、付费 DataForSEO 或生产数据库迁移。 [生产核验](https://github.com/sangshacx/SEO-Tool/actions/runs/49274154725) · [正式环境](https://seo-tool-dme.pages.dev/v2#keywords)
+
 ## 2026-12-14 生产候选最终文件与内容计划核对
 
 候选 f8cbd589 在登录后的托管预览复测通过：Great Ocean Waterproof 的美国英语内容计划可打开，简报模板可见，空计划导出禁用。侧栏点击在本次自动化未完成导航，经直接进入关键词页面完成页面与页签验收。GitHub 逐文件核对 PR #18–#22 的最终内容与候选一致，14 个文件，无迁移；生产 main 保持 d7e20d1。#20 仍以 #18 为基础。候选 CI 775 项通过，发布待明确授权。 [候选预览](https://81736945.seo-tool-dme.pages.dev/v2#keywords) · [CI](https://github.com/sangshacx/SEO-Tool/actions/runs/48985774595)
