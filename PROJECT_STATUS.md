@@ -1,5 +1,7 @@
 # SEO-Tool V3 项目状态
 
+Cloudflare 预检的自动触发限于相关配置、后端或审计脚本修改。自动运行仅核对 Cloudflare 项目配置与隔离绑定。涉及预览 D1/KV 数据样本的详细对账改为审计分支手动运行并显式开启 inspect_preview_data，默认关闭。文档提交不会触发此预检。离线验证了 YAML、路径筛选和四种触发组合，未调用 Cloudflare、GSC 或 DataForSEO。未改动生产分支、套餐或额度。
+
 通过 GitHub Actions 独立访问三家公开来源，与此前生产域名情报对照 great-ocean-waterproof.com。Verisign RDAP 的注册与到期时间、Google Public DNS 的 A 查询状态和记录数、Wayback 的可用性与快照时间均匹配。此轮是单域名抽查，DNS 对账范围为 A。对正式 d6fd4cc 的域名情报及技术缓存定向测试 13/13 通过。本轮未运行付费请求或 GSC 同步。生产技术诊断 CSV 实际文件和缓存命中仍待核对。 [对账与测试](https://github.com/sangshacx/SEO-Tool/actions/runs/49278759852)
 
 生产补验。域名情报接口实际查询 great-ocean-waterproof.com，于香港时间 19:35 返回 Verisign RDAP 注册及到期事件、Google Public DNS 各类型响应和 2026-07-20 的 Wayback 快照。直接访问上游接口受当前网络限制，未完成独立对账。生产技术诊断只读检查两个站内 URL，均无新鲜缓存，逐行显示 24 小时解释，索引和抓取字段留空，导出按钮可用。内置浏览器下载等待超时，未取得文件。没有运行实时 Google 检查、GSC 同步或 DataForSEO。 [域名情报](https://seo-tool-dme.pages.dev/domain-intelligence.html) · [Site Explorer](https://seo-tool-dme.pages.dev/v2#website)

@@ -2,7 +2,19 @@ name: Opportunities read-only Cloudflare preflight
 on:
   push:
     branches: [audit/opportunities-v05, codex/v3-audit-handover]
+    paths:
+      - "wrangler*.jsonc"
+      - "functions/**"
+      - "public/_routes.json"
+      - "scripts/audit-production-readiness.mjs"
+      - "scripts/audit-organic-keyword-preview.mjs"
+      - "scripts/preview-parity-evidence.mjs"
   workflow_dispatch:
+    inputs:
+      inspect_preview_data:
+        description: Read preview D1 and KV to verify cached data
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -13,6 +25,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_PREVIEW_KV_READ_TOKEN: ${{ secrets.CLOUDFLARE_PREVIEW_KV_READ_TOKEN }}
+      INSPECT_PREVIEW_DATA: ${{ inputs.inspect_preview_data || false }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -53,7 +66,11 @@ jobs:
               sys.exit(1)
           print("Read-only configuration checks passed; Access coverage and preview deployment still require verification.")
           PY
-          if [ "$GITHUB_REF" = "refs/heads/codex/v3-audit-handover" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$INSPECT_PREVIEW_DATA" = "true" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/codex/v3-audit-handover" ]; then
+              echo "Detailed preview data inspection requires the audit branch."
+              exit 1
+            fi
             node scripts/audit-production-readiness.mjs "$tmp"
             node scripts/audit-organic-keyword-preview.mjs "$tmp"
           fi
