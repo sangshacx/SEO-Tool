@@ -1,0 +1,61 @@
+name: V3 ranking guidance production verification
+on:
+  push:
+    branches: [codex/v3-audit-handover]
+    paths: ['.github/workflows/v3-ranking-release-verification.yml']
+permissions:
+  contents: read
+jobs:
+  test-release:
+    if: github.event.head_commit.message == 'Verify approved ranking guidance production release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 319592d868e2a77668e67ad5dd1c744dcaa37754
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --import ./tests/no-network-preload.mjs --test 'tests/*.test.mjs'
+  verify-production:
+    if: github.event.head_commit.message == 'Verify approved ranking guidance production release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Verify exact canonical production release and read-only access protections
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APPROVED_COMMIT: 319592d868e2a77668e67ad5dd1c744dcaa37754
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
+          found=false
+          for attempt in {1..12}; do
+            if project="$(curl -fsS --max-time 15 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api")" &&
+              jq -e --arg sha "$APPROVED_COMMIT" '
+                .success and .result.name == "seo-tool" and .result.production_branch == "main" and
+                .result.subdomain == "seo-tool-dme.pages.dev" and
+                (.result.canonical_deployment | .environment == "production" and
+                  .latest_stage.status == "success" and .deployment_trigger.metadata.branch == "main" and
+                  .deployment_trigger.metadata.commit_hash == $sha)
+              ' <<< "$project" >/dev/null; then
+              found=true
+              break
+            fi
+            sleep 10
+          done
+          if [[ "$found" != "true" ]]; then echo 'Expected production deployment is not canonical.'; exit 1; fi
+          jq -e '
+            def distinct($a; $b): ($a | type) == "string" and ($b | type) == "string" and ($a | length)>0 and ($b | length)>0 and $a != $b;
+            .result.deployment_configs as $c |
+            distinct(($c.production.d1_databases.DB.database_id // $c.production.d1_databases.DB.id); ($c.preview.d1_databases.DB.database_id // $c.preview.d1_databases.DB.id)) and
+            distinct(($c.production.kv_namespaces.CACHE.namespace_id // $c.production.kv_namespaces.CACHE.id); ($c.preview.kv_namespaces.CACHE.namespace_id // $c.preview.kv_namespaces.CACHE.id))
+          ' <<< "$project" >/dev/null
+          for route in /v2 /api/v2/sites /domain-intelligence.html; do
+            read -r status target <<< "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "https://seo-tool-dme.pages.dev$route")"
+            [[ "$status" == 302 && "$target" =~ ^https://[a-z0-9-]+[.]cloudflareaccess[.]com/ ]]
+          done
+          printf 'Verified canonical production commit %s, isolated bindings, and anonymous access protection.\n' "$APPROVED_COMMIT"
