@@ -139,6 +139,9 @@ export async function onRequestGet({ request, env }) {
       : await STORAGE.listSiteProfiles(env.DB);
     return success(data);
   } catch (error) {
+    if (/daily row read limit/i.test(String(error?.message ?? ""))) {
+      return failure("SITE_PROFILE_READ_LIMIT", "The database daily read limit has been reached.", 503);
+    }
     return mappedError(error);
   }
 }
