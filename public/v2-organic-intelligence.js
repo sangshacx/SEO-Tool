@@ -39,6 +39,11 @@ function hostnameForTarget(value) {
   }
 }
 
+export function organicReportCacheMissMessage(label, depth) {
+  const quickHint = depth > 100 ? "可先将 Depth 切换为「Quick · 100」，再检查缓存（$0）。" : "";
+  return `当前目标没有兼容的 ${label} 缓存。${quickHint}勾选“允许本次付费请求”后再次加载，才会调用 DataForSEO。`;
+}
+
 export function organicTargetMode(target, ownDomain) {
   const targetHost = hostnameForTarget(target);
   const ownHost = hostnameForTarget(ownDomain);
@@ -693,7 +698,7 @@ export function mountOrganicIntelligence({ root, context, fetchImpl = globalThis
       syncReportScope();
       if (generation !== reportGeneration) return;
       if (response.status === 409 && payload.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED") {
-        setStatus(section, `当前目标没有兼容的 ${label} 缓存。勾选“允许本次付费请求”后再次加载，才会调用 DataForSEO。`, "warning");
+        setStatus(section, organicReportCacheMissMessage(label, includeDepth ? request.depth : null), "warning");
         return;
       }
       if (!response.ok || !payload.ok) throw new Error(payload.error?.message || `${label} 查询失败`);
