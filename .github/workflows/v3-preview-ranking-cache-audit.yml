@@ -1,0 +1,140 @@
+name: V3 preview ranking cache evidence
+on:
+  push:
+    branches: [codex/v3-audit-handover]
+    paths: ['.github/workflows/v3-preview-ranking-cache-audit.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify report sorting and export with preview ranking caches'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_PREVIEW_KV_READ_TOKEN: ${{ secrets.CLOUDFLARE_PREVIEW_KV_READ_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: d6fd4cc338f8862ade747bf29594491f1ec39963
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run the released report regression tests offline
+        run: node --import ./tests/no-network-preload.mjs --test tests/organic-pages-cache.test.mjs tests/organic-pages-api.test.mjs tests/organic-position-changes.test.mjs tests/organic-changes-api.test.mjs tests/organic-keywords-export.test.mjs
+      - name: Verify preview cached reports with no D1 connection or outgoing provider access
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import {onRequestPost as pages} from "./functions/api/v2/organic/pages.js";
+          import {onRequestPost as changes} from "./functions/api/v2/organic/changes.js";
+          import {filterOrganicPageRows, filterOrganicChangeRows} from "./public/v2-organic-intelligence.js";
+          import {organicPagesCsv, organicChangesCsv} from "./public/v2-organic-keywords-export.js";
+          import {previewKvReadSettings} from "./scripts/preview-parity-evidence.mjs";
+          const cfFetch = globalThis.fetch;
+          globalThis.fetch = async () => { throw Error("Unexpected outbound request"); };
+          const account = process.env.CLOUDFLARE_ACCOUNT_ID.trim();
+          const cf = "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(account);
+          const projectReply = await cfFetch(cf + "/pages/projects/seo-tool", {
+            headers: {Authorization: "Bearer " + process.env.CLOUDFLARE_API_TOKEN},
+            redirect: "error", signal: AbortSignal.timeout(10000)
+          });
+          assert.equal(projectReply.ok, true, "Unable to read project bindings");
+          const project = (await projectReply.json()).result;
+          const {namespace, token} = previewKvReadSettings(project, process.env);
+          let reads = 0;
+          const domain = "great-ocean-waterproof.com";
+          const env = {
+            DATAFORSEO_ENABLED: "false",
+            DB: {prepare() { return {bind() { return {async run() {}}; }}; }},
+            CACHE: {async get(key) {
+              assert.match(key, /^v2:organic-(pages:v1:|keywords:v1:domain:)great-ocean-waterproof[.]com:(2840:en|2380:it):(live|all):(500|1000)$/);
+              reads++;
+              const url = cf + "/storage/kv/namespaces/" + encodeURIComponent(namespace) + "/values/" + encodeURIComponent(key);
+              const response = await cfFetch(url, {
+                headers: {Authorization: "Bearer " + token}, redirect: "error", signal: AbortSignal.timeout(10000)
+              });
+              if (response.status === 404) return null;
+              assert.equal(response.ok, true, "Preview KV HTTP " + response.status);
+              return response.json();
+            }}
+          };
+          function parse(csv) {
+            const token = /(?:"((?:""|[^"])*)"|([^,\r\n"]*))(,|\r\n|$)/gy;
+            const records = [];
+            let row = [];
+            while (token.lastIndex < csv.length) {
+              const match = token.exec(csv);
+              assert.ok(match, "Invalid CSV");
+              row.push(match[1]?.replaceAll('""', '"') ?? match[2]);
+              if (match[3] !== ",") { records.push(row); row = []; }
+            }
+            assert.equal(row.length, 0);
+            return records;
+          }
+          const cell = value => /^[\s]*[=+\-@\t\r\n]/.test(value) ? "'" + value : value;
+          const markets = [
+            {location_code:2840, language_code:"en", location_name:"United States", language_name:"English"},
+            {location_code:2380, language_code:"it", location_name:"Italy", language_name:"Italian"},
+          ];
+          const cases = [
+            {name:"Top Pages", endpoint:"pages", run:pages, filter:filterOrganicPageRows, render:organicPagesCsv, sort:"traffic", metric:"organic_traffic", id:"url", header:"Page URL"},
+            {name:"Position Changes", endpoint:"changes", run:changes, filter:filterOrganicChangeRows, render:organicChangesCsv, sort:"volume", metric:"search_volume", id:"keyword", header:"Keyword"},
+          ];
+          for (const market of markets) {
+            for (const report of cases) {
+              const {location_code, language_code} = market;
+              const request = new Request("https://fixture.invalid/api/v2/organic/" + report.endpoint, {
+                method:"POST", headers:{"content-type":"application/json"},
+                body:JSON.stringify({target:domain, location_code, language_code, depth:500, allow_live_request:false})
+              });
+              const start = reads;
+              const res = await report.run({request, env});
+              const payload = await res.json();
+              const {data, meta} = payload;
+              const context = {report:report.name, location_code, language_code, kv_reads:reads-start};
+              assert.equal(meta.provider_requests, 0);
+              assert.equal(meta.actual_cost_usd, 0);
+              if (res.status === 409) {
+                assert.equal(payload.error.code, "LIVE_REQUEST_CONFIRMATION_REQUIRED");
+                console.log("REPORT_CACHE", JSON.stringify({...context, outcome:"cache_miss"}));
+                continue;
+              }
+              assert.equal(res.status, 200);
+              assert.equal(meta.cached, true);
+              assert.equal(data.target, domain);
+              const rows = report.filter(data.items, {sort:report.sort});
+              const vals = rows.map(row => row[report.metric]).filter(Number.isFinite);
+              assert.ok(vals.every((value,index) => index === 0 || vals[index-1] >= value), "Unexpected numeric ordering");
+              const info = {target:domain, market, source:"dataforseo_cache", capturedAt:meta.cached_at ?? data.generated_at,
+                depth:500, cacheDepth:meta.cached_from_depth, providerTotal:data.provider_total_count,
+                loadedCount:data.items.length, sort:report.sort, changeWindow:data.change_window};
+              function check(records, matchCount, scope, page) {
+                if (!records.length) return;
+                const [header,...content] = parse(report.render(records,{...info,matchCount,scope,page}));
+                assert.equal(content.length, records.length);
+                for (const [index,row] of content.entries()) {
+                  const fields = Object.fromEntries(header.map((key,col) => [key,row[col]]));
+                  assert.ok(fields[report.header] === cell(String(records[index][report.id] ?? "")), "Row identity mismatch");
+                  assert.equal(fields["Source"], "dataforseo_cache");
+                  assert.equal(fields["Location Code"], String(location_code));
+                  assert.equal(fields["Language Code"], language_code);
+                  assert.equal(fields["Snapshot Captured At"], String(info.capturedAt ?? ""));
+                  assert.equal(fields["Loaded Rows"], String(info.loadedCount));
+                  assert.equal(fields["Filtered Rows"], String(matchCount));
+                  assert.equal(fields["Exported Rows"], String(records.length));
+                  assert.equal(fields["Export Scope"], scope);
+                  assert.equal(fields["Page"], page == null ? "" : String(page));
+                }
+              }
+              for (let i=0;i<rows.length;i+=50) check(rows.slice(i,i+50),rows.length,"current_page",i/50+1);
+              const query = rows.find(row => row[report.id])?.[report.id];
+              const matching = query ? report.filter(data.items,{sort:report.sort,query}) : [];
+              check(matching, matching.length, "all_loaded_matches", null);
+              console.log("REPORT_CACHE", JSON.stringify({...context,outcome:"cache_hit",rows:rows.length,
+                tested_pages:Math.ceil(rows.length/50),filtered_rows:matching.length, source_depth:meta.cached_from_depth}));
+            }
+          }
+          JS
