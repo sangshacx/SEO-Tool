@@ -2,7 +2,7 @@
 
 ## 排名报表缺缓存提示
 
-Top Pages 与 Position Changes 在 Standard · 500 或 Deep · 1000 缺缓存时先提示手动切换 Quick · 100。勾选付费确认仍是独立操作。Quick 缺缓存时不重复推荐同一档。PR #23 的确切提交 `0eb3d57` 通过 776 项离线测试。Chromium 以 1440 px 和 390 px 的离线响应验证了两报表、三档深度和每次手动加载的 `allow_live_request: false`。Cloudflare 核对了隔离 D1/KV 和未登录访问限制。托管预览登录后的交互待验收。未调用付费 DataForSEO、未运行 GSC 同步、未部署生产。 [草稿 PR #23](https://github.com/sangshacx/SEO-Tool/pull/23) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49307263097) · [预览](https://ab6a1e2c.seo-tool-dme.pages.dev/v2)
+Top Pages 与 Position Changes 在 Standard · 500 或 Deep · 1000 缺缓存时先提示手动切换 Quick · 100。勾选付费确认仍是独立操作。Quick 缺缓存时不重复推荐同一档。PR #23 的确切提交 `0eb3d57` 通过 776 项离线测试。Chromium 以 1440 px 和 390 px 的离线响应验证了两报表、三档深度和每次手动加载的 `allow_live_request: false`。Cloudflare 核对了隔离 D1/KV 和未登录访问限制。托管预览登录后以美国英语市场验证。两报表在 Standard · 500 均显示先切换 Quick · 100 查缓存，随后在 Quick · 100 均命中并显示费用 $0。Top Pages 加载 8 条，快照为 `2026-12-09T08:38:00.978Z`。Position Changes 快照为 `2026-12-09T08:38:12.715Z`。未调用付费 DataForSEO、未运行 GSC 同步、未部署生产。 [草稿 PR #23](https://github.com/sangshacx/SEO-Tool/pull/23) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49307263097) · [预览](https://ab6a1e2c.seo-tool-dme.pages.dev/v2)
 
 ## 预览现有排名缓存与 CSV 对账
 
