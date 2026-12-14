@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterOrganicChangeRows, filterOrganicCompetitorRows, filterOrganicKeywordRows, filterOrganicPageRows, formatOrganicMovement, organicTargetMode } from "../public/v2-organic-intelligence.js";
+import { filterOrganicChangeRows, filterOrganicCompetitorRows, filterOrganicKeywordRows, filterOrganicPageRows, formatOrganicMovement, organicReportCacheMissMessage, organicTargetMode } from "../public/v2-organic-intelligence.js";
+
+test("ranking report cache misses suggest Quick before paid confirmation only for deeper requests", () => {
+  for (const label of ["Top Pages", "Position Changes"]) {
+    for (const depth of [500, 1000]) {
+      const message = organicReportCacheMissMessage(label, depth);
+      assert.ok(message.includes(label));
+      assert.match(message, /Quick · 100.*缓存（\$0）。.*允许本次付费请求/);
+    }
+    assert.doesNotMatch(organicReportCacheMissMessage(label, 100), /Quick · 100/);
+  }
+  assert.match(organicReportCacheMissMessage("Organic Competitors", null), /允许本次付费请求/);
+  assert.doesNotMatch(organicReportCacheMissMessage("Organic Competitors", null), /Quick · 100/);
+});
 
 test("Organic Intelligence distinguishes own-site URLs from competitor targets", () => {
   assert.equal(organicTargetMode("great-ocean-waterproof.com", "great-ocean-waterproof.com"), "own");
