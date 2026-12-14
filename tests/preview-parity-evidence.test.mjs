@@ -131,3 +131,29 @@ test("KV failures retain HTTP status and numeric Cloudflare codes only", async (
     http_status: 403, cloudflare_error_codes: [],
   });
 });
+
+test("current-module evidence scans the sample once and preserves invalid or empty data states", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE site_dashboard_modules(site_domain TEXT, location_code INTEGER, language_code TEXT, module_id TEXT, module_json TEXT, updated_at TEXT)");
+  const put = db.prepare("INSERT INTO site_dashboard_modules VALUES ('own.test', ?, ?, ?, ?, NULL)");
+  put.run(2840, "en", "top_keywords", JSON.stringify({ availability: "available", data: { rows: [
+    null, false, "plain text", { position: 0, search_volume: 0 }, { position: "1", search_volume: 2.5 },
+    { position: 7, search_volume: null }
+  ] } }));
+  put.run(2840, "en", "organic", "{malformed");
+  put.run(2380, "it", "top_keywords", '{"availability":"available","data":{"rows":[]}}');
+  put.run(2380, "it", "organic", '{"availability":"unavailable"}');
+  const params = ["own.test", 2840, "en", 2380, "it"];
+  const rows = db.prepare(dashboardCurrentModuleSql).all(...params);
+  const counts = (code, moduleId) => {
+    const row = rows.find(item => item.location_code === code && item.module_id === moduleId);
+    return [row.available, row.sample_rows, row.rows_with_position, row.rows_with_volume];
+  };
+  assert.deepEqual(counts(2840, "top_keywords"), [1, 6, 2, 2]);
+  assert.deepEqual(counts(2380, "top_keywords"), [1, 0, 0, 0]);
+  assert.deepEqual(counts(2840, "organic"), [0, null, null, null]);
+  assert.deepEqual(counts(2380, "organic"), [0, null, null, null]);
+  const plan = db.prepare("EXPLAIN QUERY PLAN " + dashboardCurrentModuleSql).all(...params);
+  assert.equal(plan.filter(row => row.detail.includes("SCAN r VIRTUAL TABLE")).length, 1);
+  db.close();
+});
