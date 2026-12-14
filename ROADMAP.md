@@ -1,5 +1,7 @@
 # SEO-Tool V3 路线图
 
+- 已完成单域名的 RDAP、DNS A 和 Wayback 对账。技术诊断真实缓存命中及生产 CSV 文件仍待验收。
+
 - 域名情报通过生产单域名接口抽查。生产技术诊断缺缓存场景已验证，仍待复核正向缓存和实际 CSV 文件。
 
 - PR #18–#22 已发布至 main@d6fd4cc。待核验真实缓存命中的技术诊断 CSV、Top Pages 与 Position Changes，以及域名情报与真实来源的对账。

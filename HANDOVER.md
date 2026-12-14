@@ -1,5 +1,9 @@
 # SEO-Tool V3 交接记录
 
+## 2026-12-14 域名情报上游对账
+
+通过 GitHub Actions 独立访问三家公开来源，与此前生产域名情报对照 great-ocean-waterproof.com。Verisign RDAP 的注册与到期时间、Google Public DNS 的 A 查询状态和记录数、Wayback 的可用性与快照时间均匹配。此轮是单域名抽查，DNS 对账范围为 A。对正式 d6fd4cc 的域名情报及技术缓存定向测试 13/13 通过。本轮未运行付费请求或 GSC 同步。生产技术诊断 CSV 实际文件和缓存命中仍待核对。 [对账与测试](https://github.com/sangshacx/SEO-Tool/actions/runs/49278759852)
+
 ## 2026-12-14 生产域名情报与技术缓存补验
 
 生产补验。域名情报接口实际查询 great-ocean-waterproof.com，于香港时间 19:35 返回 Verisign RDAP 注册及到期事件、Google Public DNS 各类型响应和 2026-07-20 的 Wayback 快照。直接访问上游接口受当前网络限制，未完成独立对账。生产技术诊断只读检查两个站内 URL，均无新鲜缓存，逐行显示 24 小时解释，索引和抓取字段留空，导出按钮可用。内置浏览器下载等待超时，未取得文件。没有运行实时 Google 检查、GSC 同步或 DataForSEO。 [域名情报](https://seo-tool-dme.pages.dev/domain-intelligence.html) · [Site Explorer](https://seo-tool-dme.pages.dev/v2#website)
