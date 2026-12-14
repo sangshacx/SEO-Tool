@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { dashboardCurrentModuleSql, dashboardSampleSql, previewKvFailure, previewKvReadSettings, readPreviewDeploymentEvidence } from "./preview-parity-evidence.mjs";
+import { dashboardCurrentModuleSql, dashboardHistorySampleLimit, dashboardSampleSql, previewKvFailure, previewKvReadSettings, readPreviewDeploymentEvidence } from "./preview-parity-evidence.mjs";
 import { readOrganicKeywordsCache } from "../src/v2/organic/organic-keywords-cache.js";
 import { auditOrganicCsv } from "./audit-organic-csv-parity.mjs";
 import { auditPreviewOpportunities } from "./audit-opportunity-preview.mjs";
@@ -103,7 +103,9 @@ try {
   for (const market of markets) {
     const row = rows.find((r) => r.location_code === market.locationCode && r.language_code === market.languageCode);
     console.log(JSON.stringify({
-      ...market, state: "d1_history_read", snapshots: row?.snapshots ?? 0, latest_capture: iso(row?.latest_capture),
+      ...market, state: "d1_history_read", snapshot_sample_limit: dashboardHistorySampleLimit,
+      snapshots_examined: row?.snapshots_examined ?? 0, available_snapshots_in_sample: row?.available_snapshots_in_sample ?? 0,
+      latest_capture: iso(row?.latest_capture),
       ranked_keywords_known: row ? Boolean(row.ranked_keywords_known) : null,
       top_keyword_sample_rows: row?.top_keyword_sample_rows ?? null,
     }));

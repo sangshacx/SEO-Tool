@@ -28,22 +28,42 @@ const branches = ["codex/v3-audit-handover", "audit/opportunities-v05", "seo-pro
 const deploymentPageSize = 25;
 const maxDeploymentPages = 10;
 
+export const dashboardHistorySampleLimit = 30;
+
 export const dashboardSampleSql = `
-  WITH snapshots AS (
-    SELECT location_code, language_code, captured_at, modules_json,
-      COUNT(*) OVER market AS snapshots,
-      ROW_NUMBER() OVER (market ORDER BY captured_at DESC) AS recency
-    FROM site_dashboard_snapshots
-    WHERE site_domain = ?
-      AND ((location_code = ? AND language_code = ?) OR (location_code = ? AND language_code = ?))
-      AND json_extract(modules_json, '$.organic.availability') = 'available'
+  WITH scope AS (SELECT ? AS site_domain),
+  first_market AS (
+    SELECT id FROM site_dashboard_snapshots
+    WHERE site_domain = (SELECT site_domain FROM scope)
+      AND location_code = ? AND language_code = ?
+    ORDER BY captured_at DESC, id ASC LIMIT ${dashboardHistorySampleLimit}
+  ), second_market AS (
+    SELECT id FROM site_dashboard_snapshots
+    WHERE site_domain = (SELECT site_domain FROM scope)
+      AND location_code = ? AND language_code = ?
+    ORDER BY captured_at DESC, id ASC LIMIT ${dashboardHistorySampleLimit}
+  ), ids AS (
+    SELECT id FROM first_market UNION SELECT id FROM second_market
+  ), recent AS (
+    SELECT s.id, s.location_code, s.language_code, s.captured_at,
+      CASE WHEN json_valid(s.modules_json) THEN s.modules_json END AS document
+    FROM ids JOIN site_dashboard_snapshots AS s ON s.id = ids.id
+  ), availability AS (
+    SELECT *, CASE WHEN json_extract(document, '$.organic.availability') = 'available' THEN 1 ELSE 0 END AS available
+    FROM recent
+  ), snapshots AS (
+    SELECT *, COUNT(*) OVER market AS snapshots_examined,
+      SUM(available) OVER market AS available_snapshots_in_sample,
+      ROW_NUMBER() OVER (market ORDER BY available DESC, captured_at DESC, id ASC) AS recency
+    FROM availability
     WINDOW market AS (PARTITION BY location_code, language_code)
   )
-  SELECT location_code, language_code, snapshots, captured_at AS latest_capture,
-    json_type(modules_json, '$.organic.data.organic_keywords') IN ('integer', 'real') AS ranked_keywords_known,
-    CASE WHEN json_extract(modules_json, '$.top_keywords.availability') = 'available'
-      AND json_type(modules_json, '$.top_keywords.data.rows') = 'array'
-      THEN json_array_length(modules_json, '$.top_keywords.data.rows') END AS top_keyword_sample_rows
+  SELECT location_code, language_code, snapshots_examined, available_snapshots_in_sample,
+    CASE WHEN available = 1 THEN captured_at END AS latest_capture,
+    CASE WHEN available = 1 THEN json_type(document, '$.organic.data.organic_keywords') IN ('integer', 'real') END AS ranked_keywords_known,
+    CASE WHEN available = 1 AND json_extract(document, '$.top_keywords.availability') = 'available'
+      AND json_type(document, '$.top_keywords.data.rows') = 'array'
+      THEN json_array_length(document, '$.top_keywords.data.rows') END AS top_keyword_sample_rows
   FROM snapshots
   WHERE recency = 1`;
 

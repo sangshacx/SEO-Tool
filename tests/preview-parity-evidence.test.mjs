@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { dashboardCurrentModuleSql, dashboardSampleSql, previewKvFailure, previewKvReadSettings, readPreviewDeploymentEvidence } from "../scripts/preview-parity-evidence.mjs";
+import { dashboardCurrentModuleSql, dashboardHistorySampleLimit, dashboardSampleSql, previewKvFailure, previewKvReadSettings, readPreviewDeploymentEvidence } from "../scripts/preview-parity-evidence.mjs";
 
 test("Cloudflare deployment evidence follows pagination and excludes production and failed deployments", async () => {
   const dates = ["2026-12-09", "2026-12-10"];
@@ -36,8 +36,8 @@ test("Cloudflare deployment evidence follows pagination and excludes production 
 
 test("D1 preview sample counts preserve 0, missing, and out-of-scope records without emitting rows", () => {
   const db = new DatabaseSync(":memory:");
-  db.exec("CREATE TABLE site_dashboard_snapshots(site_domain TEXT, location_code INTEGER, language_code TEXT, captured_at TEXT, modules_json TEXT)");
-  const put = db.prepare("INSERT INTO site_dashboard_snapshots VALUES(?, ?, ?, ?, ?)");
+  db.exec("CREATE TABLE site_dashboard_snapshots(id INTEGER PRIMARY KEY, site_domain TEXT, location_code INTEGER, language_code TEXT, captured_at TEXT, modules_json TEXT)");
+  const put = db.prepare("INSERT INTO site_dashboard_snapshots(site_domain, location_code, language_code, captured_at, modules_json) VALUES(?, ?, ?, ?, ?)");
   function snapshot(site, location, language, date, organic, keywords) {
     put.run(site, location, language, date, JSON.stringify({
       organic: { availability: "available", data: organic },
@@ -50,12 +50,39 @@ test("D1 preview sample counts preserve 0, missing, and out-of-scope records wit
   snapshot("other.test", 2840, "en", "2026-12-10", { organic_keywords: 4 }, []);
   const rows = db.prepare(dashboardSampleSql).all("own.test", 2840, "en", 2380, "it");
   const us = rows.find(row => row.location_code === 2840);
-  assert.equal(us.snapshots, 2);
+  assert.equal(us.snapshots_examined, 2);
+  assert.equal(us.available_snapshots_in_sample, 2);
   assert.equal(us.latest_capture, "2026-12-09");
   assert.equal(us.ranked_keywords_known, 1);
   assert.equal(us.top_keyword_sample_rows, 1);
   assert.equal(rows.find(row => row.location_code === 2380).top_keyword_sample_rows, null);
   assert.ok(!JSON.stringify(rows).includes("private keyword"));
+  db.close();
+});
+
+
+test("preview history bounds indexed reads and keeps older available data outside the sample", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE site_dashboard_snapshots(id INTEGER PRIMARY KEY, site_domain TEXT, location_code INTEGER, language_code TEXT, captured_at TEXT, modules_json TEXT)");
+  db.exec("CREATE INDEX idx_dashboard_scope_time ON site_dashboard_snapshots(site_domain, location_code, language_code, captured_at DESC)");
+  const put = db.prepare("INSERT INTO site_dashboard_snapshots(site_domain, location_code, language_code, captured_at, modules_json) VALUES(?, ?, ?, ?, ?)");
+  const available = '{"organic":{"availability":"available","data":{"organic_keywords":0}}}';
+  put.run("own.test", 2840, "en", "2020-01-01", available);
+  for (let n = 0; n < dashboardHistorySampleLimit; n++) {
+    put.run("own.test", 2840, "en", "2026-01-" + String(n + 1).padStart(2, "0"), "{malformed");
+  }
+  put.run("own.test", 2380, "it", "2026-01-15", available);
+  const scope = ["own.test", 2840, "en", 2380, "it"];
+  const rows = db.prepare(dashboardSampleSql).all(...scope);
+  const us = rows.find(row => row.location_code === 2840);
+  const it = rows.find(row => row.location_code === 2380);
+  assert.equal(us.snapshots_examined, dashboardHistorySampleLimit);
+  assert.equal(us.available_snapshots_in_sample, 0);
+  assert.equal(us.latest_capture, null);
+  assert.equal(it.available_snapshots_in_sample, 1);
+  assert.equal(it.ranked_keywords_known, 1);
+  const plan = db.prepare("EXPLAIN QUERY PLAN " + dashboardSampleSql).all(...scope);
+  assert.equal(plan.filter(row => row.detail.includes("SEARCH site_dashboard_snapshots USING COVERING INDEX idx_dashboard_scope_time")).length, 2);
   db.close();
 });
 
