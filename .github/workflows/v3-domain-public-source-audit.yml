@@ -1,0 +1,67 @@
+name: V3 Domain Intelligence public source check
+on:
+  push:
+    branches: [codex/v3-audit-handover]
+    paths: ['.github/workflows/v3-domain-public-source-audit.yml']
+permissions:
+  contents: read
+jobs:
+  public-sources:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Cross-check live Domain Intelligence public sources'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: d6fd4cc338f8862ade747bf29594491f1ec39963
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check the released domain intelligence and technical cache code offline
+        run: node --import ./tests/no-network-preload.mjs --test tests/domain-intelligence.test.mjs tests/technical-cache-report.test.mjs tests/technical-evidence.test.mjs
+      - name: Compare source evidence for the one verified public domain
+        env:
+          PYTHONUNBUFFERED: '1'
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures
+          import json
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+
+          domain = "great-ocean-waterproof.com"
+          expected = {
+              "rdap": {"registration": "2025-08-25T12:21:49Z", "expiration": "2027-08-25T12:21:49Z"},
+              "dns_a": {"status": 0, "count": 2},
+              "wayback": {"available": True, "timestamp": "20260720094448"},
+          }
+          sources = {
+              "rdap": "https://rdap.verisign.com/com/v1/domain/" + domain,
+              "dns_a": "https://dns.google/resolve?" + urlencode({"name": domain, "type": "A"}),
+              "wayback": "https://archive.org/wayback/available?" + urlencode({"url": "https://" + domain + "/", "timestamp": "19960101"}),
+          }
+
+          def check(source):
+              try:
+                  with urlopen(Request(sources[source], headers={"Accept": "application/json"}), timeout=15) as response:
+                      data = json.load(response)
+                  if source == "rdap":
+                      relevant = ("registration", "expiration")
+                      got = {action: next((row.get("eventDate") for row in data.get("events", []) if row.get("eventAction") == action), None) for action in relevant}
+                  elif source == "dns_a":
+                      got = {"status": data.get("Status"), "count": sum(row.get("type") == 1 for row in data.get("Answer", []))}
+                  else:
+                      snapshot = data.get("archived_snapshots", {}).get("closest") or {}
+                      got = {"available": bool(snapshot.get("available")), "timestamp": snapshot.get("timestamp")}
+                  return {"source": source, "matched_production_observation": got == expected[source], "fields": got}
+              except HTTPError as error:
+                  return {"source": source, "status": "unavailable", "http": error.code}
+              except (URLError, TimeoutError, ValueError, OSError) as error:
+                  return {"source": source, "status": "unavailable", "reason": type(error).__name__}
+
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as workers:
+              for result in workers.map(check, sources):
+                  print("PUBLIC_SOURCE_CHECK", json.dumps(result, sort_keys=True))
+          PY
