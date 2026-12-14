@@ -59,3 +59,33 @@ test("a new brief variant retains a previously saved standard brief and exports 
  assert.match(markdown,/Evidence status: unverified/);
  assert.match(markdown,/Draft language: zh-CN/);
 });
+
+
+test("Content Plan enables export only when the current scope has keyword rows", async () => {
+ const {readFile} = await import("node:fs/promises");
+ const {runInNewContext} = await import("node:vm");
+ const html = await readFile(new URL("../public/v2.html", import.meta.url), "utf8");
+ const source = html.match(/function renderPlan\(\)\{[\s\S]*?(?=\r?\nfunction exportContentPlan)/)?.[0];
+ assert.ok(source);
+ const node = () => ({replaceChildren() {}, appendChild() {}, append() {}, addEventListener() {}});
+ const buttons = new Map();
+ const document = {
+  createElement: node,
+  getElementById(id) {
+   if (!buttons.has(id)) buttons.set(id, node());
+   return buttons.get(id);
+  },
+ };
+ const context = {document, contentPlan: [], clusterPlan: null, planScope: null, planStore: null, text() {}};
+ runInNewContext(source + "\nrenderPlan();", context);
+ assert.equal(buttons.get("exportPlan")?.disabled, true);
+ assert.match(html, /<button id="exportPlan" type="button" disabled>/);
+ context.planScope = {key: "own.com:2840:en"};
+ context.contentPlan = [{keyword: "gearbox"}];
+ context.renderPlan();
+ assert.equal(buttons.get("exportPlan").disabled, false);
+ context.planScope = {key: "own.com:2380:it"};
+ context.contentPlan = [];
+ context.renderPlan();
+ assert.equal(buttons.get("exportPlan").disabled, true);
+});
