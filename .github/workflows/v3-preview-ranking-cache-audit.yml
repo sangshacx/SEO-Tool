@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify report sorting and export with preview ranking caches'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Check the remaining quick preview ranking cache depth'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -50,7 +50,7 @@ jobs:
             DATAFORSEO_ENABLED: "false",
             DB: {prepare() { return {bind() { return {async run() {}}; }}; }},
             CACHE: {async get(key) {
-              assert.match(key, /^v2:organic-(pages:v1:|keywords:v1:domain:)great-ocean-waterproof[.]com:(2840:en|2380:it):(live|all):(500|1000)$/);
+              assert.match(key, /^v2:organic-(pages:v1:|keywords:v1:domain:)great-ocean-waterproof[.]com:(2840:en|2380:it):(live|all):(100|500|1000)$/);
               reads++;
               const url = cf + "/storage/kv/namespaces/" + encodeURIComponent(namespace) + "/values/" + encodeURIComponent(key);
               const response = await cfFetch(url, {
@@ -88,13 +88,13 @@ jobs:
               const {location_code, language_code} = market;
               const request = new Request("https://fixture.invalid/api/v2/organic/" + report.endpoint, {
                 method:"POST", headers:{"content-type":"application/json"},
-                body:JSON.stringify({target:domain, location_code, language_code, depth:500, allow_live_request:false})
+                body:JSON.stringify({target:domain, location_code, language_code, depth:100, allow_live_request:false})
               });
               const start = reads;
               const res = await report.run({request, env});
               const payload = await res.json();
               const {data, meta} = payload;
-              const context = {report:report.name, location_code, language_code, kv_reads:reads-start};
+              const context = {report:report.name, location_code, language_code, requested_depth:100, kv_reads:reads-start};
               assert.equal(meta.provider_requests, 0);
               assert.equal(meta.actual_cost_usd, 0);
               if (res.status === 409) {
@@ -109,7 +109,7 @@ jobs:
               const vals = rows.map(row => row[report.metric]).filter(Number.isFinite);
               assert.ok(vals.every((value,index) => index === 0 || vals[index-1] >= value), "Unexpected numeric ordering");
               const info = {target:domain, market, source:"dataforseo_cache", capturedAt:meta.cached_at ?? data.generated_at,
-                depth:500, cacheDepth:meta.cached_from_depth, providerTotal:data.provider_total_count,
+                depth:100, cacheDepth:meta.cached_from_depth, providerTotal:data.provider_total_count,
                 loadedCount:data.items.length, sort:report.sort, changeWindow:data.change_window};
               function check(records, matchCount, scope, page) {
                 if (!records.length) return;
