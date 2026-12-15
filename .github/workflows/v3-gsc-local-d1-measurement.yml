@@ -1,0 +1,133 @@
+name: Measure GSC coverage on local D1
+on:
+  push:
+    branches: [codex/v3-audit-handover]
+    paths: ['.github/workflows/v3-gsc-local-d1-measurement.yml']
+permissions:
+  contents: read
+jobs:
+  measure:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Measure the reviewed GSC cache on local D1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: bbf79cb77ce16a5377d03056af5187b805fc036c
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Apply migrations only to a temporary local database
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          cat > gsc-d1-audit.local.json <<'JSON'
+          {"name":"gsc-local-d1-audit","main":"gsc-d1-audit-worker.mjs","compatibility_date":"2026-08-30","d1_databases":[{"binding":"DB","database_name":"gsc-local-fixture","database_id":"00000000-0000-4000-8000-000000000132","migrations_dir":"migrations"}],"kv_namespaces":[{"binding":"CACHE","id":"00000000000000000000000000000132"}]}
+          JSON
+          cat > gsc-d1-audit-worker.mjs <<'JS'
+          import { readGscIntelligence as readBaseline, readGscCannibalizationCandidates as overlapBaseline } from "./src/v2/storage/gsc-search-analytics.baseline.js";
+          import { readGscIntelligence, readGscCannibalizationCandidates, replaceGscAnalyticsPartition } from "./src/v2/storage/gsc-search-analytics.js";
+          
+          const siteDomain = "example.com";
+          const property = "sc-domain:example.com";
+          const rowsPerWindow = 20000;
+          
+          function measuringDatabase(db, stats) {
+            return {
+              prepare(sql) {
+                return {
+                  bind(...bindings) {
+                    const statement = db.prepare(sql).bind(...bindings);
+                    const run = async () => {
+                      const result = await statement.all();
+                      if (typeof result.meta?.rows_read !== "number") throw new Error("D1 did not report rows_read");
+                      stats.total_rows_read += result.meta.rows_read;
+                      if (sql.startsWith("SELECT COUNT(DISTINCT CASE WHEN date BETWEEN")) {
+                        stats.coverage_rows_read += result.meta.rows_read;
+                        stats.coverage_queries++;
+                      }
+                      return result;
+                    };
+                    return { all: run, async first() { return (await run()).results[0] ?? null; } };
+                  },
+                };
+              },
+            };
+          }
+          
+          async function seed(db) {
+            await db.prepare("INSERT INTO site_profiles (id, domain, label) VALUES (1, ?, 'D1 test fixture')").bind(siteDomain).run();
+            await db.prepare("INSERT INTO gsc_site_mappings (site_profile_id, property, property_type) VALUES (1, ?, 'domain')").bind(property).run();
+            for (const date of ["2026-10-01", "2026-10-29"]) {
+              for (let start = 0; start < rowsPerWindow; start += 1000) {
+                await db.prepare(
+                  "WITH RECURSIVE sample(n) AS (SELECT ? UNION ALL SELECT n+1 FROM sample WHERE n < ?) " +
+                  "INSERT INTO gsc_search_analytics_daily (site_profile_id, property, date, dimension_set, query_text, page_url, clicks, impressions, position) " +
+                  "SELECT 1, ?, ?, 'query_page', 'query ' || n % 200, 'https://example.com/' || n, 1, 10, 8 FROM sample",
+                ).bind(start, start + 999, property, date).run();
+              }
+            }
+          }
+          
+          async function pair(env, read, overlaps, cacheOptions = {}) {
+            const stats = {total_rows_read: 0, coverage_rows_read: 0, coverage_queries: 0};
+            const db = measuringDatabase(env.DB, stats);
+            const result = await Promise.all([
+              read(db, {siteDomain, view: "query_page", ...cacheOptions}),
+              overlaps(db, {siteDomain, limit: 10, ...cacheOptions}),
+            ]);
+            return {stats, result};
+          }
+          
+          export default {
+            async fetch(_request, env) {
+              try {
+                await seed(env.DB);
+                const baseline = await pair(env, readBaseline, overlapBaseline);
+                const cold = await pair(env, readGscIntelligence, readGscCannibalizationCandidates, {coverageCache: env.CACHE, coverageRequests: new Map()});
+                const warm = await pair(env, readGscIntelligence, readGscCannibalizationCandidates, {coverageCache: env.CACHE, coverageRequests: new Map()});
+                const resultsMatch = JSON.stringify(baseline.result) === JSON.stringify(cold.result) &&
+                  JSON.stringify(baseline.result) === JSON.stringify(warm.result);
+                await replaceGscAnalyticsPartition(env.DB, {
+                  siteProfileId: 1, property, date: "2026-10-29", dimensionSet: "query_page",
+                  rows: [{query: "updated", page: "https://example.com/updated", clicks: 7, impressions: 80, position: 5}],
+                });
+                const refreshed = await pair(env, readGscIntelligence, readGscCannibalizationCandidates, {coverageCache: env.CACHE, coverageRequests: new Map()});
+                return Response.json({
+                  fixture_rows: rowsPerWindow * 2,
+                  reports_match: resultsMatch,
+                  refresh_after_same_date_sync: refreshed.result.every(report => report.latest_date === "2026-10-29" && report.metrics.clicks === 7),
+                  baseline: baseline.stats, cold: cold.stats, warm: warm.stats,
+                });
+              } catch (error) {
+                return Response.json({error: error.message}, {status: 500});
+              }
+            },
+          };
+          JS
+          git show 5f2eec2282fff5c54041d135604178f130d6e5df:src/v2/storage/gsc-search-analytics.js > src/v2/storage/gsc-search-analytics.baseline.js
+          npx --yes wrangler@4 d1 migrations apply DB --local --force --persist-to "$RUNNER_TEMP/gsc-d1-audit" --config gsc-d1-audit.local.json
+          npx --yes wrangler@4 d1 migrations list DB --local --persist-to "$RUNNER_TEMP/gsc-d1-audit" --config gsc-d1-audit.local.json
+      - name: Compare baseline, cold and warm rows_read in the local Workers runtime
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 dev --local --ip 127.0.0.1 --port 8917 --persist-to "$RUNNER_TEMP/gsc-d1-audit" --config gsc-d1-audit.local.json > "$RUNNER_TEMP/gsc-d1-audit.log" 2>&1 &
+          proc=$!
+          trap 'kill $proc 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in {1..30}; do
+            if grep -q 'Ready on' "$RUNNER_TEMP/gsc-d1-audit.log"; then ready=true; break; fi
+            sleep 2
+          done
+          if [[ "$ready" != "true" ]]; then cat "$RUNNER_TEMP/gsc-d1-audit.log"; exit 1; fi
+          curl -sS --max-time 150 http://127.0.0.1:8917/ > "$RUNNER_TEMP/gsc-d1-audit.json"
+          jq -c . "$RUNNER_TEMP/gsc-d1-audit.json"
+          jq -e '.fixture_rows == 40000 and .reports_match and .refresh_after_same_date_sync and
+             .baseline.coverage_queries == 2 and .cold.coverage_queries == 1 and .warm.coverage_queries == 0 and
+             .baseline.coverage_rows_read > .cold.coverage_rows_read and .cold.coverage_rows_read > 0 and
+             .warm.coverage_rows_read == 0 and .baseline.total_rows_read > .cold.total_rows_read and
+             .cold.total_rows_read > .warm.total_rows_read' "$RUNNER_TEMP/gsc-d1-audit.json" >/dev/null
