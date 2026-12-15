@@ -1,5 +1,7 @@
 # SEO-Tool V3 项目状态
 
+草稿 PR #24 加入实际 Organic Intelligence 工作区的浏览器验收。桌面和移动尺寸均验证，报告生成后编辑待查 URL 或切换站点会立即清空旧结果及状态，并禁用 CSV 导出。两种操作均不发起新的技术诊断请求。该提交仅更新测试脚本，离线 V3 浏览器 CI 已通过。 [PR #24](https://github.com/sangshacx/SEO-Tool/pull/24) · [CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49435330108)
+
 草稿 PR #24 将全缺缓存场景加入现有 Chromium 下载回归。桌面 1440 × 900 和移动 390 × 844 均下载并解析混合结果及全缺缓存 CSV。全缺缓存文件的三行各自保留 URL 与 `NO_FRESH_CACHE`，诊断证据字段留空，网络隔离下 Google 请求为 0。V3 浏览器诊断 CI 与 6 项本地定向测试通过。生产真实命中和下载文件仍待有新鲜缓存后验收。 [PR #24](https://github.com/sangshacx/SEO-Tool/pull/24) · [CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49433742859)
 
 在生产 Site Explorer 使用「批量技术诊断 · 仅缓存」检查 Great Ocean Waterproof 的首页及 2 个既有机会示例 URL。报告显示有缓存证据 0 条、无新鲜缓存 3 条、读取不可用 0 条。导出按钮可用，点击后浏览器未返回下载文件，生产文件及真实缓存命中仍待核对。对与生产提交 `319592d` 相同的报表模块执行 6 项离线测试，并使用 Chromium 在 1440 × 900 与 390 × 844 验证混合结果及全缺缓存两种 CSV 实际文件。全缺缓存 CSV 有 3 行 `NO_FRESH_CACHE`，证据字段为空。测试未调用 Google，生产抽查未运行 GSC 同步或付费查询。
