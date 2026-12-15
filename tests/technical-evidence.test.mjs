@@ -13,6 +13,36 @@ test("Index scope and lab vs field results remain separate",()=>{
  assert.equal(c.metrics.cumulative_layout_shift.p75,0.12);assert.equal(c.metrics.interaction_to_next_paint,undefined);
  assert.equal(normalizeTechnical("inspection",{inspectionResult:{indexStatusResult:{verdict:"PASS",googleCanonical:"https://example.com/p"}}}).verdict,"PASS");
 });
+test("URL Inspection distinguishes rejected inputs, authorization, and Google server failures", async () => {
+ const cases = [
+   [400, "GOOGLE_INSPECTION_INPUT_REJECTED", 400],
+   [401, "GOOGLE_INSPECTION_AUTH_REJECTED", 401],
+   [403, "GOOGLE_PERMISSION_OR_API_DISABLED", 403],
+   [429, "GOOGLE_QUOTA_EXCEEDED", 429],
+   [503, "GOOGLE_INSPECTION_UPSTREAM_ERROR", 502],
+ ];
+ for (const [status, code, httpStatus] of cases) {
+   await assert.rejects(queryTechnical({
+     kind: "inspection", page: "https://example.com/", property: "sc-domain:example.com",
+     accessToken: "test-token",
+     fetcher: async () => new Response("private upstream details", {status}),
+   }), {code, httpStatus, message: code});
+ }
+});
+
+test("URL Inspection separates transport failures and timeouts without exposing exception details", async () => {
+ for (const [cause, code] of [
+   [new Error("private transport details"), "GOOGLE_INSPECTION_TRANSPORT_ERROR"],
+   [new DOMException("private timeout details", "TimeoutError"), "GOOGLE_INSPECTION_TIMEOUT"],
+ ]) {
+   await assert.rejects(queryTechnical({
+     kind: "inspection", page: "https://example.com/", property: "sc-domain:example.com",
+     accessToken: "test-token",
+     fetcher: async () => { throw cause; },
+   }), {code, httpStatus: 502, message: code});
+ }
+});
+
 test("CrUX 404 returns unavailable, no origin fallback",async()=>{
  let calls=0;
  const d=await queryTechnical({kind:"crux",page:"https://example.com/p",device:"MOBILE",apiKey:"test",fetcher:async(url,o)=>{calls++;assert.equal(JSON.parse(o.body).formFactor,"PHONE");assert.equal(JSON.parse(o.body).url,"https://example.com/p");return new Response("{}",{status:404});}});
