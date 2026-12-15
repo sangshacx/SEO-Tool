@@ -19,7 +19,7 @@ mountTechnicalCacheReport({ section, getTarget: () => "example.com" });
 </script>"""
 
 
-def verify_download(browser, width, height):
+def verify_download(browser, width, height, *, all_missing=False):
     page = browser.new_page(viewport={"width": width, "height": height}, accept_downloads=True)
     requests = []
     errors = []
@@ -34,7 +34,9 @@ def verify_download(browser, width, height):
         elif path == ENDPOINT:
             body = route.request.post_data_json
             requests.append((route.request.method, body))
-            if body["page"] == PAGES["observed"]:
+            if all_missing or body["page"] == PAGES["missing"]:
+                route.fulfill(json={"ok": True, "data": {"available": False}, "meta": {"source": "cache_miss"}})
+            elif body["page"] == PAGES["observed"]:
                 route.fulfill(json={
                     "ok": True,
                     "data": {
@@ -44,8 +46,6 @@ def verify_download(browser, width, height):
                     },
                     "meta": {"source": "cache", "checked_at": CHECKED_AT, "provider_requests": 0},
                 })
-            elif body["page"] == PAGES["missing"]:
-                route.fulfill(json={"ok": True, "data": {"available": False}, "meta": {"source": "cache_miss"}})
             else:
                 route.fulfill(status=409, json={"ok": False, "error": {"code": "GSC_PROPERTY_MISMATCH"}})
         else:
@@ -59,11 +59,10 @@ def verify_download(browser, width, height):
         assert export.is_disabled()
         page.get_by_role("textbox", name="待查 URL").fill("\n".join(PAGES.values()))
         page.get_by_role("button", name="读取缓存报告 · $0").click()
-        page.get_by_text("Google URL Inspection 缓存 · 有缓存证据 1 条 · 无新鲜缓存 1 条 · 读取不可用 1 条", exact=True).wait_for()
-        missing_row = page.get_by_role("row").filter(has_text=PAGES["missing"])
-        missing_row.get_by_text("过去 24 小时内没有可用的检查缓存。", exact=True).wait_for(timeout=2000)
-        unavailable_row = page.get_by_role("row").filter(has_text=PAGES["unavailable"])
-        unavailable_row.get_by_text("该 URL 未匹配当前站点的 Search Console 属性。", exact=True).wait_for(timeout=2000)
+        counts = "有缓存证据 0 条 · 无新鲜缓存 3 条 · 读取不可用 0 条" if all_missing else "有缓存证据 1 条 · 无新鲜缓存 1 条 · 读取不可用 1 条"
+        page.get_by_text("Google URL Inspection 缓存 · " + counts, exact=True).wait_for()
+        assert page.get_by_text("过去 24 小时内没有可用的检查缓存。", exact=True).count() == (3 if all_missing else 1)
+        assert page.get_by_text("该 URL 未匹配当前站点的 Search Console 属性。", exact=True).count() == (0 if all_missing else 1)
         with page.expect_download(timeout=10000) as download_event:
             export.click()
         download = download_event.value
@@ -72,21 +71,31 @@ def verify_download(browser, width, height):
         assert raw.startswith(b"\xef\xbb\xbf")
         observed, missing, unavailable = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
         assert [row["URL"] for row in (observed, missing, unavailable)] == list(PAGES.values())
-        assert observed["Evidence State"] == "observed"
-        assert observed["Source"] == "Google URL Inspection cache"
-        assert observed["Checked At"] == CHECKED_AT
-        assert observed["Robots"] == "DISALLOWED"
-        assert observed["Google Fetch State"] == "BLOCKED_ROBOTS_TXT"
         assert (missing["Evidence State"], missing["Reason Code"]) == ("cache_miss", "NO_FRESH_CACHE")
-        assert (unavailable["Evidence State"], unavailable["Reason Code"]) == ("unavailable", "GSC_PROPERTY_MISMATCH")
-        for row in (missing, unavailable):
+        if all_missing:
+            for row in (observed, unavailable):
+                assert (row["Evidence State"], row["Reason Code"]) == ("cache_miss", "NO_FRESH_CACHE")
+        else:
+            assert observed["Evidence State"] == "observed"
+            assert observed["Source"] == "Google URL Inspection cache"
+            assert observed["Checked At"] == CHECKED_AT
+            assert observed["Robots"] == "DISALLOWED"
+            assert observed["Google Fetch State"] == "BLOCKED_ROBOTS_TXT"
+            assert (unavailable["Evidence State"], unavailable["Reason Code"]) == ("unavailable", "GSC_PROPERTY_MISMATCH")
+        empty_evidence_rows = (observed, missing, unavailable) if all_missing else (missing, unavailable)
+        for row in empty_evidence_rows:
             assert all(row[field] == "" for field in ("Source", "Checked At", "Robots", "Indexing State", "Google Fetch State"))
         assert requests == [
             ("POST", {"target": TARGET, "page": url, "kind": "inspection", "allow_google_request": False})
             for url in PAGES.values()
         ]
         assert not errors, errors
-        print("TECHNICAL_CSV", json.dumps({"viewport": [width, height], "rows": 3, "google_requests": 0}))
+        print("TECHNICAL_CSV", json.dumps({
+            "viewport": [width, height],
+            "scenario": "all_cache_misses" if all_missing else "mixed",
+            "rows": 3,
+            "google_requests": 0,
+        }))
     finally:
         page.close()
 
@@ -97,5 +106,6 @@ if __name__ == "__main__":
         try:
             for viewport in ((1440, 900), (390, 844)):
                 verify_download(browser, *viewport)
+                verify_download(browser, *viewport, all_missing=True)
         finally:
             browser.close()

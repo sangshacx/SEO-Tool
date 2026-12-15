@@ -2,6 +2,14 @@ name: Opportunities v0.8 browser evidence
 on:
   push:
     branches: [audit/opportunities-v05, codex/v3-audit-handover]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/test-technical-cache-download.py'
+      - 'public/v2-technical-cache-report.js'
+      - 'public/v2-organic-keywords-export.js'
+      - 'functions/api/v2/organic/technical-evidence.js'
+      - '.github/workflows/opportunities-v08-browser.yml'
 permissions:
   contents: read
 jobs:
@@ -16,6 +24,8 @@ jobs:
       - run: |
           pip install playwright
           python -m playwright install --with-deps chromium
+      - name: Verify technical cache CSV downloads
+        run: python scripts/test-technical-cache-download.py
       - name: Isolated browser regression
         run: |
           python -m http.server 8765 --bind 127.0.0.1 --directory public >/tmp/seo-http.log 2>&1 &
