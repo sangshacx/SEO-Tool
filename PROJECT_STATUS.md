@@ -1,5 +1,7 @@
 # SEO-Tool V3 项目状态
 
+2026-12-15（香港时间）按用户批准对 Great Ocean Waterproof 首页仅执行一次生产 Google URL Inspection。页面返回 `GOOGLE_REQUEST_FAILED`，随后仅缓存复查确认未生成记录，生产真实 CSV 验收仍未完成。现行错误把连接失败与多种 HTTP 响应合并，无法从该结果确认实际原因。草稿 PR #25 区分输入拒绝、授权拒绝、Google 服务错误、连接异常和超时，并保留现有权限和额度分类，不返回上游原文。隔离预览通过 778 项离线测试、桌面和移动尺寸离线 CSV 下载及 D1/KV 隔离校验。未追加线上 Google 请求、未触发 DataForSEO、未发布生产。 [PR #25](https://github.com/sangshacx/SEO-Tool/pull/25) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49446396658) · [预览](https://ea00bf22.seo-tool-dme.pages.dev/v2)
+
 经用户批准，PR #24 已合并为 `main@167fae2`。提交仅修改 `scripts/test-technical-cache-download.py`。V3 浏览器 CI 验证桌面和移动尺寸的混合结果、全缺缓存下载，以及编辑 URL 或切换站点后清除旧结果并禁用导出。生产真实证据 CSV 仍待有新鲜缓存后验收。 [PR #24](https://github.com/sangshacx/SEO-Tool/pull/24) · [CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49435330108)
 
 2026-12-15（香港时间）经用户同意继续，生产 Great Ocean Waterproof 使用 GSC 历史同步中心恢复 28 天窗口的国家×设备联合维度。2026-11-15 至 2026-12-12 从 78/112 分区、3/28 完整日期，分五批补 34 个缺失分区至 112/112、28/28。产品显示达 2500 行上限、缺失、待重试均为 0。工具站点日预算 0/90 → 34/90，全工具 34/120，本站剩 56，香港时间 12 月 16 日 08:00 重置。机会中心只读重算验证 ITA/MOBILE 和 USA/DESKTOP 均显示 28/28 天，潜在查询重合显示 0，仍标注搜索语言未知和 Google top-row 覆盖限制。未触发 DataForSEO。 [生产 Site Explorer](https://seo-tool-dme.pages.dev/v2#website)

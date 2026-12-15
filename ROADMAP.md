@@ -1,5 +1,7 @@
 # SEO-Tool V3 路线图
 
+- 技术诊断正向 CSV 生产验收遇到 Google 请求失败且未生成缓存。PR #25 已通过隔离预览 CI，待审核，后续凭明确错误定位生产问题。 [PR #25](https://github.com/sangshacx/SEO-Tool/pull/25) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49446396658) · [预览](https://ea00bf22.seo-tool-dme.pages.dev/v2)
+
 - 经用户批准，PR #24 已合并为 `main@167fae2`。提交仅修改 `scripts/test-technical-cache-download.py`。V3 浏览器 CI 验证桌面和移动尺寸的混合结果、全缺缓存下载，以及编辑 URL 或切换站点后清除旧结果并禁用导出。生产真实证据 CSV 仍待有新鲜缓存后验收。 [PR #24](https://github.com/sangshacx/SEO-Tool/pull/24) · [CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49435330108)
 
 - 生产 28 天 GSC 国家×设备覆盖已验收。后续随日期滚动按需补齐新日期，并在有足够样本时验收具体 CTR 或重合建议。
