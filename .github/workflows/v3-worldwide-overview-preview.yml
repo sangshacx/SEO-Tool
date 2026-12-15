@@ -1,0 +1,164 @@
+name: V3 worldwide overview preview
+on:
+  push:
+    branches: [codex/v3-audit-handover]
+    paths: ['.github/workflows/v3-worldwide-overview-preview.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify worldwide overview in isolated preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 3e8c848b1c942bc02a8a01c34451fd614257cf00
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run all offline tests on the exact patch
+        run: node --import ./tests/no-network-preload.mjs --test 'tests/*.test.mjs'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify worldwide overview in desktop and mobile Chromium
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          python - <<'PY'
+          from pathlib import Path
+          import mimetypes
+          from urllib.parse import urlsplit, parse_qs
+          from playwright.sync_api import sync_playwright, expect
+          
+          root = Path("public").resolve()
+          origin = "https://fixture.seo.invalid"
+          mimetypes.add_type("text/javascript", ".js")
+          modules = ("organic", "backlinks", "competitors", "keyword_opportunities", "backlink_opportunities")
+          
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              for width, height in ((1440,900), (390,844)):
+                  page = browser.new_page(viewport={"width": width, "height": height})
+                  api = []
+                  errors = []
+                  page.on("pageerror", lambda error: errors.append(str(error)))
+                  def route_handler(route):
+                      request = route.request
+                      url = urlsplit(request.url)
+                      if url.netloc != "fixture.seo.invalid":
+                          route.abort()
+                          return
+                      if not url.path.startswith("/api/"):
+                          file = root / url.path.lstrip("/")
+                          if file.is_file():
+                              route.fulfill(path=file, content_type=mimetypes.guess_type(file)[0] or "application/octet-stream")
+                          else:
+                              route.fulfill(status=404)
+                          return
+                      api.append((url.path, url.query, request.method, request.post_data_json if request.post_data else None))
+                      data = {}
+                      if url.path == "/api/v2/sites":
+                          data = [{"domain": "example.com", "label": "Browser QA", "location_code": 2036, "language_code": "en"}]
+                      elif url.path == "/api/v2/dashboard":
+                          search = parse_qs(url.query)
+                          worldwide = search.get("scope") == ["worldwide"]
+                          scope = {"site":"example.com","scope":"worldwide","country":"全球","language":"所有语种"} if worldwide else {"site":"example.com","country":"Australia","language":"English"}
+                          requested_cache = {"availability":"available","source":"d1","scope":scope,"updated_at":"2026-12-15T04:00:00Z"}
+                          dashboard_modules = {"organic": {**requested_cache,"data":{"organic_keywords":789 if worldwide else 45}},
+                              "top_keywords": {**requested_cache, "data":{"rows":[{"keyword":"impermeabile" if worldwide else "waterproof coating","location_code":2380,"language_code":"it","position":4}]}}}
+                          data = {"scope":scope, "modules":{} if worldwide and width==390 else dashboard_modules, "meta":{}, "warnings":[]}
+                      elif url.path == "/api/v2/dashboard/refresh-preview":
+                          body = request.post_data_json
+                          assert body == {"site":"example.com","scope":"worldwide","modules":list(modules)}
+                          ready = {"status":"ready","cached":True,"actual_cost_usd":0,"task_count":0,"cache_write_ok":True}
+                          states = {name:dict(ready) for name in modules}
+                          states["organic"] = {**ready,"cached":False,"status":"confirmation_required","error":{"code":"LIVE_REQUEST_CONFIRMATION_REQUIRED"}}
+                          states["keyword_opportunities"] = {**ready,"status":"skip","error":{"code":"MARKET_REQUIRED"}}
+                          route.fulfill(json={"ok":True,"data":{"scope":{"site":"example.com","scope":"worldwide","location_code":0,"language_code":"all"},"modules":states},"meta":{"preview_only":True,"actual_cost_usd":0,"total_actual_cost_usd":0,"task_count":0}})
+                          return
+                      route.fulfill(json={"ok":True,"data":data})
+                  page.route("**/*", route_handler)
+                  page.goto(origin+"/v2.html#overview", wait_until="domcontentloaded")
+                  scope = page.locator("[data-v2-overview-scope]")
+                  country = page.locator("[data-v2-market-country]")
+                  decision = page.locator("[data-v2-dashboard-decision]")
+                  expect(scope).to_have_value("worldwide")
+                  expect(country).to_be_hidden()
+                  expect(decision).to_be_hidden()
+                  if width == 390:
+                      expect(page.locator("[data-v2-dashboard-status]")).to_contain_text("暂无全球自然搜索快照")
+                  else:
+                      expect(page.get_by_text("impermeabile", exact=True)).to_be_visible()
+                      expect(page.get_by_text("it", exact=True)).to_be_visible()
+                  assert not any(item[0] == "/api/v2/organic/opportunities" for item in api)
+                  page.locator("[data-v2-dashboard-refresh]").click()
+                  dialog = page.locator("[data-v2-dashboard-refresh-dialog]")
+                  expect(dialog.locator("[data-v2-dashboard-refresh-scope]")).to_contain_text("全球 · 所有语种")
+                  expect(dialog.locator("input[value=organic]")).not_to_be_checked()
+                  expect(dialog.locator("input[value=keyword_opportunities]")).to_be_disabled()
+                  assert not any(item[0] == "/api/v2/dashboard/refresh" for item in api)
+                  page.keyboard.press("Escape")
+                  expect(dialog).to_be_hidden()
+                  scope.select_option("market")
+                  expect(country).to_have_value("Australia")
+                  expect(country).to_be_visible()
+                  expect(page.get_by_text("waterproof coating", exact=True)).to_be_visible()
+                  expect(decision).to_be_visible()
+                  scope.select_option("worldwide")
+                  expect(country).to_be_hidden()
+                  expect(page.get_by_text("waterproof coating", exact=True)).to_have_count(0)
+                  page.evaluate("location.hash = 'website'")
+                  expect(country).to_be_visible()
+                  expect(scope).to_be_hidden()
+                  page.evaluate("location.hash = 'overview'")
+                  expect(scope).to_have_value("worldwide")
+                  expect(country).to_be_hidden()
+                  assert any(item[0] == "/api/v2/dashboard" and item[1] == "site=example.com&scope=worldwide" for item in api)
+                  assert any(item[0] == "/api/v2/dashboard" and item[1] == "site=example.com&location_code=2036&language_code=en" for item in api), api
+                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+                  assert not errors, errors
+                  page.screenshot(path=str(Path.cwd() / f".worldwide-{width}.png"))
+                  print(f"PASS {width}x{height}: global default, market switching, cache state, unchecked paid refresh, Site Explorer market retained, no page errors")
+                  page.close()
+              browser.close()
+          PY
+      - name: Verify isolated bindings, deploy the exact preview and check access
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+          PREVIEW_BRANCH: codex/worldwide-overview
+          PATCH_SHA: 3e8c848b1c942bc02a8a01c34451fd614257cf00
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
+          config="$(curl -fsS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api")"
+          jq -e '
+            def check($prod; $preview): ($prod | type) == "string" and ($prod | length) > 0 and ($preview | type) == "string" and ($preview | length) > 0 and $prod != $preview;
+            .result.deployment_configs as $cfg |
+            .success and .result.name == "seo-tool" and .result.subdomain == "seo-tool-dme.pages.dev" and .result.production_branch == "main" and
+            check(($cfg.production.d1_databases.DB.database_id // $cfg.production.d1_databases.DB.id); ($cfg.preview.d1_databases.DB.database_id // $cfg.preview.d1_databases.DB.id)) and
+            check(($cfg.production.kv_namespaces.CACHE.namespace_id // $cfg.production.kv_namespaces.CACHE.id); ($cfg.preview.kv_namespaces.CACHE.namespace_id // $cfg.preview.kv_namespaces.CACHE.id))
+          ' <<< "$config" >/dev/null
+          echo 'Preview D1 and KV are isolated.'
+          preview_url() {
+            curl -fsS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/deployments?env=preview&per_page=20" |
+              jq -r --arg sha "$PATCH_SHA" --arg branch "$PREVIEW_BRANCH" '[.result[] | select(.environment == "preview" and .latest_stage.status == "success" and .deployment_trigger.metadata.branch == $branch and .deployment_trigger.metadata.commit_hash == $sha)] | first | .url // empty'
+          }
+          host="$(preview_url)"
+          if [ -z "$host" ]; then
+            if ! npx --yes wrangler@4 pages deploy public --project-name seo-tool --branch "$PREVIEW_BRANCH" --commit-hash "$PATCH_SHA" > "$RUNNER_TEMP/worldwide-preview-deploy.log" 2>&1; then
+              echo 'Preview upload failed.'
+              exit 1
+            fi
+            host="$(preview_url)"
+          fi
+          [[ "$host" =~ ^https://[a-z0-9-]+[.]seo-tool-dme[.]pages[.]dev$ ]]
+          for route in /v2 /api/v2/sites; do
+            read -r status target <<< "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "$host$route")"
+            [[ "$status" == 302 && "$target" =~ ^https://[a-z0-9-]+[.]cloudflareaccess[.]com/ ]]
+          done
+          printf 'Anonymous preview routes are protected: %s/v2\n' "$host"
