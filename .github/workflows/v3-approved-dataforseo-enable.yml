@@ -1,0 +1,88 @@
+name: Enable approved production DataForSEO
+on:
+  push:
+    branches: [codex/v3-audit-handover]
+    paths: ['.github/workflows/v3-approved-dataforseo-enable.yml']
+permissions:
+  contents: read
+jobs:
+  enable:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Enable approved production DataForSEO for the reviewed release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 5f2eec2282fff5c54041d135604178f130d6e5df
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify the existing application without provider calls
+        run: node --import ./tests/no-network-preload.mjs --test 'tests/*.test.mjs'
+      - name: Update only the production switch and deploy the approved application
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+          APPROVED_COMMIT: 5f2eec2282fff5c54041d135604178f130d6e5df
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          get_project() {
+            curl -fsS --max-time 20 -H "$auth" "$api"
+          }
+          verify_access() {
+            for route in /v2 /api/v2/sites /api/v2/organic/keywords; do
+              read -r status target <<< "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "https://seo-tool-dme.pages.dev$route")"
+              [[ "$status" == 302 && "$target" =~ ^https://[a-z0-9-]+[.]cloudflareaccess[.]com/ ]]
+            done
+          }
+          before="$(get_project)"
+          jq -e --arg sha "$APPROVED_COMMIT" '
+            def distinct($prod; $preview): ($prod | type) == "string" and ($preview | type) == "string" and
+              ($prod | length) > 0 and ($preview | length) > 0 and $prod != $preview;
+            .result.deployment_configs as $c |
+            .success and .result.name == "seo-tool" and .result.subdomain == "seo-tool-dme.pages.dev" and .result.production_branch == "main" and
+            (.result.canonical_deployment | .environment == "production" and .latest_stage.status == "success" and .deployment_trigger.metadata.commit_hash == $sha) and
+            $c.production.env_vars.DATAFORSEO_ENABLED.type == "plain_text" and
+            ($c.production.env_vars.DATAFORSEO_ENABLED.value | ascii_downcase) == "false" and
+            ($c.production.env_vars | has("DATAFORSEO_LOGIN") and has("DATAFORSEO_PASSWORD")) and
+            distinct(($c.production.d1_databases.DB.database_id // $c.production.d1_databases.DB.id); ($c.preview.d1_databases.DB.database_id // $c.preview.d1_databases.DB.id)) and
+            distinct(($c.production.kv_namespaces.CACHE.namespace_id // $c.production.kv_namespaces.CACHE.id); ($c.preview.kv_namespaces.CACHE.namespace_id // $c.preview.kv_namespaces.CACHE.id))
+          ' <<< "$before" >/dev/null || { echo 'Production preflight did not match the expected release, switch, provider bindings or isolation.'; exit 1; }
+          verify_access || { echo 'Access preflight failed.'; exit 1; }
+          original_deployment="$(jq -er '.result.canonical_deployment.id' <<< "$before")"
+          normalize_settings() {
+            jq -cS '.result.deployment_configs | del(.production.env_vars.DATAFORSEO_ENABLED)'
+          }
+          original_settings="$(normalize_settings <<< "$before")"
+          curl -fsS --max-time 25 -X PATCH -H "$auth" -H 'Content-Type: application/json' \
+            --data '{"deployment_configs":{"production":{"env_vars":{"DATAFORSEO_ENABLED":{"type":"plain_text","value":"true"}}}}}' "$api" |
+            jq -e '.success' >/dev/null
+          after="$(get_project)"
+          jq -e '.result.deployment_configs.production.env_vars.DATAFORSEO_ENABLED.value == "true"' <<< "$after" >/dev/null
+          [[ "$(normalize_settings <<< "$after")" == "$original_settings" ]] ||
+            { echo 'Unexpected change in project configuration. Deployment was halted.'; exit 1; }
+          echo 'Only the production DataForSEO switch changed. Preview config and other bindings match.'
+          if ! npx --yes wrangler@4 pages deploy public --project-name seo-tool --branch main --commit-hash "$APPROVED_COMMIT" > "$RUNNER_TEMP/approved-enable-pages.log" 2>&1; then
+            echo 'Production deployment command failed. Inspect current configuration and deployment status before retrying.'
+            exit 1
+          fi
+          for attempt in {1..10}; do
+            current="$(get_project)"
+            if jq -e --arg sha "$APPROVED_COMMIT" --arg old "$original_deployment" '
+              .success and .result.deployment_configs.production.env_vars.DATAFORSEO_ENABLED.value == "true" and
+              (.result.canonical_deployment | .id != $old and .environment == "production" and
+                .deployment_trigger.metadata.branch == "main" and .deployment_trigger.metadata.commit_hash == $sha and .latest_stage.status == "success")
+            ' <<< "$current" >/dev/null; then
+              [[ "$(normalize_settings <<< "$current")" == "$original_settings" ]]
+              verify_access
+              echo "Verified a new canonical production deployment of $APPROVED_COMMIT with the production switch enabled."
+              exit 0
+            fi
+            sleep 6
+          done
+          echo 'The expected new production deployment could not be confirmed.'
+          exit 1
