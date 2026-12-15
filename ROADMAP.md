@@ -1,5 +1,7 @@
 # SEO-Tool V3 路线图
 
+- 生产批量技术诊断已完成三个 URL 的只读缺缓存抽查。离线 Chromium 已确认全缺缓存 CSV 内容。待有近 24 小时的生产 URL Inspection 缓存，再核验真实证据行及其下载文件。
+
 - PR #23 已发布，意大利语市场的标准档与快速档缺缓存提示已通过生产验收。生产真实缓存命中和多页样本仍待有数据后验收。 [PR #23](https://github.com/sangshacx/SEO-Tool/pull/23) · [生产核验](https://github.com/sangshacx/SEO-Tool/actions/runs/49323619343) · [正式 Site Explorer](https://seo-tool-dme.pages.dev/v2#website)
 
 - 美国英语快速档的 Top Pages 和 Position Changes 已取得真实单页缓存并对账。意大利语、标准深度及真实多页缓存仍待有样本后验收。

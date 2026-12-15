@@ -1,5 +1,7 @@
 # SEO-Tool V3 项目状态
 
+在生产 Site Explorer 使用「批量技术诊断 · 仅缓存」检查 Great Ocean Waterproof 的首页及 2 个既有机会示例 URL。报告显示有缓存证据 0 条、无新鲜缓存 3 条、读取不可用 0 条。导出按钮可用，点击后浏览器未返回下载文件，生产文件及真实缓存命中仍待核对。对与生产提交 `319592d` 相同的报表模块执行 6 项离线测试，并使用 Chromium 在 1440 × 900 与 390 × 844 验证混合结果及全缺缓存两种 CSV 实际文件。全缺缓存 CSV 有 3 行 `NO_FRESH_CACHE`，证据字段为空。测试未调用 Google，生产抽查未运行 GSC 同步或付费查询。
+
 经用户批准，PR #23 合并为 `main@319592d`，Cloudflare Pages 确认其为正式站点当前部署。该提交通过 776 项全仓离线测试，生产与预览的 D1/KV 绑定隔离，匿名访问继续受 Cloudflare Access 保护。登录正式 Site Explorer 后，意大利语市场的 Top Pages 和 Position Changes 在 Standard · 500 均提示先查 Quick · 100。Quick · 100 在该市场也未命中，两页面均显示缺缓存且不重复推荐 Quick。验收仅操作已选市场与本地深度选项，未触发付费请求、GSC 同步或数据库迁移。 [PR #23](https://github.com/sangshacx/SEO-Tool/pull/23) · [生产核验](https://github.com/sangshacx/SEO-Tool/actions/runs/49323619343) · [正式 Site Explorer](https://seo-tool-dme.pages.dev/v2#website)
 
 Top Pages 与 Position Changes 在 Standard · 500 或 Deep · 1000 缺缓存时先提示手动切换 Quick · 100。勾选付费确认仍是独立操作。Quick 缺缓存时不重复推荐同一档。PR #23 的确切提交 `0eb3d57` 通过 776 项离线测试。Chromium 以 1440 px 和 390 px 的离线响应验证了两报表、三档深度和每次手动加载的 `allow_live_request: false`。Cloudflare 核对了隔离 D1/KV 和未登录访问限制。托管预览登录后以美国英语市场验证。两报表在 Standard · 500 均显示先切换 Quick · 100 查缓存，随后在 Quick · 100 均命中并显示费用 $0。Top Pages 加载 8 条，快照为 `2026-12-09T08:38:00.978Z`。Position Changes 快照为 `2026-12-09T08:38:12.715Z`。未调用付费 DataForSEO、未运行 GSC 同步、未部署生产。 [草稿 PR #23](https://github.com/sangshacx/SEO-Tool/pull/23) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49307263097) · [预览](https://ab6a1e2c.seo-tool-dme.pages.dev/v2)
