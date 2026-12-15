@@ -125,6 +125,8 @@ test("activates one route while keeping shared usage visible", () => {
   const title = { textContent: "" };
   const sidebar = { classList: classList() };
   const root = {
+    dataset: {},
+    dispatchEvent() {},
     querySelectorAll(selector) { return selector === "[data-v2-view]" ? views : navs; },
     querySelector(selector) { return selector === "[data-v2-view-title]" ? title : sidebar; },
   };
@@ -154,6 +156,8 @@ test("registered hash routing follows forward and back history events", () => {
     removeAttribute() {},
   }));
   const root = {
+    dataset: {},
+    dispatchEvent() {},
     querySelectorAll: (selector) => selector === "[data-v2-view]" ? views : navs,
     querySelector: (selector) => selector === "[data-v2-view-title]" ? title : sidebar,
   };
@@ -167,6 +171,7 @@ test("registered hash routing follows forward and back history events", () => {
   listeners.get("hashchange")();
   assert.deepEqual(views.map((view) => view.hidden), [true, false]);
   assert.equal(title.textContent, "Site Explorer");
+  assert.equal(root.dataset.v2ActiveView, "website");
 
   windowLike.location.hash = "#overview";
   listeners.get("hashchange")();

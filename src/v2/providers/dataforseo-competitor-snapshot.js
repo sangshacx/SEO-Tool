@@ -8,7 +8,7 @@ function positionCounts(buckets, observedTopOne = null) {
   return normalizePositionCounts(buckets ?? { pos_1: observedTopOne }, [1, 3, 10]);
 }
 
-export function normalizeCompetitorSnapshotResult(result, domain, sampleLimit) {
+export function normalizeCompetitorSnapshotResult(result, domain, sampleLimit, { includeMarket = false } = {}) {
   const organic = result?.metrics?.organic;
   const buckets = {
     pos_1: count(organic?.pos_1),
@@ -22,6 +22,7 @@ export function normalizeCompetitorSnapshotResult(result, domain, sampleLimit) {
     const serp = item?.ranked_serp_element?.serp_item;
     return {
       keyword: data?.keyword ?? null,
+      ...(includeMarket ? { location_code: data?.location_code ?? null, language_code: data?.language_code ?? null } : {}),
       position: serp?.rank_group ?? null,
       search_volume: info?.search_volume ?? null,
       keyword_difficulty: data?.keyword_properties?.keyword_difficulty ?? null,

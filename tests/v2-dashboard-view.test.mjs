@@ -7,6 +7,7 @@ import {
   buildDashboardDecisionRequest,
   buildDashboardRequestUrl,
   createDashboardLoader,
+  createDashboardScopeContext,
   dashboardDetailRoute,
   formatDashboardDelta,
   formatDashboardMetric,
@@ -1027,4 +1028,47 @@ test("Dashboard clears prior recommendations immediately when the market changes
     assert.equal(decisionPage.textContent, "—");
     cleanup();
   });
+});
+
+test("Overview defaults to worldwide independently of the saved research market", () => {
+  const select = new EventTarget();
+  select.value = "worldwide";
+  const root = Object.assign(new EventTarget(), { dataset: { v2ActiveView: "website" }, querySelector: () => select });
+  const scopes = [];
+  let publishMarket;
+  let unsubscribed = false;
+  const initial = { domain: "example.com", location_code: 2036, language_code: "en" };
+  const context = {
+    subscribe(listener) {
+      publishMarket = listener;
+      listener(initial);
+      return () => { unsubscribed = true; };
+    },
+  };
+  const stop = createDashboardScopeContext(root, context).subscribe((scope) => scopes.push(buildDashboardRequestUrl(scope)));
+  assert.deepEqual(scopes, []);
+  root.dataset.v2ActiveView = "overview";
+  root.dispatchEvent(new Event("v2-view-change"));
+  assert.deepEqual(scopes, ["/api/v2/dashboard?site=example.com&scope=worldwide"]);
+  publishMarket({ ...initial, location_code: 2380, language_code: "it" });
+  assert.equal(scopes.length, 1);
+  select.value = "market";
+  select.dispatchEvent(new Event("change"));
+  assert.equal(scopes.at(-1), "/api/v2/dashboard?site=example.com&location_code=2380&language_code=it");
+  assert.equal(root.dataset.v2OverviewMode, "market");
+  select.value = "worldwide";
+  select.dispatchEvent(new Event("change"));
+  assert.equal(scopes.at(-1), scopes[0]);
+  root.dataset.v2ActiveView = "backlinks";
+  root.dispatchEvent(new Event("v2-view-change"));
+  publishMarket({ ...initial, domain: "another.example" });
+  assert.equal(scopes.length, 3);
+  root.dataset.v2ActiveView = "overview";
+  root.dispatchEvent(new Event("v2-view-change"));
+  assert.equal(scopes.at(-1), "/api/v2/dashboard?site=another.example&scope=worldwide");
+  stop();
+  select.dispatchEvent(new Event("change"));
+  root.dispatchEvent(new Event("v2-view-change"));
+  assert.equal(scopes.length, 4);
+  assert.equal(unsubscribed, true);
 });

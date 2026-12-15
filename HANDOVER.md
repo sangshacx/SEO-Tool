@@ -1,5 +1,12 @@
 # SEO-Tool V3 交接记录
 
+## 全球总览（2026-12-15，Asia/Hong_Kong）
+
+- 直达 Site Explorer 的 Chromium 回归验证总览和市场建议请求均为 0，随后进入总览才加载。桌面与移动的技术诊断混合缓存及全缺缓存 CSV 均成功下载，Google 请求为 0。
+
+- `scope=worldwide` 仅用于总览。D1/KV 的 `0/all` 键将快照与国家缓存隔离。向 DataForSEO Ranked Keywords 发送全球请求时省略地区和语种字段；关键词差距需要市场，预检和执行都会跳过该模块。打开全球总览只读缓存，费用为 $0。缓存缺失时显示暂无全球快照。实时更新须单独确认。
+- 在断网测试中验证了国家缓存隔离、拒绝未明确授权的请求、真实请求结构及按行保留市场。Chromium 使用受控 fixture 核对 1440×900 和 390×844 视口。没有数据库迁移，未执行生产写入，未验证生产全球实时数据。
+
 ## Site Explorer 窄屏整页横向滚动
 
 - [隔离 Chromium 复现](https://github.com/sangshacx/SEO-Tool/actions/runs/48696163481) 在 390 像素视口测得 815 像素文档宽度，越界来自未换行的 Site Explorer 页签按钮。

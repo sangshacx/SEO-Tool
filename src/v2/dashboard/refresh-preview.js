@@ -70,6 +70,10 @@ export async function classifyDashboardRefresh({ db, cache, scope: inputScope, s
   const modules = Object.create(null);
 
   for (const moduleId of selected) {
+    if (moduleId === "keyword_opportunities" && scope.scope === "worldwide") {
+      modules[moduleId] = reviewResult("skip", { error: { code: "MARKET_REQUIRED", message: "Keyword opportunities require a country and language." } });
+      continue;
+    }
     if (COMPETITOR_DEPENDENT.has(moduleId) && !competitors.length) {
       modules[moduleId] = skipped();
       continue;

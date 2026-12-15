@@ -104,6 +104,7 @@ function safeError(error, fallbackCode, fallbackMessage) {
 }
 
 export function parseConfirmedLiveModules(body = {}, selectedModules = []) {
+  if (body.scope === "worldwide" && body.allow_live_request !== true) return new Set();
   const explicit = body.confirmed_live_modules ?? body.allow_live_modules ?? body.live_modules;
   if (Array.isArray(explicit)) return new Set(explicit);
   return body.allow_live_request === true ? new Set(selectedModules) : new Set();
@@ -148,8 +149,7 @@ async function fetchCompetitorSnapshotLive(env, scope, domain, signal) {
     },
     body: JSON.stringify([{
       target: domain,
-      location_code: scope.location_code,
-      language_code: scope.language_code,
+      ...(scope.scope === "worldwide" ? {} : { location_code: scope.location_code, language_code: scope.language_code }),
       item_types: ["organic"],
       ignore_synonyms: true,
       include_clickstream_data: false,
@@ -169,7 +169,7 @@ async function fetchCompetitorSnapshotLive(env, scope, domain, signal) {
     });
   }
   return {
-    data: normalizeCompetitorSnapshotResult(task?.result?.[0], domain, DASHBOARD_SAMPLE_LIMIT),
+    data: normalizeCompetitorSnapshotResult(task?.result?.[0], domain, DASHBOARD_SAMPLE_LIMIT, { includeMarket: scope.scope === "worldwide" }),
     task_count: Number.isInteger(payload?.tasks_count) ? payload.tasks_count : null,
     actual_cost_usd: numberOrNull(payload?.cost) ?? numberOrNull(task?.cost),
     result_count: Number.isInteger(task?.result_count) ? task.result_count : task?.result?.length ?? 0,
@@ -509,7 +509,7 @@ async function executeBacklinksModule(context) {
 }
 
 async function gapFields(env, scope, competitor) {
-  const keyword = await env.CACHE.get(buildKeywordGapCacheKey(competitor, scope.domain, scope.location_code, scope.language_code), "json");
+  const keyword = scope.scope === "worldwide" ? null : await env.CACHE.get(buildKeywordGapCacheKey(competitor, scope.domain, scope.location_code, scope.language_code), "json");
   const backlinkKey = await backlinkGapCacheKey({ ownDomain: scope.domain, competitors: [competitor], limit: 25, offset: 0 });
   const backlink = await env.CACHE.get(backlinkKey, "json");
   const keywordData = cachedData(keyword);
@@ -603,6 +603,9 @@ function keywordOpportunityRows(entries) {
 
 async function executeKeywordOpportunitiesModule(context) {
   const { env, scope, competitors, allowLive, now, dependencies, attempts } = context;
+  if (scope.scope === "worldwide") {
+    return { result: defaultModuleResult("skip", { cached: true, error: { code: "MARKET_REQUIRED", message: "Keyword opportunities require a country and language." } }) };
+  }
   if (!competitors.length) return { result: defaultModuleResult("skip", { cached: false, error: { code: "NO_PROVIDER", message: "No competitors are configured for this site." } }) };
   const entries = [];
   const freshness = [];

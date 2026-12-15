@@ -131,7 +131,44 @@ export function dashboardDetailRoute(metric) {
   return ROUTES[metric] || "#overview";
 }
 
+export function createDashboardScopeContext(root, context) {
+  const select = root.querySelector("[data-v2-overview-scope]");
+  return {
+    subscribe(subscriber) {
+      let market;
+      let previous;
+      const publish = () => {
+        if (root.dataset.v2ActiveView !== "overview" || !market?.domain) return;
+        const mode = select.value;
+        root.dataset.v2OverviewMode = mode;
+        const scope = mode === "worldwide"
+          ? { domain: market.domain, scope: "worldwide", location_name: "全球", language_name: "所有语种" }
+          : market;
+        const key = JSON.stringify(scope);
+        if (key === previous) return;
+        previous = key;
+        return subscriber(scope);
+      };
+      const unsubscribe = context.subscribe((value) => {
+        market = value;
+        return publish();
+      });
+      select.addEventListener("change", publish);
+      root.addEventListener("v2-view-change", publish);
+      return () => {
+        select.removeEventListener("change", publish);
+        root.removeEventListener("v2-view-change", publish);
+        unsubscribe();
+      };
+    },
+  };
+}
+
 export function buildDashboardRequestUrl(scope = {}) {
+  if (scope.scope === "worldwide") {
+    const query = new URLSearchParams({ site: String(scope.domain || scope.site || ""), scope: "worldwide" });
+    return `/api/v2/dashboard?${query.toString()}`;
+  }
   const query = new URLSearchParams({
     site: String(scope.domain || scope.site || ""),
     location_code: String(scope.location_code || ""),
@@ -403,6 +440,13 @@ export function renderDashboard(root, payload, scope = {}, trendRange = 90, now 
   const warning = dashboard.querySelector("[data-v2-dashboard-warning]");
   const warnings = dashboardPayload(payload).warnings || [];
   text(warning, warnings.length ? warnings.join("；") : ""); warning.hidden = !warnings.length;
+  const worldwide = scope.scope === "worldwide";
+  if (worldwide) {
+    const description = document.createElement("p");
+    description.className = "v2-dashboard-annotation";
+    description.textContent = "自然搜索数据来自 DataForSEO，覆盖其数据库收录的全部地区与语种。流量为估算，同一关键词可能出现在多个市场。关键词差距和所选市场建议可在市场总览查看。";
+    body.append(description);
+  }
   const grid = document.createElement("div"); grid.className = "v2-dashboard-metrics"; METRICS.forEach((metric) => grid.append(card(metric, payload, scope))); body.append(grid);
   const controls = document.createElement("div"); controls.className = "v2-dashboard-trend-controls";
   TREND_RANGES.forEach((range) => { const button = document.createElement("button"); button.type = "button"; button.dataset.v2DashboardRange = String(range); text(button, range === 180 ? "6m" : range === 365 ? "1y" : `${range}d`); button.setAttribute("aria-pressed", String(range === trendRange)); controls.append(button); }); body.append(controls);
@@ -410,7 +454,10 @@ export function renderDashboard(root, payload, scope = {}, trendRange = 90, now 
   const keywordModule = moduleFrom(payload, ["top_keywords", "organic_keywords"]);
   const competitors = moduleFrom(payload, ["competitors", "competitor_summary"]);
   const tables = document.createElement("div"); tables.className = "v2-dashboard-tables";
-  const keywordPanel = tablePanel("Top Organic Keywords", "#keywords", keywordModule, ["Keyword", "Position", "Volume", "Traffic", "KD", "CPC", "Ranking URL"], (row) => [row.keyword, row.position, row.volume ?? row.search_volume, row.traffic ?? row.estimated_traffic, row.kd ?? row.keyword_difficulty, row.cpc ?? row.cpc_usd, row.url ?? row.ranking_url], "暂无数据", scope);
+  const keywordPanel = tablePanel("Top Organic Keywords", "#keywords", keywordModule,
+    ["Keyword", ...(worldwide ? ["地区代码", "语种"] : []), "Position", "Volume", "Traffic", "KD", "CPC", "Ranking URL"],
+    (row) => [row.keyword, ...(worldwide ? [row.location_code, row.language_code] : []), row.position, row.volume ?? row.search_volume, row.traffic ?? row.estimated_traffic, row.kd ?? row.keyword_difficulty, row.cpc ?? row.cpc_usd, row.url ?? row.ranking_url],
+    worldwide ? "暂无全球快照。可通过「更新总览数据」查看更新选项。" : "暂无数据", scope);
   const competitorPanel = tablePanel("Competitors", "#competitors", competitors, ["Domain", "Ranked Keywords", "Competitor-only", "Traffic", "Keyword Gap", "Backlink Gap"], (row) => [row.domain, row.ranked_keywords, row.competitor_only_keywords, row.traffic ?? row.estimated_traffic, row.keyword_gap, row.backlink_gap], "暂无数据", scope);
   tables.append(keywordPanel, competitorPanel); body.append(tables);
   const keywordOpportunities = moduleFrom(payload, ["keyword_opportunities"]);
@@ -420,7 +467,7 @@ export function renderDashboard(root, payload, scope = {}, trendRange = 90, now 
   const backlinkHistory = moduleFrom(payload, ["backlink_history"]);
   const lists = document.createElement("div"); lists.className = "v2-dashboard-lists"; lists.append(
     listPanel("Opportunities", "#opportunities", [
-      listGroup("High-value Keyword Gap", keywordOpportunities, "#opportunities", "暂无数据", scope),
+      ...(worldwide ? [] : [listGroup("High-value Keyword Gap", keywordOpportunities, "#opportunities", "暂无数据", scope)]),
       listGroup("High-quality Backlink Gap", backlinkGap, "#backlinks", "暂无数据", scope),
       listGroup("Manual-research domains", prospects, "#backlinks", "暂无数据", scope, manualResearchRows(prospects)),
     ]),
@@ -565,6 +612,8 @@ export function mountDashboardDecision({
 
   const load = async (scope) => {
     const current = ++requestId;
+    panel.hidden = scope.scope === "worldwide";
+    if (panel.hidden) return;
     const body = buildDashboardDecisionRequest(scope);
     if (!body.target || !body.location_code || !body.language_code) {
       clear("当前网站或市场上下文不完整。");
@@ -633,12 +682,32 @@ export function mountDashboard({ root, context, fetchImpl = globalThis.fetch } =
   let payload; let scope; let trendRange = 90; let destroyed = false;
   const loader = createDashboardLoader({
     fetchImpl,
-    onLoading(nextScope, hasRenderedData) { if (destroyed) return; scope = nextScope; if (retry) retry.hidden = true; text(title, nextScope.domain || "网站总览"); text(status, hasRenderedData ? "正在加载新的站点范围，保留当前数据…" : "正在读取缓存总览…"); },
-    onSuccess(nextPayload, nextScope) { if (destroyed) return; payload = nextPayload; scope = nextScope; if (retry) retry.hidden = true; renderDashboard(root, payload, scope, trendRange); text(status, "已读取缓存总览，本次读取费用 $0。"); },
-    onError(error, _nextScope, hasRenderedData) {
+    onLoading(nextScope) {
+      if (destroyed) return;
+      if (scope?.scope !== nextScope.scope) {
+        payload = undefined;
+        dashboard.querySelector("[data-v2-dashboard-body]").replaceChildren();
+        text(dashboard.querySelector("[data-v2-dashboard-updated]"), "正在读取快照…");
+        dashboard.querySelector("[data-v2-dashboard-warning]").hidden = true;
+      }
+      scope = nextScope;
+      if (retry) retry.hidden = true;
+      text(title, nextScope.domain || "网站总览");
+      text(status, payload ? "正在加载新的站点范围，保留当前数据…" : "正在读取缓存总览…");
+    },
+    onSuccess(nextPayload, nextScope) {
+      if (destroyed) return;
+      payload = nextPayload;
+      scope = nextScope;
+      if (retry) retry.hidden = true;
+      renderDashboard(root, payload, scope, trendRange);
+      const noGlobalSnapshot = scope.scope === "worldwide" && !moduleFrom(payload, ["organic"])?.data;
+      text(status, noGlobalSnapshot ? "暂无全球自然搜索快照。点击「更新总览数据」可先查看缓存和费用。" : "已读取缓存总览，本次读取费用 $0。");
+    },
+    onError(error) {
       if (destroyed) return;
       if (retry) retry.hidden = error?.status !== 503;
-      const suffix = hasRenderedData
+      const suffix = payload
         ? (error?.status === 503 ? " 已保留上次显示的数据，本次费用 $0。" : " 已保留上次显示的数据。")
         : (error?.status === 503 ? " 本次费用 $0，请重试。" : " 请重试。");
       text(status, `${error.message || "无法读取总览数据。"}${suffix}`);

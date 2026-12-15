@@ -27,9 +27,11 @@ function isObject(value) {
 }
 
 function scopeBody(scope = {}) {
+  const site = String(scope.site || scope.domain || "").trim().toLowerCase();
+  if (scope.scope === "worldwide") return { site, scope: "worldwide" };
   const locationCode = Number(scope.location_code);
   return {
-    site: String(scope.site || scope.domain || "").trim().toLowerCase(),
+    site,
     location_code: Number.isInteger(locationCode) ? locationCode : scope.location_code,
     language_code: String(scope.language_code || "").trim().toLowerCase(),
   };
@@ -38,7 +40,7 @@ function scopeBody(scope = {}) {
 function sameScope(left, right) {
   const a = scopeBody(left);
   const b = scopeBody(right);
-  return a.site === b.site && a.location_code === b.location_code && a.language_code === b.language_code;
+  return a.site === b.site && a.scope === b.scope && a.location_code === b.location_code && a.language_code === b.language_code;
 }
 
 function validCost(value, allowUnknown = false) {
@@ -76,6 +78,7 @@ function dialogStatus(dialog, value) {
 function moduleState(result = {}) {
   if (result.status === "confirmation_required") return { live: true, selectable: true, label: "需要实时更新 · 可能付费" };
   if (result.status === "ready") return { live: false, selectable: true, label: "缓存可用 · $0" };
+  if (result.error?.code === "MARKET_REQUIRED") return { live: false, selectable: false, label: "请切换到所选市场" };
   return { live: false, selectable: false, label: "暂不更新" };
 }
 
@@ -98,7 +101,7 @@ function validReviewModule(moduleId, result) {
   if (result.status === "skip") {
     return ["competitors", "keyword_opportunities", "backlink_opportunities"].includes(moduleId)
       && result.cached === true
-      && result.error?.code === "NO_PROVIDER";
+      && (result.error?.code === "NO_PROVIDER" || (moduleId === "keyword_opportunities" && result.error?.code === "MARKET_REQUIRED"));
   }
   return result.cached === false && result.error?.code === "LIVE_REQUEST_CONFIRMATION_REQUIRED";
 }
@@ -185,7 +188,10 @@ export function renderRefreshReview(dialog, modules, documentImpl = document, re
   if (!list) return [];
   list.replaceChildren();
   const scope = dialog.querySelector("[data-v2-dashboard-refresh-scope]");
-  if (scope) scope.textContent = reviewedScope ? `审核范围：${reviewedScope.site} · ${reviewedScope.location_code} · ${reviewedScope.language_code}` : "";
+  if (scope) {
+    const range = reviewedScope?.scope === "worldwide" ? "全球 · 所有语种" : [reviewedScope?.location_code, reviewedScope?.language_code].join(" · ");
+    scope.textContent = reviewedScope ? `${reviewedScope.site} · ${range}` : "";
+  }
   const inputs = [];
   for (const moduleId of DASHBOARD_REFRESH_MODULES.filter((id) => Object.hasOwn(modules || {}, id))) {
     const state = moduleState(modules[moduleId]);
