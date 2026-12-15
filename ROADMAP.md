@@ -1,5 +1,7 @@
 # SEO-Tool V3 路线图
 
+- PR #25 已生产发布，单次复测定位为 URL Inspection 传输失败。草稿 PR #26 修正 Cloudflare 重定向选项，等待发布审批及一次真实验证，之后才能验收真实 CSV。 [生产验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49448047849) · [PR #26](https://github.com/sangshacx/SEO-Tool/pull/26) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49449273892)
+
 - 技术诊断正向 CSV 生产验收遇到 Google 请求失败且未生成缓存。PR #25 已通过隔离预览 CI，待审核，后续凭明确错误定位生产问题。 [PR #25](https://github.com/sangshacx/SEO-Tool/pull/25) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49446396658) · [预览](https://ea00bf22.seo-tool-dme.pages.dev/v2)
 
 - 经用户批准，PR #24 已合并为 `main@167fae2`。提交仅修改 `scripts/test-technical-cache-download.py`。V3 浏览器 CI 验证桌面和移动尺寸的混合结果、全缺缓存下载，以及编辑 URL 或切换站点后清除旧结果并禁用导出。生产真实证据 CSV 仍待有新鲜缓存后验收。 [PR #24](https://github.com/sangshacx/SEO-Tool/pull/24) · [CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49435330108)
