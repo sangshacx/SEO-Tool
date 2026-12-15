@@ -135,23 +135,28 @@ export async function onRequestPost({ request, env }) {
   let gscRows = [];
   let gscQueryPageRows = [];
   try {
+    const coverageRequests = new Map();
+    const coverageOptions = { coverageCache: env.CACHE, coverageRequests };
     [gscStored, gscQueryPageStored, gscCannibalizationStored] = await Promise.all([
       readGscIntelligence(env.DB, {
         siteDomain: domain,
         view: "pages",
         days: 28,
         limit: 200,
+        ...coverageOptions,
       }),
       readGscIntelligence(env.DB, {
         siteDomain: domain,
         view: "query_page",
         days: 28,
         limit: 200,
+        ...coverageOptions,
       }),
       readGscCannibalizationCandidates(env.DB, {
         siteDomain: domain,
         days: 28,
         limit: 50,
+        ...coverageOptions,
       }),
     ]);
     const completeComparison = (coverage) => Number(coverage?.current_days ?? 0) === 28 &&
