@@ -1,5 +1,9 @@
 # Changelog
 
+## 生产 D1 读取额度归因
+
+2026-12-15 香港时间只读核对 Cloudflare D1。账户当日 UTC 用量面板显示读取 8.14M / 5M、写入 38.81k / 100k。数据库最近 24 小时面板分别显示 `seo-pro-production` 约 8M 读取和 39k 写入，`seo-pro-preview` 读取与写入均为 0。两个面板统计窗口不同。生产 Query Insights 按读取排序，`gsc_search_analytics_daily` 上两条 Query+Page 比较期覆盖/汇总累计读取约 2.55M（63 次）和 1.62M（40 次），按页面分组的区间比较约 1.70M（29 次），前三项合计约 5.87M。代码中 GSC Performance 和 Opportunity Center 共用明细聚合读取。Query Insights 未区分这些执行是由哪个页面或后台操作触发。下一步优先测试重复聚合的读取复用，再按相同窗口和数据核对行读取量。此次仅查看指标，未改数据库、配置或套餐。
+
 ## 生产 DataForSEO 实时查询启用
 
 经用户批准，在 Cloudflare Pages 的生产环境开启 `DATAFORSEO_ENABLED`，用同一应用提交 `5f2eec2` 完成重新部署。Cloudflare 确认新的正式部署，预览与其他生产配置一致，匿名路由继续受 Access 保护，779 项离线测试通过。生产免费健康检查返回 HTTP 200、DataForSEO 20000，凭据可用。美国英语 Standard · 500 使用手动输入域名、未勾选付费确认，稳定显示缺缓存和逐次确认提示。未执行付费查询。生产工作台的新会话中网站下拉未加载，网站管理报告 D1 当日读取额度已用完。单次直读站点接口返回一条已存记录，现场未修改站点配置或 D1。 [生产验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49472082569) · [工具入口](https://seo-tool-dme.pages.dev/v2#website)
