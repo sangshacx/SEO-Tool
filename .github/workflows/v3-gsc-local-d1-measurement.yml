@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   measure:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Measure the reviewed GSC cache on local D1'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify local D1 reads with varied GSC queries'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -65,7 +65,7 @@ jobs:
                 await db.prepare(
                   "WITH RECURSIVE sample(n) AS (SELECT ? UNION ALL SELECT n+1 FROM sample WHERE n < ?) " +
                   "INSERT INTO gsc_search_analytics_daily (site_profile_id, property, date, dimension_set, query_text, page_url, clicks, impressions, position) " +
-                  "SELECT 1, ?, ?, 'query_page', 'query ' || n % 200, 'https://example.com/' || n, 1, 10, 8 FROM sample",
+                  "SELECT 1, ?, ?, 'query_page', 'query ' || (n % 200), 'https://example.com/' || n, 1, 10, 8 FROM sample",
                 ).bind(start, start + 999, property, date).run();
               }
             }
