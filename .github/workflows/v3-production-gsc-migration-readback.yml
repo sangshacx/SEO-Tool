@@ -1,0 +1,43 @@
+name: Read back production GSC migration
+on:
+  push:
+    branches: [codex/v3-audit-handover]
+    paths: ['.github/workflows/v3-production-gsc-migration-readback.yml']
+permissions:
+  contents: read
+jobs:
+  readback:
+    if: github.event.head_commit.message == 'Read back production migration 0032 after quota block'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read configured production migration state
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APPROVED_BASE: 5f2eec2282fff5c54041d135604178f130d6e5df
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          project="$(curl -fsS --max-time 20 -H "$auth" "$api/pages/projects/seo-tool")"
+          jq -e --arg expected "$APPROVED_BASE" '
+            .success and .result.name == "seo-tool" and .result.production_branch == "main" and
+            .result.subdomain == "seo-tool-dme.pages.dev" and
+            (.result.canonical_deployment | .environment == "production" and .deployment_trigger.metadata.commit_hash == $expected)
+          ' <<< "$project" >/dev/null
+          prod="$(jq -er '.result.deployment_configs.production.d1_databases.DB | .database_id // .id' <<< "$project")"
+          preview="$(jq -er '.result.deployment_configs.preview.d1_databases.DB | .database_id // .id' <<< "$project")"
+          [[ "$prod" =~ ^[a-f0-9-]{36}$ && "$prod" != "$preview" ]]
+          sql="SELECT EXISTS(SELECT 1 FROM d1_migrations WHERE name='0032_gsc_report_revisions.sql') AS migration_recorded, EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='gsc_report_revisions') AS revision_table_exists"
+          data="$(jq -nc --arg sql "$sql" '{sql:$sql}')"
+          raw="$(curl -sS --max-time 20 -H "$auth" -H 'Content-Type: application/json' --data "$data" "$api/d1/database/$prod/query")"
+          if ! jq -e '.success and .result[0].success and (.result[0].results | length == 1)' <<< "$raw" >/dev/null; then
+            if jq -e '.errors[]?.message | test("daily.*(row|limit)|read.*limit|quota";"i")' <<< "$raw" >/dev/null; then
+              echo 'D1 quota prevented production migration readback.'
+            else
+              echo 'Production migration readback was unavailable.'
+            fi
+            exit 1
+          fi
+          jq -c '.result[0].results[0] | {migration_recorded,revision_table_exists}' <<< "$raw"
