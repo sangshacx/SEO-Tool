@@ -78,6 +78,7 @@ function unavailable(moduleId, scope = null) {
 function moduleScope(scope) {
   return {
     site: scope.site,
+    ...(scope.scope === "worldwide" ? { scope: "worldwide" } : {}),
     country: scope.location_name,
     language: scope.language_name,
     location_code: scope.location_code,
@@ -89,6 +90,17 @@ export function normalizeDashboardScope(input = {}) {
   const domain = normalizeRegistrableDomain(input.site ?? input.domain);
   if (!domain) {
     throw new DashboardContractError("Dashboard scope requires a valid root domain.", "INVALID_SITE");
+  }
+  if (input.scope === "worldwide") {
+    return {
+      scope: "worldwide",
+      domain,
+      site: domain,
+      location_code: 0,
+      location_name: "全球",
+      language_code: "all",
+      language_name: "所有语种",
+    };
   }
   const { locationCode, languageCode } = normalizeMarketRequest(input);
   const location = findLocation(locationCode);
@@ -154,6 +166,7 @@ export function normalizeStoredModules(modules, scope) {
         freshness: value?.freshness,
         scope: value?.scope ? {
           domain: value.scope.site,
+          scope: value.scope.scope,
           location_code: value.scope.location_code,
           language_code: value.scope.language_code,
         } : scope,

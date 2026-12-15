@@ -119,7 +119,7 @@ async function readCompetitorModules(cache, scope, competitors, warnings) {
     ), "Competitor", warnings);
     if (snapshotEntry.warning) warnings.push(snapshotEntry.warning);
 
-    const keywordEntry = cacheEntry(await cache.get(
+    const keywordEntry = cacheEntry(scope.scope === "worldwide" ? null : await cache.get(
       buildKeywordGapCacheKey(competitor, scope.domain, scope.location_code, scope.language_code),
       "json",
     ), "Keyword gap", warnings);
@@ -384,6 +384,7 @@ export async function aggregateDashboard({ db, cache, scope: inputScope }) {
 
   return {
     scope: {
+      ...(scope.scope === "worldwide" ? { scope: "worldwide" } : {}),
       site: scope.site,
       domain: scope.domain,
       location_code: scope.location_code,

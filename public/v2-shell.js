@@ -16,7 +16,7 @@ import {
   siteProfileFormPayload,
   marketRequestFields,
 } from "./v2-market-context.js";
-import { createDashboardOverview, mountDashboard, mountDashboardDecision } from "./v2-dashboard.js";
+import { createDashboardOverview, createDashboardScopeContext, mountDashboard, mountDashboardDecision } from "./v2-dashboard.js";
 import {
   clearClusterSerpVerificationContext,
   createKeywordLibrarySection,
@@ -915,6 +915,7 @@ function markDomainFields(root) {
 
 export function activateView(root, viewValue) {
   const view = normalizeView(viewValue);
+  root.dataset.v2ActiveView = view;
   root.querySelectorAll("[data-v2-view]").forEach((element) => {
     element.hidden = !element.dataset.v2View.split(/\s+/).includes(view);
   });
@@ -1352,7 +1353,8 @@ function buildShell() {
   content.append(sites);
 
   const shell = createElement("div", "v2-app-shell");
-  shell.innerHTML = `<aside class="v2-sidebar" data-v2-sidebar><div class="v2-brand">SEO Pro <span>V2</span></div><label class="v2-site-picker">当前网站<select data-v2-site-select aria-label="当前网站"></select></label><nav data-v2-nav-list aria-label="SEO Pro V2 主导航"></nav></aside><div class="v2-workspace"><header class="v2-workspace-header"><div class="v2-header-main"><button type="button" class="v2-menu" data-v2-menu aria-label="打开导航">☰</button><div><span class="label">SEO PRO V2</span><h2 data-v2-view-title>总览</h2></div></div>${marketControlsMarkup()}<span class="alpha">ALPHA · PREVIEW</span></header></div>`;
+  shell.dataset.v2OverviewMode = "worldwide";
+  shell.innerHTML = `<aside class="v2-sidebar" data-v2-sidebar><div class="v2-brand">SEO Pro <span>V2</span></div><label class="v2-site-picker">当前网站<select data-v2-site-select aria-label="当前网站"></select></label><nav data-v2-nav-list aria-label="SEO Pro V2 主导航"></nav></aside><div class="v2-workspace"><header class="v2-workspace-header"><div class="v2-header-main"><button type="button" class="v2-menu" data-v2-menu aria-label="打开导航">☰</button><div><span class="label">SEO PRO V2</span><h2 data-v2-view-title>总览</h2></div></div><label class="v2-overview-scope" data-v2-view="overview">总览范围<select data-v2-overview-scope><option value="worldwide">全球 · 所有语种</option><option value="market">所选国家或地区 · 语种</option></select></label>${marketControlsMarkup()}<span class="alpha">ALPHA · PREVIEW</span></header></div>`;
   document.body.prepend(shell);
   shell.querySelector(".v2-workspace").append(content);
   renderNavigation(shell);
@@ -1374,9 +1376,10 @@ function buildShell() {
       gate.ready = true;
       gate.submit = (workflow, fields) => submitSeoResearchRequest(workflow, fields, { context, fetchImpl });
       dashboardCleanup();
-      dashboardCleanup = mountDashboard({ root: shell, context, fetchImpl });
       dashboardDecisionCleanup();
-      dashboardDecisionCleanup = mountDashboardDecision({ root: shell, context, fetchImpl });
+      const dashboardContext = createDashboardScopeContext(shell, context);
+      dashboardCleanup = mountDashboard({ root: shell, context: dashboardContext, fetchImpl });
+      dashboardDecisionCleanup = mountDashboardDecision({ root: shell, context: dashboardContext, fetchImpl });
       keywordLibraryCleanup();
       keywordLibraryCleanup = mountKeywordLibrary({ root: shell, context, fetchImpl });
       competitorIntelligenceCleanup();

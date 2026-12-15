@@ -179,5 +179,7 @@ test("settings workspace mounts Google Search Console beside shared cost usage",
 test("overview mounts Decision Intelligence separately from the core Dashboard loader", () => {
   assert.match(shell, /mountDashboardDecision/);
   assert.match(shell, /dashboardDecisionCleanup/);
-  assert.match(shell, /mountDashboardDecision\(\{ root: shell, context, fetchImpl \}\)/);
+  assert.match(shell, /createDashboardScopeContext\(shell, context\)/);
+  assert.match(shell, /data-v2-overview-scope><option value="worldwide">全球 · 所有语种/);
+  assert.match(shell, /mountDashboardDecision\(\{ root: shell, context: dashboardContext, fetchImpl \}\)/);
 });

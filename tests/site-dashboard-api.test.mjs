@@ -377,3 +377,31 @@ test("dashboard GET import closure stays free of providers, credentials, usage l
     assert.doesNotMatch(source, /\bfetch\s*\(|DATAFORSEO_(?:LOGIN|PASSWORD)|recordApiUsage|api_usage/i, file);
   }
 });
+
+test("worldwide dashboard reads its own snapshot and never falls back to a country", async () => {
+  const { raw, env } = await dashboardEnv();
+  const api = await import(apiUrl.href);
+  const country = normalizeDashboardScope({ site: "example.com", location_code: 2840, language_code: "en" });
+  await writeDashboardSnapshot(env.DB, country, {
+    organic: { data: { organic_keywords: 123 }, source: "d1" },
+  });
+  const loadWorld = async () => {
+    const result = await api.onRequestGet({ request: request("?site=example.com&scope=worldwide"), env });
+    assert.equal(result.status, 200);
+    return result.json();
+  };
+  const empty = await loadWorld();
+  assert.equal(empty.data.scope.scope, "worldwide");
+  assert.equal(empty.data.modules.organic.availability, "unavailable");
+  assert.equal(empty.meta.provider_requests, 0);
+  const worldwide = normalizeDashboardScope({ site: "example.com", scope: "worldwide" });
+  await writeDashboardSnapshot(env.DB, worldwide, {
+    organic: { data: { organic_keywords: 789 }, source: "d1" },
+  });
+  const filled = await loadWorld();
+  assert.equal(filled.data.modules.organic.data.organic_keywords, 789);
+  assert.equal(filled.data.modules.organic.scope.scope, "worldwide");
+  const market = await api.onRequestGet({ request: request("?site=example.com&location_code=2840&language_code=en"), env });
+  assert.equal((await market.json()).data.modules.organic.data.organic_keywords, 123);
+  raw.close();
+});

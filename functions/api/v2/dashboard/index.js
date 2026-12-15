@@ -43,6 +43,7 @@ export async function onRequestGet({ request, env }) {
       cache: env.CACHE ?? { get: async () => null },
       scope: normalizeDashboardScope({
         domain: url.searchParams.get("site"),
+        scope: url.searchParams.get("scope"),
         location_code: url.searchParams.get("location_code"),
         language_code: url.searchParams.get("language_code"),
       }),

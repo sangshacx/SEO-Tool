@@ -7,6 +7,7 @@ import {
   buildDashboardDecisionRequest,
   buildDashboardRequestUrl,
   createDashboardLoader,
+  createDashboardScopeContext,
   dashboardDetailRoute,
   formatDashboardDelta,
   formatDashboardMetric,
@@ -1027,4 +1028,36 @@ test("Dashboard clears prior recommendations immediately when the market changes
     assert.equal(decisionPage.textContent, "—");
     cleanup();
   });
+});
+
+test("Overview defaults to worldwide independently of the saved research market", () => {
+  const select = new EventTarget();
+  select.value = "worldwide";
+  const root = { dataset: {}, querySelector: () => select };
+  const scopes = [];
+  let publishMarket;
+  let unsubscribed = false;
+  const initial = { domain: "example.com", location_code: 2036, language_code: "en" };
+  const context = {
+    subscribe(listener) {
+      publishMarket = listener;
+      listener(initial);
+      return () => { unsubscribed = true; };
+    },
+  };
+  const stop = createDashboardScopeContext(root, context).subscribe((scope) => scopes.push(buildDashboardRequestUrl(scope)));
+  assert.deepEqual(scopes, ["/api/v2/dashboard?site=example.com&scope=worldwide"]);
+  publishMarket({ ...initial, location_code: 2380, language_code: "it" });
+  assert.equal(scopes.length, 1);
+  select.value = "market";
+  select.dispatchEvent(new Event("change"));
+  assert.equal(scopes.at(-1), "/api/v2/dashboard?site=example.com&location_code=2380&language_code=it");
+  assert.equal(root.dataset.v2OverviewMode, "market");
+  select.value = "worldwide";
+  select.dispatchEvent(new Event("change"));
+  assert.equal(scopes.at(-1), scopes[0]);
+  stop();
+  select.dispatchEvent(new Event("change"));
+  assert.equal(scopes.length, 3);
+  assert.equal(unsubscribed, true);
 });

@@ -523,3 +523,41 @@ test("cached backlink snapshots keep their source timestamp instead of refresh t
   });
   assert.equal(result.body.data.modules.backlinks.updated_at, "2026-08-01T00:00:00.000Z");
 });
+
+test("worldwide refresh requires confirmation, omits provider market filters and skips keyword intersection", async () => {
+  const { d1, raw } = await dashboardDatabase();
+  await seedProfile(d1);
+  const requests = [];
+  const env = { DB: d1, CACHE: memoryCache(), DATAFORSEO_LOGIN: "test", DATAFORSEO_PASSWORD: "test" };
+  await withFetch(async (url, options) => {
+    requests.push({ url, task: JSON.parse(options.body)[0] });
+    const fixture = rankedKeywordsPayload();
+    Object.assign(fixture.tasks[0].result[0].items[0].keyword_data, { location_code: 2380, language_code: "it" });
+    return providerResponse(fixture);
+  }, async () => {
+    const input = { site: "example.com", scope: "worldwide", modules: ["organic", "keyword_opportunities"] };
+    const denied = await refreshDashboard({ body: { ...input, confirmed_live_modules: input.modules }, env });
+    assert.equal(denied.status, 409);
+    assert.equal(requests.length, 0);
+    const allowed = await refreshDashboard({
+      body: { ...input, allow_live_request: true, confirmed_live_modules: input.modules },
+      env,
+    });
+    assert.equal(allowed.status, 200);
+    assert.equal(allowed.body.data.modules.organic.status, "success");
+    assert.equal(allowed.body.data.modules.keyword_opportunities.status, "skip");
+    assert.equal(requests.length, 1);
+    assert.match(requests[0].url, /ranked_keywords/);
+    assert.equal(Object.hasOwn(requests[0].task, "location_code"), false);
+    assert.equal(Object.hasOwn(requests[0].task, "language_code"), false);
+    const snapshot = await readLatestDashboard(d1, input);
+    const [keyword] = snapshot.modules.top_keywords.data.rows;
+    assert.equal(keyword.location_code, 2380);
+    assert.equal(keyword.language_code, "it");
+    const cached = await refreshDashboard({ body: input, env });
+    assert.equal(cached.status, 200);
+    assert.equal(requests.length, 1);
+    assert.equal(cached.body.meta.total_actual_cost_usd, 0);
+  });
+  raw.close();
+});
