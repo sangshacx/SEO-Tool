@@ -1,5 +1,7 @@
 # SEO-Tool V3 路线图
 
+- 生产 URL Inspection 兼容修复已发布。首页真实缓存命中与实际 CSV 文件已验收。排名报表的生产缓存和多页样本仍待数据。 [PR #26](https://github.com/sangshacx/SEO-Tool/pull/26) · [生产验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49450569647) · [正式 Site Explorer](https://seo-tool-dme.pages.dev/v2#website)
+
 - PR #25 已生产发布，单次复测定位为 URL Inspection 传输失败。草稿 PR #26 修正 Cloudflare 重定向选项，等待发布审批及一次真实验证，之后才能验收真实 CSV。 [生产验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49448047849) · [PR #26](https://github.com/sangshacx/SEO-Tool/pull/26) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49449273892)
 
 - 技术诊断正向 CSV 生产验收遇到 Google 请求失败且未生成缓存。PR #25 已通过隔离预览 CI，待审核，后续凭明确错误定位生产问题。 [PR #25](https://github.com/sangshacx/SEO-Tool/pull/25) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49446396658) · [预览](https://ea00bf22.seo-tool-dme.pages.dev/v2)

@@ -1,5 +1,9 @@
 # SEO-Tool V3 交接记录
 
+## URL Inspection 生产修复与真实 CSV 验收
+
+2026-12-15（香港时间）经用户批准，PR #26 合并并发布为 `main@5f2eec2`。Cloudflare 确认正式部署、隔离绑定和访问保护，779 项离线测试全通过。仅对 Great Ocean Waterproof 首页执行一次 Google URL Inspection，收到 `PASS`、`Submitted and indexed`、`SUCCESSFUL`，检查时间 `2026-12-15T02:57:23.943Z`。生产批量报告随后只读命中 1 条。浏览器下载真实 CSV，实际打开校验 UTF-8 BOM、1 条 `observed` 记录及 12 个字段，包括来源、URL、检查时间、抓取和索引状态与 Google canonical。未触发 DataForSEO 或 GSC 表现数据同步。验收范围为首页这一个真实样本。 [PR #26](https://github.com/sangshacx/SEO-Tool/pull/26) · [生产验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49450569647) · [正式 Site Explorer](https://seo-tool-dme.pages.dev/v2#website)
+
 ## URL Inspection 生产复测与 Cloudflare 兼容修正
 
 2026-12-15（香港时间）经用户批准发布 PR #25，Cloudflare 确认生产 `d2aebfe`，778 项离线测试通过。只对 Great Ocean Waterproof 首页复测一次，返回 `GOOGLE_INSPECTION_TRANSPORT_ERROR`，随后仅缓存复查仍为缺缓存，无真实 CSV 可供验收。此前 Cloudflare 隔离探针已复现 `redirect: "error"` 阻止 OAuth/GSC 发送请求；Google 技术诊断客户端仍使用该选项。草稿 PR #26 改为 `manual` 并显式拒绝 3xx 与 opaque redirects。该原因尚待修正上线后的真实请求确认。779 项隔离离线测试及桌面和移动 CSV 测试通过。PR #26 只部署隔离预览，未追加 Google 在线检查或 DataForSEO 请求。 [生产验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49448047849) · [PR #26](https://github.com/sangshacx/SEO-Tool/pull/26) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49449273892)
