@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify Google technical redirect compatibility in isolated preview'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify GSC coverage reuse in isolated preview'
     runs-on: ubuntu-latest
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: d4c5f289447c6b65b41d455ad6f79dda37aa9483
+          ref: bbf79cb77ce16a5377d03056af5187b805fc036c
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -33,8 +33,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
-          PREVIEW_BRANCH: codex/google-technical-redirect-mode
-          PATCH_SHA: d4c5f289447c6b65b41d455ad6f79dda37aa9483
+          PREVIEW_BRANCH: codex/gsc-coverage-cache
+          PATCH_SHA: bbf79cb77ce16a5377d03056af5187b805fc036c
         run: |
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
