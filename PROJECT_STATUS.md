@@ -1,5 +1,7 @@
 # SEO-Tool V3 项目状态
 
+2026-12-15 香港时间，经用户批准执行 PR #27 发布。生产仍为 `5f2eec2`，D1 绑定与预览隔离，迁移预检确认仅缺 0032。Wrangler 执行时报告 D1 额度耗尽。随后使用单条只读核查确认 `migration_recorded=0`、`revision_table_exists=0`。PR #27 未合并，未部署新版本。生产 D1 免费日额度在香港时间 12 月 16 日 08:00 重置；重试前先复核迁移记录、正式提交和 PR 确切提交，迁移通过后再合并、部署并核对实际读取量。 [迁移运行](https://github.com/sangshacx/SEO-Tool/actions/runs/49483501879) · [只读复查](https://github.com/sangshacx/SEO-Tool/actions/runs/49483691813)
+
 在临时 Cloudflare Workers 本地 D1/KV 应用全部迁移，确认 `0032_gsc_report_revisions.sql` 已应用且无待迁移。同一 40,000 行合成样本、同一对 Query+Page 与重合诊断报表，使用实际 D1 响应的 `meta.rows_read` 对照。原版共读取 280,110 行，首次加载读取 240,111 行，缓存命中读取 200,111 行。汇总部分由 80,000 降至 40,000，再降至 0 行。三次报表数据一致，同一天分区替换后下一次读取使用新结果。计量限于本地 Workers 运行时及合成样本。托管与生产数据库未应用迁移，未同步 Google 或调用付费服务。 [本地 D1 验收](https://github.com/sangshacx/SEO-Tool/actions/runs/49481824351) · [PR #27](https://github.com/sangshacx/SEO-Tool/pull/27)
 
 草稿 PR #27 复用 GSC 当前期与比较期的覆盖天数、点击、曝光及加权平均排名汇总。机会中心同一次请求共用 Query+Page 的汇总读取，未筛选具体 URL 的相同站点、属性、维度和时间窗口跨请求复用 KV；具体页面仍读取 D1。迁移 0032 只新增小型版本表，不回填历史数据，基础分区替换与新版本同批提交，因此同步或清空同日分区后，旧结果不会再被新读取命中。4 万行本地样本的两份报表汇总扫描次数由 2 次变为首次 1 次、随后 0 次，结果一致。行明细和排序继续读取 D1。确切提交通过 780 项离线测试，已部署隔离预览；迁移只在本地测试数据库验证，托管环境未应用。部署新同步代码前需先应用 0032。未同步 Google 或发起 DataForSEO 请求。 [PR #27](https://github.com/sangshacx/SEO-Tool/pull/27) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49480702471) · [隔离预览](https://80cc3da2.seo-tool-dme.pages.dev/v2)

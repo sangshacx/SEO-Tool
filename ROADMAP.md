@@ -1,5 +1,7 @@
 # SEO-Tool V3 路线图
 
+- PR #27 已获发布批准，生产迁移 0032 因 D1 日额度耗尽暂停。只读复查确认未落地，待额度重置后按原顺序继续。 [迁移运行](https://github.com/sangshacx/SEO-Tool/actions/runs/49483501879) · [只读复查](https://github.com/sangshacx/SEO-Tool/actions/runs/49483691813)
+
 - PR #27 的迁移与读取量已在临时 Cloudflare D1 验收。生产迁移、合并与部署仍待批准。发布后优先对比同一窗口的 D1 用量。 [本地 D1 验收](https://github.com/sangshacx/SEO-Tool/actions/runs/49481824351)
 
 - GSC 比较汇总复用已通过离线回归和隔离部署。待对已核对的预览绑定验证迁移 0032 和实际 D1 读取变化，生产迁移及发布待批准。 [PR #27](https://github.com/sangshacx/SEO-Tool/pull/27) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49480702471) · [隔离预览](https://80cc3da2.seo-tool-dme.pages.dev/v2)
