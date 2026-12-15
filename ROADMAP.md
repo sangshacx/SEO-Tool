@@ -1,5 +1,7 @@
 # SEO-Tool V3 路线图
 
+- PR #27 的迁移与读取量已在临时 Cloudflare D1 验收。生产迁移、合并与部署仍待批准。发布后优先对比同一窗口的 D1 用量。 [本地 D1 验收](https://github.com/sangshacx/SEO-Tool/actions/runs/49481824351)
+
 - GSC 比较汇总复用已通过离线回归和隔离部署。待对已核对的预览绑定验证迁移 0032 和实际 D1 读取变化，生产迁移及发布待批准。 [PR #27](https://github.com/sangshacx/SEO-Tool/pull/27) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49480702471) · [隔离预览](https://80cc3da2.seo-tool-dme.pages.dev/v2)
 
 - 优先降低生产 GSC 比较期覆盖与按页面汇总的 D1 扫描开销，并以相同数据验证报告一致性及 `rows_read`。
