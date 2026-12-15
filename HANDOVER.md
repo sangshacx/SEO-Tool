@@ -1,5 +1,9 @@
 # SEO-Tool V3 交接记录
 
+## PR #28 正式发布（2026-12-15，Asia/Hong_Kong）
+
+生产入口使用 `72bce5121e1506cbc486e57ca22231442613e984`，Cloudflare 已确认正式部署成功和访问保护。合并提交的 782 项断网测试通过。19 个变更文件逐项与预览候选对账一致。未执行数据库迁移、Google 同步或 DataForSEO 付费请求。生产登录后交互和真实全球快照未在本次验证中检查。[生产验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49557955161) · [正式总览](https://seo-tool-dme.pages.dev/v2#overview)
+
 ## 生产 GSC 迁移被 D1 日额度阻断
 
 2026-12-15 香港时间，经用户批准执行 PR #27 发布。生产仍为 `5f2eec2`，D1 绑定与预览隔离，迁移预检确认仅缺 0032。Wrangler 执行时报告 D1 额度耗尽。随后使用单条只读核查确认 `migration_recorded=0`、`revision_table_exists=0`。PR #27 未合并，未部署新版本。生产 D1 免费日额度在香港时间 12 月 16 日 08:00 重置；重试前先复核迁移记录、正式提交和 PR 确切提交，迁移通过后再合并、部署并核对实际读取量。 [迁移运行](https://github.com/sangshacx/SEO-Tool/actions/runs/49483501879) · [只读复查](https://github.com/sangshacx/SEO-Tool/actions/runs/49483691813)

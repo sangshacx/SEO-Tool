@@ -1,5 +1,9 @@
 # SEO-Tool V3 路线图
 
+## 全球总览发布后验收（2026-12-15，Asia/Hong_Kong）
+
+- 全球范围已上线。正式站点的登录后页面和首份真实全球快照仍待核验。更新首份快照前须得到明确的付费确认。PR #27 的 GSC 汇总读取优化依维护者要求暂缓。
+
 - PR #27 已获发布批准，生产迁移 0032 因 D1 日额度耗尽暂停。只读复查确认未落地，待额度重置后按原顺序继续。 [迁移运行](https://github.com/sangshacx/SEO-Tool/actions/runs/49483501879) · [只读复查](https://github.com/sangshacx/SEO-Tool/actions/runs/49483691813)
 
 - PR #27 的迁移与读取量已在临时 Cloudflare D1 验收。生产迁移、合并与部署仍待批准。发布后优先对比同一窗口的 D1 用量。 [本地 D1 验收](https://github.com/sangshacx/SEO-Tool/actions/runs/49481824351)

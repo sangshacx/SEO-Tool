@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15 全球总览
+
+- 生产启用「全球 · 所有语种」默认范围。全球自然搜索快照单独存放。直接进入其他工作区时，隐藏的总览不做后台加载。[生产验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49557955161)
+
 ## 生产 GSC 迁移被 D1 日额度阻断
 
 2026-12-15 香港时间，经用户批准执行 PR #27 发布。生产仍为 `5f2eec2`，D1 绑定与预览隔离，迁移预检确认仅缺 0032。Wrangler 执行时报告 D1 额度耗尽。随后使用单条只读核查确认 `migration_recorded=0`、`revision_table_exists=0`。PR #27 未合并，未部署新版本。生产 D1 免费日额度在香港时间 12 月 16 日 08:00 重置；重试前先复核迁移记录、正式提交和 PR 确切提交，迁移通过后再合并、部署并核对实际读取量。 [迁移运行](https://github.com/sangshacx/SEO-Tool/actions/runs/49483501879) · [只读复查](https://github.com/sangshacx/SEO-Tool/actions/runs/49483691813)

@@ -1,5 +1,9 @@
 # SEO-Tool V3 项目状态
 
+## 全球总览已上线（2026-12-15，Asia/Hong_Kong）
+
+经用户批准，[PR #28](https://github.com/sangshacx/SEO-Tool/pull/28) 已合并并发布为 `72bce51`。总览默认「全球 · 所有语种」，其他工作区只在进入总览后才加载总览数据。Cloudflare 已核实生产提交和访问保护，合并提交的 782 项断网测试通过。未执行迁移、GSC 同步或付费查询。[生产验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49557955161)
+
 2026-12-15 香港时间，经用户批准执行 PR #27 发布。生产仍为 `5f2eec2`，D1 绑定与预览隔离，迁移预检确认仅缺 0032。Wrangler 执行时报告 D1 额度耗尽。随后使用单条只读核查确认 `migration_recorded=0`、`revision_table_exists=0`。PR #27 未合并，未部署新版本。生产 D1 免费日额度在香港时间 12 月 16 日 08:00 重置；重试前先复核迁移记录、正式提交和 PR 确切提交，迁移通过后再合并、部署并核对实际读取量。 [迁移运行](https://github.com/sangshacx/SEO-Tool/actions/runs/49483501879) · [只读复查](https://github.com/sangshacx/SEO-Tool/actions/runs/49483691813)
 
 在临时 Cloudflare Workers 本地 D1/KV 应用全部迁移，确认 `0032_gsc_report_revisions.sql` 已应用且无待迁移。同一 40,000 行合成样本、同一对 Query+Page 与重合诊断报表，使用实际 D1 响应的 `meta.rows_read` 对照。原版共读取 280,110 行，首次加载读取 240,111 行，缓存命中读取 200,111 行。汇总部分由 80,000 降至 40,000，再降至 0 行。三次报表数据一致，同一天分区替换后下一次读取使用新结果。计量限于本地 Workers 运行时及合成样本。托管与生产数据库未应用迁移，未同步 Google 或调用付费服务。 [本地 D1 验收](https://github.com/sangshacx/SEO-Tool/actions/runs/49481824351) · [PR #27](https://github.com/sangshacx/SEO-Tool/pull/27)
