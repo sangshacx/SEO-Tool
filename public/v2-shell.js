@@ -915,6 +915,7 @@ function markDomainFields(root) {
 
 export function activateView(root, viewValue) {
   const view = normalizeView(viewValue);
+  const changed = root.dataset.v2ActiveView !== view;
   root.dataset.v2ActiveView = view;
   root.querySelectorAll("[data-v2-view]").forEach((element) => {
     element.hidden = !element.dataset.v2View.split(/\s+/).includes(view);
@@ -927,6 +928,7 @@ export function activateView(root, viewValue) {
   const entry = V2_VIEWS.find((item) => item.id === view);
   root.querySelector("[data-v2-view-title]").textContent = entry?.label || "总览";
   root.querySelector("[data-v2-sidebar]").classList.remove("open");
+  if (changed) root.dispatchEvent(new Event("v2-view-change"));
   return view;
 }
 

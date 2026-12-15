@@ -126,6 +126,7 @@ test("activates one route while keeping shared usage visible", () => {
   const sidebar = { classList: classList() };
   const root = {
     dataset: {},
+    dispatchEvent() {},
     querySelectorAll(selector) { return selector === "[data-v2-view]" ? views : navs; },
     querySelector(selector) { return selector === "[data-v2-view-title]" ? title : sidebar; },
   };
@@ -156,6 +157,7 @@ test("registered hash routing follows forward and back history events", () => {
   }));
   const root = {
     dataset: {},
+    dispatchEvent() {},
     querySelectorAll: (selector) => selector === "[data-v2-view]" ? views : navs,
     querySelector: (selector) => selector === "[data-v2-view-title]" ? title : sidebar,
   };

@@ -138,6 +138,7 @@ export function createDashboardScopeContext(root, context) {
       let market;
       let previous;
       const publish = () => {
+        if (root.dataset.v2ActiveView !== "overview" || !market?.domain) return;
         const mode = select.value;
         root.dataset.v2OverviewMode = mode;
         const scope = mode === "worldwide"
@@ -153,8 +154,10 @@ export function createDashboardScopeContext(root, context) {
         return publish();
       });
       select.addEventListener("change", publish);
+      root.addEventListener("v2-view-change", publish);
       return () => {
         select.removeEventListener("change", publish);
+        root.removeEventListener("v2-view-change", publish);
         unsubscribe();
       };
     },

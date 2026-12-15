@@ -1033,7 +1033,7 @@ test("Dashboard clears prior recommendations immediately when the market changes
 test("Overview defaults to worldwide independently of the saved research market", () => {
   const select = new EventTarget();
   select.value = "worldwide";
-  const root = { dataset: {}, querySelector: () => select };
+  const root = Object.assign(new EventTarget(), { dataset: { v2ActiveView: "website" }, querySelector: () => select });
   const scopes = [];
   let publishMarket;
   let unsubscribed = false;
@@ -1046,6 +1046,9 @@ test("Overview defaults to worldwide independently of the saved research market"
     },
   };
   const stop = createDashboardScopeContext(root, context).subscribe((scope) => scopes.push(buildDashboardRequestUrl(scope)));
+  assert.deepEqual(scopes, []);
+  root.dataset.v2ActiveView = "overview";
+  root.dispatchEvent(new Event("v2-view-change"));
   assert.deepEqual(scopes, ["/api/v2/dashboard?site=example.com&scope=worldwide"]);
   publishMarket({ ...initial, location_code: 2380, language_code: "it" });
   assert.equal(scopes.length, 1);
@@ -1056,8 +1059,16 @@ test("Overview defaults to worldwide independently of the saved research market"
   select.value = "worldwide";
   select.dispatchEvent(new Event("change"));
   assert.equal(scopes.at(-1), scopes[0]);
+  root.dataset.v2ActiveView = "backlinks";
+  root.dispatchEvent(new Event("v2-view-change"));
+  publishMarket({ ...initial, domain: "another.example" });
+  assert.equal(scopes.length, 3);
+  root.dataset.v2ActiveView = "overview";
+  root.dispatchEvent(new Event("v2-view-change"));
+  assert.equal(scopes.at(-1), "/api/v2/dashboard?site=another.example&scope=worldwide");
   stop();
   select.dispatchEvent(new Event("change"));
-  assert.equal(scopes.length, 3);
+  root.dispatchEvent(new Event("v2-view-change"));
+  assert.equal(scopes.length, 4);
   assert.equal(unsubscribed, true);
 });
