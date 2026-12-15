@@ -1,5 +1,7 @@
 # SEO-Tool V3 路线图
 
+- 草稿 PR #24 将全缺缓存场景加入现有 Chromium 下载回归。桌面 1440 × 900 和移动 390 × 844 均下载并解析混合结果及全缺缓存 CSV。全缺缓存文件的三行各自保留 URL 与 `NO_FRESH_CACHE`，诊断证据字段留空，网络隔离下 Google 请求为 0。V3 浏览器诊断 CI 与 6 项本地定向测试通过。生产真实命中和下载文件仍待有新鲜缓存后验收。 [PR #24](https://github.com/sangshacx/SEO-Tool/pull/24) · [CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49433742859)
+
 - 生产批量技术诊断已完成三个 URL 的只读缺缓存抽查。离线 Chromium 已确认全缺缓存 CSV 内容。待有近 24 小时的生产 URL Inspection 缓存，再核验真实证据行及其下载文件。
 
 - PR #23 已发布，意大利语市场的标准档与快速档缺缓存提示已通过生产验收。生产真实缓存命中和多页样本仍待有数据后验收。 [PR #23](https://github.com/sangshacx/SEO-Tool/pull/23) · [生产核验](https://github.com/sangshacx/SEO-Tool/actions/runs/49323619343) · [正式 Site Explorer](https://seo-tool-dme.pages.dev/v2#website)
