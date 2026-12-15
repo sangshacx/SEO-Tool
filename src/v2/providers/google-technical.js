@@ -37,9 +37,25 @@ export async function queryTechnical({kind,page,device,property,accessToken,apiK
      options={...options,method:"POST",headers:{...options.headers,"content-type":"application/json"},body:JSON.stringify({url:page,formFactor:device==="MOBILE"?"PHONE":device,metrics:["largest_contentful_paint","interaction_to_next_paint","cumulative_layout_shift"]})};
    }
  }
- let response;try{response=await fetcher(url.href,options);}catch{throw fail("GOOGLE_REQUEST_FAILED");}
+ let response;
+ try {
+   response=await fetcher(url.href,options);
+ } catch(error) {
+   if(kind!=="inspection")throw fail("GOOGLE_REQUEST_FAILED");
+   if(error?.name==="TimeoutError"||options.signal.aborted)throw fail("GOOGLE_INSPECTION_TIMEOUT");
+   throw fail("GOOGLE_INSPECTION_TRANSPORT_ERROR");
+ }
  if(kind==="crux"&&response.status===404)return {source:"google_crux",scope:"field_url",available:false,note:"No URL/device record returned. This is not a failing score or zero traffic."};
- if(!response.ok)throw fail(response.status===429?"GOOGLE_QUOTA_EXCEEDED":response.status===403?"GOOGLE_PERMISSION_OR_API_DISABLED":"GOOGLE_REQUEST_FAILED",[403,429].includes(response.status)?response.status:502);
+ if(!response.ok){
+   if(response.status===429)throw fail("GOOGLE_QUOTA_EXCEEDED",429);
+   if(response.status===403)throw fail("GOOGLE_PERMISSION_OR_API_DISABLED",403);
+   if(kind==="inspection"){
+     if(response.status===400)throw fail("GOOGLE_INSPECTION_INPUT_REJECTED",400);
+     if(response.status===401)throw fail("GOOGLE_INSPECTION_AUTH_REJECTED",401);
+     if(response.status>=500)throw fail("GOOGLE_INSPECTION_UPSTREAM_ERROR");
+   }
+   throw fail("GOOGLE_REQUEST_FAILED");
+ }
  const data=normalizeTechnical(kind,await readBoundedJson(response));
  return {...data,available:true};
 }

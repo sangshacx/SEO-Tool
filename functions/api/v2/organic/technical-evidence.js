@@ -5,6 +5,13 @@ import {normalizeRegistrableDomain} from "../../../../src/v2/storage/registrable
 import {readBoundedJson} from "../../../../src/v2/providers/bounded-json.js";
 import {queryTechnical} from "../../../../src/v2/providers/google-technical.js";
 const TTL=86400;
+const inspectionErrorMessages={
+ GOOGLE_INSPECTION_INPUT_REJECTED:"Google rejected the inspection request. Verify the exact Search Console property and URL.",
+ GOOGLE_INSPECTION_AUTH_REJECTED:"Google did not accept the authorization for URL Inspection. Check the connected account.",
+ GOOGLE_INSPECTION_UPSTREAM_ERROR:"Google URL Inspection returned a server error.",
+ GOOGLE_INSPECTION_TIMEOUT:"The request to Google URL Inspection timed out.",
+ GOOGLE_INSPECTION_TRANSPORT_ERROR:"The app could not complete the connection to Google URL Inspection.",
+};
 const fail=(code,message,status=400,requests=0)=>gscJson({ok:false,error:{code,message},meta:{provider_requests:requests,paid_seo_provider_requests:0}},status);
 export function propertyContains(property,page){
  if(typeof property!=="string")return false;
@@ -44,5 +51,11 @@ export async function onRequestPost({request,env}){
  const result={...data,requested_page:page.href,device,property:mapping?.property??null};
  try{await env.CACHE.put(key,JSON.stringify({identity,checked_at,data:result}),{expirationTtl:TTL});}catch{/* diagnosis still valid; no retry */}
  return gscJson({ok:true,data:result,meta:{source:"google",checked_at,provider_requests:requests,paid_seo_provider_requests:0}});
- }catch(error){const code=typeof error?.code==="string"?error.code:"TECHNICAL_DIAGNOSTIC_FAILED";return fail(code,"Diagnostic unavailable. Check API enablement, access, quota and configuration.",[400,401,403,409,429,503].includes(error?.httpStatus)?error.httpStatus:502,requests);}
+ }catch(error){
+   const code=typeof error?.code==="string"?error.code:"TECHNICAL_DIAGNOSTIC_FAILED";
+   const message=kind==="inspection"&&Object.hasOwn(inspectionErrorMessages,code)
+     ?inspectionErrorMessages[code]
+     :"Diagnostic unavailable. Check API enablement, access, quota and configuration.";
+   return fail(code,message,[400,401,403,409,429,503].includes(error?.httpStatus)?error.httpStatus:502,requests);
+ }
 }
