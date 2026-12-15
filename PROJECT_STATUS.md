@@ -1,5 +1,7 @@
 # SEO-Tool V3 项目状态
 
+草稿 PR #27 复用 GSC 当前期与比较期的覆盖天数、点击、曝光及加权平均排名汇总。机会中心同一次请求共用 Query+Page 的汇总读取，未筛选具体 URL 的相同站点、属性、维度和时间窗口跨请求复用 KV；具体页面仍读取 D1。迁移 0032 只新增小型版本表，不回填历史数据，基础分区替换与新版本同批提交，因此同步或清空同日分区后，旧结果不会再被新读取命中。4 万行本地样本的两份报表汇总扫描次数由 2 次变为首次 1 次、随后 0 次，结果一致。行明细和排序继续读取 D1。确切提交通过 780 项离线测试，已部署隔离预览；迁移只在本地测试数据库验证，托管环境未应用。部署新同步代码前需先应用 0032。未同步 Google 或发起 DataForSEO 请求。 [PR #27](https://github.com/sangshacx/SEO-Tool/pull/27) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49480702471) · [隔离预览](https://80cc3da2.seo-tool-dme.pages.dev/v2)
+
 2026-12-15 香港时间只读核对 Cloudflare D1。账户当日 UTC 用量面板显示读取 8.14M / 5M、写入 38.81k / 100k。数据库最近 24 小时面板分别显示 `seo-pro-production` 约 8M 读取和 39k 写入，`seo-pro-preview` 读取与写入均为 0。两个面板统计窗口不同。生产 Query Insights 按读取排序，`gsc_search_analytics_daily` 上两条 Query+Page 比较期覆盖/汇总累计读取约 2.55M（63 次）和 1.62M（40 次），按页面分组的区间比较约 1.70M（29 次），前三项合计约 5.87M。代码中 GSC Performance 和 Opportunity Center 共用明细聚合读取。Query Insights 未区分这些执行是由哪个页面或后台操作触发。下一步优先测试重复聚合的读取复用，再按相同窗口和数据核对行读取量。此次仅查看指标，未改数据库、配置或套餐。
 
 经用户批准，在 Cloudflare Pages 的生产环境开启 `DATAFORSEO_ENABLED`，用同一应用提交 `5f2eec2` 完成重新部署。Cloudflare 确认新的正式部署，预览与其他生产配置一致，匿名路由继续受 Access 保护，779 项离线测试通过。生产免费健康检查返回 HTTP 200、DataForSEO 20000，凭据可用。美国英语 Standard · 500 使用手动输入域名、未勾选付费确认，稳定显示缺缓存和逐次确认提示。未执行付费查询。生产工作台的新会话中网站下拉未加载，网站管理报告 D1 当日读取额度已用完。单次直读站点接口返回一条已存记录，现场未修改站点配置或 D1。 [生产验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49472082569) · [工具入口](https://seo-tool-dme.pages.dev/v2#website)

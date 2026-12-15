@@ -1,5 +1,7 @@
 # SEO-Tool V3 路线图
 
+- GSC 比较汇总复用已通过离线回归和隔离部署。待对已核对的预览绑定验证迁移 0032 和实际 D1 读取变化，生产迁移及发布待批准。 [PR #27](https://github.com/sangshacx/SEO-Tool/pull/27) · [隔离预览 CI](https://github.com/sangshacx/SEO-Tool/actions/runs/49480702471) · [隔离预览](https://80cc3da2.seo-tool-dme.pages.dev/v2)
+
 - 优先降低生产 GSC 比较期覆盖与按页面汇总的 D1 扫描开销，并以相同数据验证报告一致性及 `rows_read`。
 
 - 生产 DataForSEO 实时请求按用户批准启用并完成免费连接验证，仍逐次确认付费。待 D1 读取额度重置后复核站点选择器。
