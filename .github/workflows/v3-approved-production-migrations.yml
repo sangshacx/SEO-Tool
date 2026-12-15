@@ -1,4 +1,4 @@
-name: V3 approved production D1 migrations 0024–0031
+name: V3 approved production D1 migration 0032
 on:
   push:
     branches: [codex/v3-audit-handover]
@@ -10,33 +10,81 @@ concurrency:
   cancel-in-progress: false
 jobs:
   migrate:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Execute approved V3 production D1 migrations 0024-0031'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Apply approved production D1 migration 0032'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 9
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      RELEASE_CANDIDATE: 45f1b4fd70c4f3cb1d6e3a7087524bc998af39ed
-      PRODUCTION_BASE: f397e7604ee8b2f5f9dddc29afbac7462106c8db
       GH_TOKEN: ${{ github.token }}
+      WRANGLER_SEND_METRICS: 'false'
+      RELEASE_CANDIDATE: bbf79cb77ce16a5377d03056af5187b805fc036c
+      PRODUCTION_BASE: 5f2eec2282fff5c54041d135604178f130d6e5df
     steps:
       - uses: actions/checkout@v5
         with:
-          persist-credentials: false
-      - uses: actions/checkout@v5
-        with:
-          ref: 45f1b4fd70c4f3cb1d6e3a7087524bc998af39ed
-          path: candidate
+          ref: bbf79cb77ce16a5377d03056af5187b805fc036c
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - name: Check exact refs, approved files and active protections
-        run: node scripts/approved-v3-production-migrations.mjs before
-      - name: Apply the approved pending migrations
+          node-version: '24'
+      - name: Verify production binding and ledger, apply only migration 0032, and verify the result
         run: |
           set -euo pipefail
-          npx --yes wrangler@4 d1 migrations apply DB --remote --config "$RUNNER_TEMP/seo-production-migrations.json" | sed -E 's/[[:xdigit:]]{8}-[[:xdigit:]-]{28,}/[redacted]/g'
-      - name: Verify migration ledger and required tables
-        if: always()
-        run: node scripts/approved-v3-production-migrations.mjs after
+          migration='0032_gsc_report_revisions.sql'
+          [[ "$(git rev-parse HEAD)" == "$RELEASE_CANDIDATE" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$PRODUCTION_BASE" ]]
+          gh api "repos/$GITHUB_REPOSITORY/pulls/27" | jq -e --arg expected "$RELEASE_CANDIDATE" --arg base "$PRODUCTION_BASE" '
+            .state == "open" and .head.sha == $expected and .base.ref == "main" and .base.sha == $base
+          ' >/dev/null
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          project="$(curl -fsS --max-time 20 -H "$auth" "$api/pages/projects/seo-tool")"
+          jq -e --arg sha "$PRODUCTION_BASE" '
+            .success and .result.name == "seo-tool" and .result.subdomain == "seo-tool-dme.pages.dev" and .result.production_branch == "main" and
+            (.result.canonical_deployment | .environment == "production" and .latest_stage.status == "success" and .deployment_trigger.metadata.commit_hash == $sha)
+          ' <<< "$project" >/dev/null
+          production="$(jq -er '.result.deployment_configs.production.d1_databases.DB | .database_id // .id' <<< "$project")"
+          preview="$(jq -er '.result.deployment_configs.preview.d1_databases.DB | .database_id // .id' <<< "$project")"
+          [[ "$production" =~ ^[a-f0-9-]{36}$ && "$preview" =~ ^[a-f0-9-]{36}$ && "$production" != "$preview" ]]
+          echo 'Canonical production release and isolated D1 binding verified.'
+          ledger() {
+            local raw
+            raw="$(curl -sS --max-time 20 -H "$auth" -H 'Content-Type: application/json' \
+              --data '{"sql":"SELECT name FROM d1_migrations ORDER BY name"}' "$api/d1/database/$production/query")"
+            if ! jq -e '.success and .result[0].success and (.result[0].results | type == "array")' <<< "$raw" >/dev/null; then
+              if jq -e '[.errors[]?.message, .result[]?.error] | any(.[]; type == "string" and test("daily.*(row|limit)|read.*limit|quota";"i"))' <<< "$raw" >/dev/null; then
+                echo 'Production D1 rejected the ledger read because its daily quota has been reached.' >&2
+              else
+                echo 'Production D1 migration ledger could not be read.' >&2
+              fi
+              return 1
+            fi
+            jq -r '.result[0].results[].name' <<< "$raw" | LC_ALL=C sort
+          }
+          expected="$(find migrations -maxdepth 1 -type f -name '*.sql' -printf '%f\n' | LC_ALL=C sort)"
+          [[ "$(grep -Fxc "$migration" <<< "$expected")" == 1 ]]
+          before="$(ledger)"
+          if [[ "$before" != "$(grep -Fxv "$migration" <<< "$expected")" ]]; then
+            echo 'Migration ledger differs from the expected baseline. No migration was applied.'
+            exit 1
+          fi
+          echo 'Migration 0032 is the only pending file.'
+          jq -nc --arg id "$production" --arg migrations "$GITHUB_WORKSPACE/migrations" '
+            {name:"seo-tool-approved-d1-migration",compatibility_date:"2026-08-30",
+             d1_databases:[{binding:"DB",database_name:"seo-tool-approved-production",database_id:$id,
+                            migrations_dir:$migrations,migrations_table:"d1_migrations"}]}
+          ' > "$RUNNER_TEMP/gsc-production-migration.json"
+          if ! npx --yes wrangler@4 d1 migrations apply DB --remote --force --config "$RUNNER_TEMP/gsc-production-migration.json" > "$RUNNER_TEMP/d1-migration-0032.log" 2>&1; then
+            if grep -Eiq 'daily.*(row|limit)|read.*limit|quota' "$RUNNER_TEMP/d1-migration-0032.log"; then
+              echo 'Cloudflare reported an exhausted D1 quota during migration. Recheck the ledger before retrying.'
+            else
+              echo 'Wrangler did not confirm migration completion. Recheck the ledger before retrying.'
+            fi
+            exit 1
+          fi
+          [[ "$(ledger)" == "$expected" ]]
+          table="$(curl -sS --max-time 20 -H "$auth" -H 'Content-Type: application/json' \
+            --data "{\"sql\":\"SELECT name FROM sqlite_master WHERE type='table' AND name='gsc_report_revisions'\"}" "$api/d1/database/$production/query")"
+          jq -e '.success and .result[0].success and .result[0].results[0].name == "gsc_report_revisions"' <<< "$table" >/dev/null
+          echo 'Migration 0032 is recorded and the production revision table exists.'
