@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify worldwide overview in isolated preview'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify quota-independent entry points in isolated preview'
     runs-on: ubuntu-latest
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 3e8c848b1c942bc02a8a01c34451fd614257cf00
+          ref: 050b3a92cbc5ea2fda66c99d04e9ef0113fe65aa
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -81,10 +81,14 @@ jobs:
                           return
                       route.fulfill(json={"ok":True,"data":data})
                   page.route("**/*", route_handler)
-                  page.goto(origin+"/v2.html#overview", wait_until="domcontentloaded")
+                  page.goto(origin+"/v2.html#website", wait_until="domcontentloaded")
                   scope = page.locator("[data-v2-overview-scope]")
                   country = page.locator("[data-v2-market-country]")
                   decision = page.locator("[data-v2-dashboard-decision]")
+                  expect(country).to_be_enabled()
+                  expect(country).to_be_visible()
+                  assert not any(item[0] in ("/api/v2/dashboard", "/api/v2/organic/opportunities") for item in api)
+                  page.evaluate("location.hash = 'overview'")
                   expect(scope).to_have_value("worldwide")
                   expect(country).to_be_hidden()
                   expect(decision).to_be_hidden()
@@ -125,13 +129,14 @@ jobs:
                   page.close()
               browser.close()
           PY
+          python scripts/test-technical-cache-download.py
       - name: Verify isolated bindings, deploy the exact preview and check access
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
           PREVIEW_BRANCH: codex/worldwide-overview
-          PATCH_SHA: 3e8c848b1c942bc02a8a01c34451fd614257cf00
+          PATCH_SHA: 050b3a92cbc5ea2fda66c99d04e9ef0113fe65aa
         run: |
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
