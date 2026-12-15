@@ -1,4 +1,4 @@
-name: V3 URL Inspection production verification
+name: V3 Google technical redirect production verification
 on:
   push:
     branches: [codex/v3-audit-handover]
@@ -7,20 +7,20 @@ permissions:
   contents: read
 jobs:
   test-release:
-    if: github.event.head_commit.message == 'Verify approved URL Inspection diagnostics production release'
+    if: github.event.head_commit.message == 'Verify approved Google technical redirect production release'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: d2aebfeb77914a227be58c5c0259925ff3ea5c98
+          ref: 5f2eec2282fff5c54041d135604178f130d6e5df
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
       - run: node --import ./tests/no-network-preload.mjs --test 'tests/*.test.mjs'
   verify-production:
-    if: github.event.head_commit.message == 'Verify approved URL Inspection diagnostics production release'
+    if: github.event.head_commit.message == 'Verify approved Google technical redirect production release'
     runs-on: ubuntu-latest
     timeout-minutes: 7
     steps:
@@ -28,7 +28,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          APPROVED_COMMIT: d2aebfeb77914a227be58c5c0259925ff3ea5c98
+          APPROVED_COMMIT: 5f2eec2282fff5c54041d135604178f130d6e5df
         run: |
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
