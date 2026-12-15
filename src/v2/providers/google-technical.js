@@ -24,7 +24,7 @@ export function normalizeTechnical(kind,payload){
  return {source:"google_crux",scope:"field_url",url:str(r.key.url),form_factor:str(r.key.formFactor),collection_period:r.collectionPeriod??null,metrics,note:"Real-user aggregated data for the returned URL/device. No origin fallback. Missing metrics are not zero."};
 }
 export async function queryTechnical({kind,page,device,property,accessToken,apiKey,fetcher=globalThis.fetch}){
- let url,options={headers:{accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(45000)};
+ let url,options={headers:{accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(45000)};
  if(kind==="inspection"){
    url=new URL("https://searchconsole.googleapis.com/v1/urlInspection/index:inspect");
    options={...options,method:"POST",headers:{...options.headers,"content-type":"application/json",authorization:"Bearer "+accessToken},body:JSON.stringify({inspectionUrl:page,siteUrl:property,languageCode:"en-US"})};
@@ -44,6 +44,9 @@ export async function queryTechnical({kind,page,device,property,accessToken,apiK
    if(kind!=="inspection")throw fail("GOOGLE_REQUEST_FAILED");
    if(error?.name==="TimeoutError"||options.signal.aborted)throw fail("GOOGLE_INSPECTION_TIMEOUT");
    throw fail("GOOGLE_INSPECTION_TRANSPORT_ERROR");
+ }
+ if(response.type==="opaqueredirect"||(response.status>=300&&response.status<400)){
+   throw fail("GOOGLE_TECHNICAL_UNEXPECTED_REDIRECT");
  }
  if(kind==="crux"&&response.status===404)return {source:"google_crux",scope:"field_url",available:false,note:"No URL/device record returned. This is not a failing score or zero traffic."};
  if(!response.ok){

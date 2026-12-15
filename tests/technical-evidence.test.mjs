@@ -43,6 +43,31 @@ test("URL Inspection separates transport failures and timeouts without exposing 
  }
 });
 
+test("technical Google requests use manual redirect handling and never follow redirects", async () => {
+ const target = {
+   kind: "inspection", page: "https://example.com/", property: "sc-domain:example.com",
+   accessToken: "fixture-token",
+ };
+ const redirects = [
+   new Response(null, {status: 307, headers: {location: "https://redirect.example/"}}),
+   {type: "opaqueredirect", status: 0},
+ ];
+ for (const response of redirects) {
+   const calls = [];
+   await assert.rejects(queryTechnical({
+     ...target,
+     fetcher: async (url, options) => {
+       calls.push({url, redirect: options.redirect});
+       return response;
+     },
+   }), {code: "GOOGLE_TECHNICAL_UNEXPECTED_REDIRECT", httpStatus: 502});
+   assert.deepEqual(calls, [{
+     url: "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect",
+     redirect: "manual",
+   }]);
+ }
+});
+
 test("CrUX 404 returns unavailable, no origin fallback",async()=>{
  let calls=0;
  const d=await queryTechnical({kind:"crux",page:"https://example.com/p",device:"MOBILE",apiKey:"test",fetcher:async(url,o)=>{calls++;assert.equal(JSON.parse(o.body).formFactor,"PHONE");assert.equal(JSON.parse(o.body).url,"https://example.com/p");return new Response("{}",{status:404});}});
