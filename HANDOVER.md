@@ -1,5 +1,9 @@
 # SEO-Tool V3 交接记录
 
+## PR #27 正式发布（2026-12-16，Asia/Hong_Kong）
+
+昨日因额度未应用的 0032 经今日重试成功。确认仅此一项待迁移，完成后迁移台账含 0032 且 `gsc_report_revisions` 存在。合并后的正式提交 `8261934cd5475886e2dfe0d6951b780ee3accc20` 通过 783 项断网测试，Cloudflare 确认应用版本和匿名访问保护。未执行 GSC 同步或 DataForSEO 请求。当前生产优化范围为汇总复用，明细仍读取 D1。正式报表的实际读取量仍待按正常使用观察。 [迁移核验](https://github.com/sangshacx/SEO-Tool/actions/runs/49690134025) · [发布验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49690880432)
+
 ## PR #28 正式发布（2026-12-15，Asia/Hong_Kong）
 
 生产入口使用 `72bce5121e1506cbc486e57ca22231442613e984`，Cloudflare 已确认正式部署成功和访问保护。合并提交的 782 项断网测试通过。19 个变更文件逐项与预览候选对账一致。未执行数据库迁移、Google 同步或 DataForSEO 付费请求。生产登录后交互和真实全球快照未在本次验证中检查。[生产验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49557955161) · [正式总览](https://seo-tool-dme.pages.dev/v2#overview)

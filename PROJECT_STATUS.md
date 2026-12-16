@@ -1,5 +1,9 @@
 # SEO-Tool V3 项目状态
 
+## GSC 汇总复用已上线（2026-12-16，Asia/Hong_Kong）
+
+生产 D1 已应用并核验 0032，PR #27 已合并并发布为 `8261934`。783 项断网测试通过，Cloudflare 核实正式版本和访问控制。额外 D1 读取限于迁移记录和表存在性，未运行 Google 同步或 DataForSEO。实际生产报表的读取降幅仍待观测。 [迁移核验](https://github.com/sangshacx/SEO-Tool/actions/runs/49690134025) · [发布验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49690880432)
+
 ## 全球总览已上线（2026-12-15，Asia/Hong_Kong）
 
 经用户批准，[PR #28](https://github.com/sangshacx/SEO-Tool/pull/28) 已合并并发布为 `72bce51`。总览默认「全球 · 所有语种」，其他工作区只在进入总览后才加载总览数据。Cloudflare 已核实生产提交和访问保护，合并提交的 782 项断网测试通过。未执行迁移、GSC 同步或付费查询。[生产验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49557955161)
