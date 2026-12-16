@@ -10,29 +10,39 @@ concurrency:
   cancel-in-progress: false
 jobs:
   migrate:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Apply approved production D1 migration 0032'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Resume approved GSC D1 migration 0032 after quota reset'
     runs-on: ubuntu-latest
     timeout-minutes: 9
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       GH_TOKEN: ${{ github.token }}
       WRANGLER_SEND_METRICS: 'false'
       RELEASE_CANDIDATE: bbf79cb77ce16a5377d03056af5187b805fc036c
-      PRODUCTION_BASE: 5f2eec2282fff5c54041d135604178f130d6e5df
+      PRODUCTION_BASE: 72bce5121e1506cbc486e57ca22231442613e984
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: bbf79cb77ce16a5377d03056af5187b805fc036c
+          ref: 72bce5121e1506cbc486e57ca22231442613e984
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Verify merged application offline before any database access
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$PRODUCTION_BASE" ]]
+          git fetch --no-tags origin "$RELEASE_CANDIDATE"
+          git -c user.name=CI -c user.email=ci@example.invalid merge --no-commit --no-ff "$RELEASE_CANDIDATE"
+          git diff --cached --check
+          node --import ./tests/no-network-preload.mjs --test 'tests/*.test.mjs'
       - name: Verify production binding and ledger, apply only migration 0032, and verify the result
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           migration='0032_gsc_report_revisions.sql'
-          [[ "$(git rev-parse HEAD)" == "$RELEASE_CANDIDATE" ]]
+          [[ "$(git rev-parse HEAD)" == "$PRODUCTION_BASE" && "$(git rev-parse MERGE_HEAD)" == "$RELEASE_CANDIDATE" ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$PRODUCTION_BASE" ]]
           gh api "repos/$GITHUB_REPOSITORY/pulls/27" | jq -e --arg expected "$RELEASE_CANDIDATE" --arg base "$PRODUCTION_BASE" '
             .state == "open" and .head.sha == $expected and .base.ref == "main" and .base.sha == $base
