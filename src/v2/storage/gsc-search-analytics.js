@@ -63,6 +63,14 @@ export async function replaceGscAnalyticsPartition(
     }));
   }
 
+  if (dimensionSet !== "query_page_country_device") {
+    // Commit the revision together with the rows, including an empty replacement.
+    statements.push(db.prepare(
+      "INSERT INTO gsc_report_revisions (site_profile_id, revision) VALUES (?, ?) " +
+      "ON CONFLICT(site_profile_id) DO UPDATE SET revision = excluded.revision",
+    ).bind(siteProfileId, crypto.randomUUID()));
+  }
+
   const results = await db.batch(statements);
   if (!Array.isArray(results) || results.some((result) => result?.success === false)) {
     throw new Error("GSC analytics partition could not be persisted.");
@@ -140,12 +148,67 @@ const GSC_VIEW_CONFIG = Object.freeze({
   query_page: { dimension_set: "query_page", primary: "query_text", secondary: "page_url" },
 });
 
+async function readGscWindowCoverage(db, { siteId, property, dimensionSet, window, pageUrl, coverageCache, coverageRequests }) {
+  const scope = [siteId, property, dimensionSet, window.previous_start, window.current_start, window.current_end];
+  const read = async () => {
+    const current = [window.current_start, window.current_end];
+    const previous = [window.previous_start, window.previous_end];
+    const sql =
+      "SELECT COUNT(DISTINCT CASE WHEN date BETWEEN ? AND ? THEN date END) AS current_days, " +
+      "COUNT(DISTINCT CASE WHEN date BETWEEN ? AND ? THEN date END) AS previous_days, " +
+      "SUM(CASE WHEN date BETWEEN ? AND ? THEN clicks ELSE 0 END) AS clicks, " +
+      "SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) AS impressions, " +
+      "CASE WHEN SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) > 0 " +
+      "THEN SUM(CASE WHEN date BETWEEN ? AND ? THEN position * impressions ELSE 0 END) / " +
+      "SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) ELSE NULL END AS position " +
+      "FROM gsc_search_analytics_daily WHERE site_profile_id = ? AND dimension_set = ? AND property = ? " +
+      "AND date BETWEEN ? AND ?" + (pageUrl ? " AND page_url = ?" : "");
+    return db.prepare(sql).bind(
+      ...current, ...previous, ...current, ...current, ...current, ...current, ...current,
+      siteId, dimensionSet, property, window.previous_start, window.current_end,
+      ...(pageUrl ? [pageUrl] : []),
+    ).first();
+  };
+  if (pageUrl || (!coverageCache && !coverageRequests)) return read();
+
+  const load = async () => {
+    let key;
+    if (coverageCache) {
+      try {
+        const revision = await db.prepare(
+          "SELECT revision FROM gsc_report_revisions WHERE site_profile_id = ?",
+        ).bind(siteId).first();
+        const digest = await crypto.subtle.digest(
+          "SHA-256", new TextEncoder().encode(JSON.stringify([...scope, revision?.revision ?? null])),
+        );
+        key = "gsc:window-coverage:v1:" + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+        const cached = await coverageCache.get(key, "json");
+        if (cached && Number.isInteger(cached.current_days) && Number.isInteger(cached.previous_days)) return cached;
+      } catch {
+        // A missing revision table or unavailable KV must not prevent a fresh read.
+      }
+    }
+    const coverage = await read();
+    if (key && coverage) {
+      try { await coverageCache.put(key, JSON.stringify(coverage), { expirationTtl: 3600 }); }
+      catch { /* Fresh D1 data is still usable. */ }
+    }
+    return coverage;
+  };
+  if (!coverageRequests) return load();
+  const scopeKey = JSON.stringify(scope);
+  if (!coverageRequests.has(scopeKey)) coverageRequests.set(scopeKey, load());
+  return coverageRequests.get(scopeKey);
+}
+
 export async function readGscIntelligence(db, {
   siteDomain,
   view = "queries",
   days = 28,
   limit = 100,
   pageUrl = null,
+  coverageCache,
+  coverageRequests,
 }) {
   const config = GSC_VIEW_CONFIG[view];
   if (!config) throw new TypeError("Unsupported GSC intelligence view.");
@@ -217,23 +280,10 @@ export async function readGscIntelligence(db, {
   ];
   const rowsResult = await db.prepare(rowsSql).bind(...rowValues).all();
 
-  const coverageSql =
-    "SELECT " +
-    "COUNT(DISTINCT CASE WHEN date BETWEEN ? AND ? THEN date END) AS current_days, " +
-    "COUNT(DISTINCT CASE WHEN date BETWEEN ? AND ? THEN date END) AS previous_days, " +
-    "SUM(CASE WHEN date BETWEEN ? AND ? THEN clicks ELSE 0 END) AS clicks, " +
-    "SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) AS impressions, " +
-    "CASE WHEN SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) > 0 " +
-    "THEN SUM(CASE WHEN date BETWEEN ? AND ? THEN position * impressions ELSE 0 END) / " +
-    "SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) ELSE NULL END AS position " +
-    "FROM gsc_search_analytics_daily WHERE site_profile_id = ? AND dimension_set = ? AND property = ? " +
-    "AND date BETWEEN ? AND ?" + filterSql;
-  const coverageValues = [
-    ...current, ...previous, ...current, ...current,
-    ...current, ...current, ...current,
-    site.id, config.dimension_set, property, ...range, ...filterValues,
-  ];
-  const coverage = await db.prepare(coverageSql).bind(...coverageValues).first();
+  const coverage = await readGscWindowCoverage(db, {
+    siteId: site.id, property, dimensionSet: config.dimension_set, window,
+    pageUrl: view === "query_page" ? pageUrl : null, coverageCache, coverageRequests,
+  });
 
   return {
     site_profile_id: site.id,
@@ -288,6 +338,8 @@ export async function readGscCannibalizationCandidates(db, {
   siteDomain,
   days = 28,
   limit = 50,
+  coverageCache,
+  coverageRequests,
 } = {}) {
   const requestedDays = Number(days);
   if (![7, 28, 90].includes(requestedDays)) throw new TypeError("Choose a 7, 28, or 90 day GSC window.");
@@ -357,29 +409,9 @@ export async function readGscCannibalizationCandidates(db, {
     window.current_end,
   ).all();
 
-  const coverage = await db.prepare(
-    "SELECT " +
-    "COUNT(DISTINCT CASE WHEN date BETWEEN ? AND ? THEN date END) AS current_days, " +
-    "COUNT(DISTINCT CASE WHEN date BETWEEN ? AND ? THEN date END) AS previous_days, " +
-    "SUM(CASE WHEN date BETWEEN ? AND ? THEN clicks ELSE 0 END) AS clicks, " +
-    "SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) AS impressions, " +
-    "CASE WHEN SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) > 0 " +
-    "THEN SUM(CASE WHEN date BETWEEN ? AND ? THEN position * impressions ELSE 0 END) / " +
-    "SUM(CASE WHEN date BETWEEN ? AND ? THEN impressions ELSE 0 END) ELSE NULL END AS position " +
-    "FROM gsc_search_analytics_daily " +
-    "WHERE site_profile_id = ? AND dimension_set = 'query_page' AND property = ? AND date BETWEEN ? AND ?",
-  ).bind(
-    window.current_start, window.current_end,
-    window.previous_start, window.previous_end,
-    window.current_start, window.current_end,
-    window.current_start, window.current_end,
-    window.current_start, window.current_end,
-    window.current_start, window.current_end,
-    window.current_start, window.current_end,
-    site.id,property,
-    window.previous_start,
-    window.current_end,
-  ).first();
+  const coverage = await readGscWindowCoverage(db, {
+    siteId: site.id, property, dimensionSet: "query_page", window, coverageCache, coverageRequests,
+  });
 
   const rows = buildGscCannibalizationCandidates(rowsResult?.results ?? [], { limit: rowLimit });
   const clicks = Number(coverage?.clicks ?? 0);

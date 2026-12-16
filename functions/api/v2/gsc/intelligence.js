@@ -31,8 +31,8 @@ export async function onRequestGet({ request, env }) {
     const pageUrl = url.searchParams.get("page_url") || null;
 
     const stored = view === "cannibalization"
-      ? await readGscCannibalizationCandidates(env.DB, { siteDomain, days, limit })
-      : await readGscIntelligence(env.DB, { siteDomain, view, days, limit, pageUrl });
+      ? await readGscCannibalizationCandidates(env.DB, { siteDomain, days, limit, coverageCache: env.CACHE })
+      : await readGscIntelligence(env.DB, { siteDomain, view, days, limit, pageUrl, coverageCache: env.CACHE });
     const summary = summarizeGscStoredMetrics(stored.metrics, stored.coverage);
     const rows = view === "cannibalization"
       ? stored.rows
