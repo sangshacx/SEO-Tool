@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   migrate:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Resume approved GSC D1 migration 0032 after quota reset'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify release refs and resume approved GSC migration'
     runs-on: ubuntu-latest
     timeout-minutes: 9
     env:
@@ -42,18 +42,19 @@ jobs:
         run: |
           set -euo pipefail
           migration='0032_gsc_report_revisions.sql'
-          [[ "$(git rev-parse HEAD)" == "$PRODUCTION_BASE" && "$(git rev-parse MERGE_HEAD)" == "$RELEASE_CANDIDATE" ]]
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$PRODUCTION_BASE" ]]
-          gh api "repos/$GITHUB_REPOSITORY/pulls/27" | jq -e --arg expected "$RELEASE_CANDIDATE" --arg base "$PRODUCTION_BASE" '
-            .state == "open" and .head.sha == $expected and .base.ref == "main" and .base.sha == $base
-          ' >/dev/null
+          [[ "$(git rev-parse HEAD)" == "$PRODUCTION_BASE" && "$(git rev-parse MERGE_HEAD)" == "$RELEASE_CANDIDATE" ]] || { echo "Integration checkout did not match approved refs."; exit 1; }
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$PRODUCTION_BASE" ]] || { echo "GitHub main changed from the approved release."; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/pulls/27" | jq -e --arg expected "$RELEASE_CANDIDATE" '
+            .state == "open" and .head.sha == $expected and .base.ref == "main"
+          ' >/dev/null || { echo "PR #27 is closed, retargeted, or no longer matches the approved head."; exit 1; }
+          echo 'Approved GitHub refs verified.'
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
           auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
           project="$(curl -fsS --max-time 20 -H "$auth" "$api/pages/projects/seo-tool")"
           jq -e --arg sha "$PRODUCTION_BASE" '
             .success and .result.name == "seo-tool" and .result.subdomain == "seo-tool-dme.pages.dev" and .result.production_branch == "main" and
             (.result.canonical_deployment | .environment == "production" and .latest_stage.status == "success" and .deployment_trigger.metadata.commit_hash == $sha)
-          ' <<< "$project" >/dev/null
+          ' <<< "$project" >/dev/null || { echo "Cloudflare production is not on the expected SHA."; exit 1; }
           production="$(jq -er '.result.deployment_configs.production.d1_databases.DB | .database_id // .id' <<< "$project")"
           preview="$(jq -er '.result.deployment_configs.preview.d1_databases.DB | .database_id // .id' <<< "$project")"
           [[ "$production" =~ ^[a-f0-9-]{36}$ && "$preview" =~ ^[a-f0-9-]{36}$ && "$production" != "$preview" ]]
