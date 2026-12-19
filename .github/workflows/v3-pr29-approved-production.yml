@@ -1,0 +1,69 @@
+name: V3 approved worldwide Site Explorer release
+on:
+  push:
+    branches: [codex/v3-audit-handover]
+    paths: ['.github/workflows/v3-pr29-approved-production.yml']
+permissions:
+  contents: read
+jobs:
+  deploy:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Deploy approved worldwide Site Explorer PR 29'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: c41b7afab4850ef15b50dbd74809c03bc255e4e3
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test the exact production candidate offline
+        run: |
+          git diff --check HEAD^ HEAD
+          git diff --name-only -z HEAD^ HEAD -- '*.js' '*.mjs' | xargs -0 -n1 node --check
+          node --import ./tests/no-network-preload.mjs --test 'tests/*.test.mjs'
+      - name: Verify or deploy the approved main commit
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+          RELEASE_SHA: c41b7afab4850ef15b50dbd74809c03bc255e4e3
+          PREVIOUS_SHA: 8261934cd5475886e2dfe0d6951b780ee3accc20
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$RELEASE_SHA" ]]
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$RELEASE_SHA" ]]
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/seo-tool"
+          cf() { curl -fsS --max-time 25 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api$1"; }
+          cf '' | jq -e '
+            def separate($prod; $preview): ($prod | type) == "string" and ($prod | length) > 0 and ($preview | type) == "string" and ($preview | length) > 0 and $prod != $preview;
+            .result.deployment_configs as $cfg |
+            .success and .result.name == "seo-tool" and .result.subdomain == "seo-tool-dme.pages.dev" and .result.production_branch == "main" and
+            separate(($cfg.production.d1_databases.DB.database_id // $cfg.production.d1_databases.DB.id); ($cfg.preview.d1_databases.DB.database_id // $cfg.preview.d1_databases.DB.id)) and
+            separate(($cfg.production.kv_namespaces.CACHE.namespace_id // $cfg.production.kv_namespaces.CACHE.id); ($cfg.preview.kv_namespaces.CACHE.namespace_id // $cfg.preview.kv_namespaces.CACHE.id))
+          ' >/dev/null
+          deployment() {
+            cf '' | jq -er '.result.canonical_deployment | select(.environment == "production" and .latest_stage.status == "success" and .deployment_trigger.metadata.branch == "main") | [.deployment_trigger.metadata.commit_hash,.id] | @tsv'
+          }
+          read -r active release_id <<< "$(deployment)"
+          if [[ "$active" != "$RELEASE_SHA" ]]; then
+            [[ "$active" == "$PREVIOUS_SHA" ]]
+            if ! npx --yes wrangler@4 pages deploy public --project-name seo-tool --branch main --commit-hash "$RELEASE_SHA" > "$RUNNER_TEMP/pr29-deploy.log" 2>&1; then
+              echo 'Approved Pages production upload failed.'
+              exit 1
+            fi
+          fi
+          for attempt in {1..12}; do
+            read -r active release_id <<< "$(deployment)"
+            if [[ "$active" == "$RELEASE_SHA" && -n "$release_id" ]]; then break; fi
+            sleep 3
+          done
+          [[ "$active" == "$RELEASE_SHA" && -n "$release_id" ]]
+          printf 'Verified production SHA %s, deployment %s\n' "$active" "$release_id"
+          for route in /v2 /api/v2/sites /api/v2/gsc/intelligence /api/v2/organic/keywords /api/v2/organic/pages /api/v2/organic/changes; do
+            read -r status target <<< "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "https://seo-tool-dme.pages.dev$route")"
+            [[ "$status" == 302 && "$target" =~ ^https://[a-z0-9-]+[.]cloudflareaccess[.]com/ ]]
+          done
+          echo 'Production routes are protected. No provider or database calls were made.'
