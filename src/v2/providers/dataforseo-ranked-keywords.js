@@ -1,4 +1,6 @@
 import { readBoundedJson } from "./bounded-json.js";
+import { findLocation } from "../markets/catalog.js";
+import { isWorldwideReport } from "../organic/report-market.js";
 import { normalizePositionCounts, PROVIDER_POSITION_COUNT_METHOD, rankCount } from "./dataforseo-position-counts.js";
 
 export const RANKED_KEYWORDS_ENDPOINT = "https://api.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live";
@@ -65,7 +67,7 @@ function movementFor(serp, ranked) {
   };
 }
 
-function normalizeItem(item, totalEtv) {
+function normalizeItem(item, totalEtv, worldwide) {
   const keywordData = item?.keyword_data ?? {};
   const info = keywordData.keyword_info ?? {};
   const props = keywordData.keyword_properties ?? {};
@@ -77,6 +79,12 @@ function normalizeItem(item, totalEtv) {
 
   return {
     keyword: stringOrNull(keywordData.keyword, 1000),
+    ...(worldwide ? {
+      location_code: Number.isInteger(keywordData.location_code) && keywordData.location_code > 0
+        ? keywordData.location_code : null,
+      location_name: findLocation(keywordData.location_code)?.location_name ?? null,
+      language_code: stringOrNull(keywordData.language_code, 30),
+    } : {}),
     intent: {
       primary: stringOrNull(intent.main_intent, 100),
       secondary: Array.isArray(intent.foreign_intent)
@@ -123,11 +131,12 @@ function normalizeResult(result, request) {
   const organic = result?.metrics?.organic ?? {};
   const totalEtv = finite(organic.etv);
   const items = (Array.isArray(result?.items) ? result.items : [])
-    .map((item) => normalizeItem(item, totalEtv))
+    .map((item) => normalizeItem(item, totalEtv, request.worldwide))
     .filter((item) => item.keyword);
 
   return {
     target: request.target,
+    ...(request.worldwide ? { scope: "worldwide" } : {}),
     position_count_method: PROVIDER_POSITION_COUNT_METHOD,
     target_type: request.targetType,
     historical_serp_mode: request.historicalSerpMode,
@@ -193,10 +202,10 @@ export async function fetchRankedKeywords({
     });
   }
 
+  const worldwide = isWorldwideReport(locationCode, languageCode);
   const task = {
     target: normalized.target,
-    location_code: locationCode,
-    language_code: languageCode,
+    ...(worldwide ? {} : { location_code: locationCode, language_code: languageCode }),
     item_types: ["organic"],
     ignore_synonyms: true,
     include_clickstream_data: false,
@@ -245,6 +254,7 @@ export async function fetchRankedKeywords({
     data: normalizeResult(result, {
       target: normalized.target,
       targetType: normalized.target_type,
+      worldwide,
       historicalSerpMode,
       limit: Number(limit),
     }),

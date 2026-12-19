@@ -146,3 +146,14 @@
 .v2-action-queue-why{font-size:12px;color:#a9bad0;line-height:1.45}
 @media(max-width:1050px){.v2-action-queue-table{display:block}.v2-action-queue-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.v2-action-queue-table tbody{display:grid;gap:10px;padding:10px}.v2-action-queue-table tr{display:grid;grid-template-columns:1fr 1fr;gap:5px;border:1px solid #304763;border-radius:8px;padding:8px}.v2-action-queue-table td{display:block;border:0;min-width:0}.v2-action-queue-table td:nth-child(4),.v2-action-queue-table td:nth-child(5),.v2-action-queue-table td:nth-child(8),.v2-action-queue-table td:nth-child(9),.v2-action-queue-table td:nth-child(10),.v2-action-queue-table td[colspan]{grid-column:1/-1}.v2-action-queue-table td:nth-child(6):before{content:"Priority: ";color:#91a9c9}.v2-action-queue-table td:nth-child(7):before{content:"Confidence: ";color:#91a9c9}}
 @media(max-width:680px){.v2-organic-opportunity-sources{grid-template-columns:1fr}}
+
+.v2-organic-row-market{display:block;color:#a9c7f0;font-size:12px;margin-top:4px}
+.v2-organic-filterbar:has([data-v2-organic-filter="rowMarket"]:not([hidden])){
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))
+}
+.v2-organic-filterbar:has([data-v2-organic-translate]){
+  display:flex;flex-wrap:wrap;align-items:center;gap:12px
+}
+.v2-organic-filterbar [data-v2-organic-translate-status]{flex:1 1 260px;font-size:12px;color:#aec2dd}
+[data-v2-explorer-mode="worldwide"] [data-v2-organic-translate]{display:none}
+.v2-organic-workspace .v2-organic-summary{color:#a6bcd9;font-size:12px;overflow-wrap:anywhere}

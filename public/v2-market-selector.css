@@ -8,3 +8,11 @@
 [data-v2-active-view="overview"] .v2-overview-scope{margin-left:auto}
 [data-v2-active-view="overview"]:not([data-v2-overview-mode="market"]) .v2-market-controls{display:none}
 @media(max-width:780px){[data-v2-active-view="overview"] .v2-overview-scope{order:2}}
+.v2-explorer-scope{display:grid;gap:4px;min-width:0;max-width:100%;margin-left:auto;color:var(--muted);font-size:10px}
+.v2-explorer-scope select{padding:8px 10px;font-size:12px;max-width:100%}
+[data-v2-active-view="website"]:not([data-v2-explorer-mode="market"]):not([data-v2-explorer-mode="local"]) .v2-market-controls,
+[data-v2-explorer-mode="local"] .v2-explorer-scope{display:none}
+@media(max-width:780px){.v2-explorer-scope{order:2;width:100%}}
+@media(min-width:781px) and (max-width:1260px){
+  [data-v2-active-view="website"][data-v2-explorer-mode="market"] .v2-workspace-header{height:auto;flex-wrap:wrap;gap:10px;padding-block:10px}
+}

@@ -9,7 +9,7 @@ import {
   buildOrganicKeywordsCacheKey,
   readOrganicKeywordsCache,
 } from "../../../../src/v2/organic/organic-keywords-cache.js";
-import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
+import { normalizeOrganicReportMarket } from "../../../../src/v2/organic/report-market.js";
 import { recordApiUsage } from "../../../../src/v2/storage/keyword-overview.js";
 import { recordManagedOrganicSnapshot } from "../../../../src/v2/storage/organic-history.js";
 
@@ -79,7 +79,7 @@ export async function onRequestPost({ request, env }) {
   let locationCode;
   let languageCode;
   try {
-    ({ locationCode, languageCode } = normalizeMarketRequest(body));
+    ({ locationCode, languageCode } = normalizeOrganicReportMarket(body, { allowWorldwide: true }));
   } catch {
     return json({
       ok: false,
@@ -164,15 +164,17 @@ export async function onRequestPost({ request, env }) {
     let historySnapshot = { inserted: false, reason: "not_recorded" };
     let historySnapshotWarning = null;
     try {
-      historySnapshot = await recordManagedOrganicSnapshot({
-        db: env.DB,
-        target: normalizedTarget.target,
-        targetType: normalizedTarget.target_type,
-        locationCode,
-        languageCode,
-        data: provider.data,
-        capturedAt: cachedAt,
-      });
+      if (provider.data.scope !== "worldwide") {
+        historySnapshot = await recordManagedOrganicSnapshot({
+          db: env.DB,
+          target: normalizedTarget.target,
+          targetType: normalizedTarget.target_type,
+          locationCode,
+          languageCode,
+          data: provider.data,
+          capturedAt: cachedAt,
+        });
+      }
     } catch (error) {
       historySnapshotWarning = "Project History snapshot could not be persisted.";
       console.error(JSON.stringify({

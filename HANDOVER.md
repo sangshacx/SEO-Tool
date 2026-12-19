@@ -1,5 +1,13 @@
 # SEO-Tool V3 交接记录
 
+## Site Explorer 全球范围（2026-12-20，Asia/Hong_Kong）
+
+- 基线 `main@8261934`，分支 `codex/worldwide-site-explorer`，无迁移和生产设置变更。以下历史记录中“仅总览支持全球”的限制在这个开发分支上已解除。
+- `/v2#website` 默认使用 `scope=worldwide`。账号站点中的国家和语言保持不变。进入竞品和历史趋势恢复单一市场，GSC 与机会页继续按原有规则取证。全球结果不能写入国家历史，批量翻译须先选择单一市场。关键词研究仅接收词条。
+- [Ranked Keywords](https://docs.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live/) 和 [Relevant Pages](https://docs.dataforseo.com/v3/dataforseo_labs/google/relevant_pages/live/) 均允许省略地区和语言，分别用于关键词与排名变化、热门页面。每次获准的查询只发一个任务。全球 KV 沿用内部 `0/all` 标记，关键词和变化还按 `live/all` 区分。禁止把全球标记传给供应商。
+- 验证用 `node --import ./tests/no-network-preload.mjs --test 'tests/*.test.mjs'`、`python scripts/test-worldwide-site-explorer.py` 和 `python scripts/test-technical-cache-download.py`。本地集成目录 792/792，包含比生产多出的两项审计测试。受控页面 `https://fixture.seo.invalid/v2.html#website` 在 1440×900、1024×768、390×844 验证来源、快照时间、市场筛选、分页、排序、CSV、旧响应、错范围和 409 提示，无未预期控制台错误。技术诊断 CSV 两种宽度共四组用例通过，Google 请求 0。
+- 尚需核对托管预览和真实全球缓存。查看本分支 PR 的 CI 证据。严禁用付费刷新替代缺失缓存，未获审批不得合并或发布生产。
+
 ## 全球总览（2026-12-15，Asia/Hong_Kong）
 
 - 直达 Site Explorer 的 Chromium 回归验证总览和市场建议请求均为 0，随后进入总览才加载。桌面与移动的技术诊断混合缓存及全缺缓存 CSV 均成功下载，Google 请求为 0。
