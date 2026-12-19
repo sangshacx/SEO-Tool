@@ -22,13 +22,20 @@ export function encodeCsvRows(records) {
 function reportCsv(rows, columns, valuesFor, {
   target, market, source, capturedAt, depth, cacheDepth, providerTotal,
   scope, page, loadedCount, matchCount,
-}) {
+}, rowMarket = false) {
   const provenance = [
     target, market?.location_code, market?.location_name, market?.language_code, market?.language_name,
     source, capturedAt, depth, cacheDepth, loadedCount, matchCount, rows.length, providerTotal, scope, page,
   ];
-  const records = rows.map(row => [...valuesFor(row), ...provenance]);
-  return encodeCsvRows([[...columns, ...PROVENANCE_COLUMNS], ...records]);
+  const worldwide = market?.scope === "worldwide";
+  const extra = worldwide ? ["Report Scope"] : [];
+  if (worldwide && rowMarket) extra.push("Row Location Code", "Row Language Code");
+  const records = rows.map(row => [
+    ...valuesFor(row), ...provenance,
+    ...(worldwide ? ["worldwide"] : []),
+    ...(worldwide && rowMarket ? [row.location_code, row.language_code] : []),
+  ]);
+  return encodeCsvRows([[...columns, ...PROVENANCE_COLUMNS, ...extra], ...records]);
 }
 
 export function organicKeywordCsv(rows, metadata) {
@@ -36,7 +43,7 @@ export function organicKeywordCsv(rows, metadata) {
     row.keyword, row.intent?.primary, row.position, row.movement?.absolute_delta, row.search_volume,
     row.cpc_usd, row.estimated_traffic, row.ranking_url, row.keyword_metrics_updated_at,
     row.serp_last_updated_at,
-  ], metadata);
+  ], metadata, true);
 }
 
 export function organicPagesCsv(rows, metadata) {
@@ -60,5 +67,5 @@ export function organicChangesCsv(rows, metadata) {
     row.movement?.is_lost || row.movement?.is_new ? null : row.movement?.absolute_delta,
     row.search_volume, row.keyword_difficulty, row.estimated_traffic, row.ranking_url,
     metadata.changeWindow?.previous_updated_at, metadata.changeWindow?.last_updated_at, metadata.sort,
-  ], metadata);
+  ], metadata, true);
 }

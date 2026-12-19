@@ -10,7 +10,7 @@ import {
   readOrganicKeywordsCache,
 } from "../../../../src/v2/organic/organic-keywords-cache.js";
 import { buildOrganicPositionChanges } from "../../../../src/v2/organic/organic-position-changes.js";
-import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
+import { normalizeOrganicReportMarket } from "../../../../src/v2/organic/report-market.js";
 import { recordApiUsage } from "../../../../src/v2/storage/keyword-overview.js";
 
 const CACHE_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -67,7 +67,7 @@ export async function onRequestPost({ request, env }) {
   }
   let locationCode;
   let languageCode;
-  try { ({ locationCode, languageCode } = normalizeMarketRequest(body)); }
+  try { ({ locationCode, languageCode } = normalizeOrganicReportMarket(body, { allowWorldwide: true })); }
   catch { return json({ ok: false, error: { code: "VALIDATION_ERROR", field: "market", message: "Select a supported country and language combination." } }, 400); }
 
   const cacheInput = {

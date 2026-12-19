@@ -11,7 +11,7 @@ import {
   projectOrganicHistoryMonths,
 } from "../../../../src/v2/organic/organic-history-cache.js";
 import { summarizeOrganicHistory } from "../../../../src/v2/organic/organic-history.js";
-import { normalizeMarketRequest } from "../../../../src/v2/markets/request-market.js";
+import { normalizeOrganicReportMarket } from "../../../../src/v2/organic/report-market.js";
 import { normalizeDashboardScope } from "../../../../src/v2/dashboard/contracts.js";
 import { readDashboardHistory } from "../../../../src/v2/storage/site-dashboard.js";
 import { recordApiUsage } from "../../../../src/v2/storage/keyword-overview.js";
@@ -142,7 +142,7 @@ export async function onRequestPost({ request, env }) {
 
   let locationCode;
   let languageCode;
-  try { ({ locationCode, languageCode } = normalizeMarketRequest(body)); }
+  try { ({ locationCode, languageCode } = normalizeOrganicReportMarket(body)); }
   catch { return json({ ok: false, error: { code: "VALIDATION_ERROR", field: "market", message: "Select a supported country and language combination." } }, 400); }
 
   const cacheInput = { target: domain, locationCode, languageCode, months };

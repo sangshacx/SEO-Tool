@@ -1,4 +1,5 @@
 import { readBoundedJson } from "./bounded-json.js";
+import { isWorldwideReport } from "../organic/report-market.js";
 import { normalizePositionCounts, PROVIDER_POSITION_COUNT_METHOD, rankCount } from "./dataforseo-position-counts.js";
 
 export const RELEVANT_PAGES_ENDPOINT = "https://api.dataforseo.com/v3/dataforseo_labs/google/relevant_pages/live";
@@ -77,6 +78,7 @@ function normalizeResult(result, request) {
   const items = rawItems.map((item) => normalizeItem(item, totalEtv)).filter((item) => item.url);
   return {
     target: request.target,
+    ...(request.worldwide ? { scope: "worldwide" } : {}),
     position_count_method: PROVIDER_POSITION_COUNT_METHOD,
     historical_serp_mode: "live",
     depth: request.limit,
@@ -85,7 +87,7 @@ function normalizeResult(result, request) {
     returned_count: items.length,
     items,
     generated_at: new Date().toISOString(),
-    disclaimer: "Top Pages traffic and keyword counts are DataForSEO estimates for the selected market. returned_traffic_share_percent is only the share of traffic within the returned page sample, not the whole domain. Change counters compare the provider's latest and previous database updates.",
+    disclaimer: "Top Pages traffic and keyword counts are DataForSEO estimates for the requested scope. returned_traffic_share_percent is only the share of traffic within the returned page sample, not the whole domain. Change counters compare the provider's latest and previous database updates.",
   };
 }
 
@@ -117,10 +119,10 @@ export async function fetchRelevantPages({
     });
   }
 
+  const worldwide = isWorldwideReport(locationCode, languageCode);
   const task = {
     target: domain,
-    location_code: locationCode,
-    language_code: languageCode,
+    ...(worldwide ? {} : { location_code: locationCode, language_code: languageCode }),
     item_types: ["organic"],
     include_clickstream_data: false,
     historical_serp_mode: "live",
@@ -162,7 +164,7 @@ export async function fetchRelevantPages({
 
   const result = providerTask?.result?.[0] ?? null;
   return {
-    data: normalizeResult(result, { target: domain, limit: Number(limit) }),
+    data: normalizeResult(result, { target: domain, limit: Number(limit), worldwide }),
     actualCostUsd,
     taskCount: Number.isInteger(payload?.tasks_count) ? payload.tasks_count : 1,
     resultCount: Number.isInteger(result?.items_count)
