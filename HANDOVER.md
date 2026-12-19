@@ -1,5 +1,11 @@
 # SEO-Tool V3 交接记录
 
+## Site Explorer 全球范围正式上线（2026-12-20，Asia/Hong_Kong）
+
+- 经项目所有者批准，[PR #29](https://github.com/sangshacx/SEO-Tool/pull/29) 从 `de00115` 合并至 `main`，正式提交 `c41b7afab4850ef15b50dbd74809c03bc255e4e3`。20 个变更文件与已验收版本逐一比对相同，未执行生产数据库迁移、修改凭据或发起付费请求。
+- [正式发布验证](https://github.com/sangshacx/SEO-Tool/actions/runs/50513164618)在正式提交完成语法、空白和断网测试，790 项通过，0 失败，0 跳过。Cloudflare 确认正式部署指向本次提交，生产与预览的 D1、KV 绑定相互独立。匿名访问页面、站点、GSC 和三个自然搜索接口均跳转到 Access。
+- 登录[正式 Site Explorer](https://seo-tool-dme.pages.dev/v2#website)后核实初始范围为全球所有语种，默认深度 Standard 500，单次付费未选中。切换 Quick 100 只读检查当前站点 Organic Keywords 返回无兼容缓存，未授权实时分析。正式站未检查 Top Pages、Position Changes 的真实全球数据。右上角静态环境标识仍显示 `ALPHA · PREVIEW`，以后续界面修正为准。
+
 ## Site Explorer 全球预览验收（2026-12-20，Asia/Hong_Kong）
 
 - [PR #29](https://github.com/sangshacx/SEO-Tool/pull/29) 基于 `8261934`，提交 `de00115bc93a7ffa0ab7b97919941d0c0f47bbd0`。未变更生产环境、凭据或迁移。独立分支默认全球，保留单市场模式。竞品和历史仍使用单市场，GSC 和机会分析延续自身证据范围。

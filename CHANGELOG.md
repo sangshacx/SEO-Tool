@@ -1,5 +1,9 @@
 # Changelog
 
+## Site Explorer 全球范围正式上线（2026-12-20，Asia/Hong_Kong）
+
+[PR #29](https://github.com/sangshacx/SEO-Tool/pull/29) 已发布，Site Explorer 自然关键词、热门页面和排名变化支持全球范围。[正式发布验证](https://github.com/sangshacx/SEO-Tool/actions/runs/50513164618)通过。登录后已核对默认选择和全球关键词无缓存提示，未请求付费数据。
+
 ## Site Explorer 全球预览验收（2026-12-20，Asia/Hong_Kong）
 
 [PR #29](https://github.com/sangshacx/SEO-Tool/pull/29) 将全球所有语种扩展至 Site Explorer 的关键词、热门页面与排名变化。已验证预览空态与单一市场恢复，实际全球样本待核对。未发布生产。

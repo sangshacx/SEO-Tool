@@ -1,5 +1,9 @@
 # SEO-Tool V3 路线图
 
+## Site Explorer 全球范围正式上线（2026-12-20，Asia/Hong_Kong）
+
+已发布 [PR #29](https://github.com/sangshacx/SEO-Tool/pull/29)。真实全球关键词的行级核对仍需可用缓存，未经单独批准不得付费取样。后续应区分正式站和预览站的环境标签，正式入口目前仍显示 `ALPHA · PREVIEW`。继续排查非活动工作区的 D1 读取。
+
 ## Site Explorer 全球预览验收（2026-12-20，Asia/Hong_Kong）
 
 PR #29 需项目所有者批准后才能合并和发布。全球真实数据仍待同范围缓存可用时按行核验。无缓存时禁止自动开启付费刷新。下一步继续评估 D1 读取，尤其是进入非 AI 工作区时 AI 可见度的缓存请求。

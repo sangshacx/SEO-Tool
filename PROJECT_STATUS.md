@@ -1,5 +1,9 @@
 # SEO-Tool V3 项目状态
 
+## Site Explorer 全球范围正式上线（2026-12-20，Asia/Hong_Kong）
+
+[PR #29](https://github.com/sangshacx/SEO-Tool/pull/29) 已合并并上线，正式提交 `c41b7af` 的 790 项测试全部通过。登录[正式 Site Explorer](https://seo-tool-dme.pages.dev/v2#website)后确认默认全球所有语种，单一市场仍可选。当前站点全球关键词缓存缺失，未发起付费请求。此前预览阶段的待发布状态已结束。[正式发布验证](https://github.com/sangshacx/SEO-Tool/actions/runs/50513164618)。
+
 ## Site Explorer 全球预览验收（2026-12-20，Asia/Hong_Kong）
 
 [PR #29](https://github.com/sangshacx/SEO-Tool/pull/29) 在独立分支 `codex/worldwide-site-explorer` 完成全球范围开发，未合并，生产仍为 `8261934`。[精确提交验证](https://github.com/sangshacx/SEO-Tool/actions/runs/50510229338) 790/790 通过。预览已登录并验证三张报表的缓存缺失提示和市场切换，未触发付费请求。
