@@ -1,5 +1,9 @@
 # SEO-Tool V3 项目状态
 
+## Site Explorer 全球预览验收（2026-12-20，Asia/Hong_Kong）
+
+[PR #29](https://github.com/sangshacx/SEO-Tool/pull/29) 在独立分支 `codex/worldwide-site-explorer` 完成全球范围开发，未合并，生产仍为 `8261934`。[精确提交验证](https://github.com/sangshacx/SEO-Tool/actions/runs/50510229338) 790/790 通过。预览已登录并验证三张报表的缓存缺失提示和市场切换，未触发付费请求。
+
 ## GSC 汇总复用已上线（2026-12-16，Asia/Hong_Kong）
 
 生产 D1 已应用并核验 0032，PR #27 已合并并发布为 `8261934`。783 项断网测试通过，Cloudflare 核实正式版本和访问控制。额外 D1 读取限于迁移记录和表存在性，未运行 Google 同步或 DataForSEO。实际生产报表的读取降幅仍待观测。 [迁移核验](https://github.com/sangshacx/SEO-Tool/actions/runs/49690134025) · [发布验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49690880432)

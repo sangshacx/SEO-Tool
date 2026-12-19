@@ -1,5 +1,9 @@
 # Changelog
 
+## Site Explorer 全球预览验收（2026-12-20，Asia/Hong_Kong）
+
+[PR #29](https://github.com/sangshacx/SEO-Tool/pull/29) 将全球所有语种扩展至 Site Explorer 的关键词、热门页面与排名变化。已验证预览空态与单一市场恢复，实际全球样本待核对。未发布生产。
+
 ## 2026-12-16 GSC 比较汇总读取优化
 
 - 生产启用 GSC 比较期覆盖和指标汇总复用。相同查询范围共享 KV 汇总，分区更新同步变更缓存版本。新增迁移 0032 已核验，没有历史回填。

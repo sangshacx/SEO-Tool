@@ -1,5 +1,11 @@
 # SEO-Tool V3 交接记录
 
+## Site Explorer 全球预览验收（2026-12-20，Asia/Hong_Kong）
+
+- [PR #29](https://github.com/sangshacx/SEO-Tool/pull/29) 基于 `8261934`，提交 `de00115bc93a7ffa0ab7b97919941d0c0f47bbd0`。未变更生产环境、凭据或迁移。独立分支默认全球，保留单市场模式。竞品和历史仍使用单市场，GSC 和机会分析延续自身证据范围。
+- [GitHub Actions](https://github.com/sangshacx/SEO-Tool/actions/runs/50510229338) 精确提交 790/790 通过。本地集成目录 792 项含两项额外审计测试。语法和空白检查通过。离线 Chromium 1440×900、1024×768、390×844 验证行级地区和语言、来源、快照、筛选、排序、CSV、过期响应、错范围和费用确认。技术诊断 CSV 混合缓存及全部缺失共四组回归通过。
+- [预览](https://98854b80.seo-tool-dme.pages.dev/v2#website) 生产与预览的 D1 和 KV 绑定不同，匿名访问页面与站点 API 均需 Cloudflare Access。已在登录后确认默认全球。以 Quick 100 且付费未勾选分别读取 Organic Keywords、Top Pages、Position Changes，均无兼容全球缓存。切换到单一市场恢复美国英语，再切回全球。没有付费查询，未对真实全球样本做行级对账。
+
 ## PR #27 正式发布（2026-12-16，Asia/Hong_Kong）
 
 昨日因额度未应用的 0032 经今日重试成功。确认仅此一项待迁移，完成后迁移台账含 0032 且 `gsc_report_revisions` 存在。合并后的正式提交 `8261934cd5475886e2dfe0d6951b780ee3accc20` 通过 783 项断网测试，Cloudflare 确认应用版本和匿名访问保护。未执行 GSC 同步或 DataForSEO 请求。当前生产优化范围为汇总复用，明细仍读取 D1。正式报表的实际读取量仍待按正常使用观察。 [迁移核验](https://github.com/sangshacx/SEO-Tool/actions/runs/49690134025) · [发布验证](https://github.com/sangshacx/SEO-Tool/actions/runs/49690880432)
