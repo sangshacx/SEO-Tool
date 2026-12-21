@@ -113,3 +113,6 @@
 
 - 审计期间未触发付费 DataForSEO 请求、未修改生产 D1/KV、未部署生产、未合并现有 PR。
 
+## ChatGPT MCP 开发分支（2026-12-21）
+
+新增独立 `/mcp` 关键词查询与离线测试，未改网页。部署、Managed OAuth、计费和跨对话验证待完成。详见 [接入说明](docs/chatgpt-mcp.md)。
