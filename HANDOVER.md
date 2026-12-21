@@ -353,3 +353,6 @@ git diff --check
 3. 推送独立分支后运行 GitHub Actions，优先确认 full acceptance 与 browser evidence。
 4. 依据 `ROADMAP.md` 的 P0 顺序完成移动端、迁移链与来源契约，不要先增加新功能数量。
 
+## ChatGPT MCP 开发分支（2026-12-21）
+
+新增独立 `/mcp` 关键词查询与离线测试，未改网页。部署、Managed OAuth、计费和跨对话验证待完成。详见 [接入说明](docs/chatgpt-mcp.md)。
