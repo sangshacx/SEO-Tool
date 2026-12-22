@@ -10,16 +10,14 @@
   }
   $('words').oninput = reset
   async function call(keywords, paid) {
-    const res = await fetch('/mcp', {
+    const res = await fetch('/api/v2/worldwide', {
       method:'POST', credentials:'same-origin', redirect:'error', cache:'no-store',
       headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream'},
-      body:JSON.stringify({jsonrpc:'2.0',id:crypto.randomUUID(),method:'tools/call',
-        params:{name:'seo_keywords',arguments:{scope:'worldwide',keywords,allow_live_request:paid}}})
+      body:JSON.stringify({keywords,allow_live_request:paid})
     })
-    if(!res.ok) throw Error('接口返回 HTTP '+res.status+'，请检查正式站 Cloudflare Access 授权。')
-    const response = await res.json()
-    if(response.error) throw Error('接口未接受查询，请检查关键词格式或缓存服务。')
-    const data = JSON.parse(response.result.content[0].text)
+    const data=await res.json()
+    if(data.setup)throw Error('待绑定正式站应用标识指纹 '+data.setup)
+    if(!res.ok)throw Error('HTTP '+res.status+' · '+(data.error||'请检查正式站授权'))
     if(data.scope!=='worldwide' || data.location_code!=null || data.language_code!=null) throw Error('全球范围校验失败。')
     return data
   }

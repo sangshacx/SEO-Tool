@@ -11,7 +11,7 @@ const tool={name:'seo_keywords',description:'DataForSEO Google keyword metrics. 
 
 const decode=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))
 const parse=s=>JSON.parse(new TextDecoder().decode(decode(s)))
-async function authorized(request,e){
+export async function authorized(request,e){
  const {SEO_MCP_TEAM:team,SEO_MCP_AUD:aud,SEO_MCP_EMAIL:email,SEO_MCP_HOST:host}=e
  if(!team||!/^[a-z0-9-]+$/.test(team)||!email||!aud||new URL(request.url).origin!=='https://'+host) return false
  const origin=request.headers.get('Origin')
