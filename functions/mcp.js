@@ -26,7 +26,8 @@ export async function authorized(request,e,stage=()=>{}){
     !Array.isArray(claims.aud)||!claims.aud.includes(aud)||!Number.isFinite(claims.exp)||
     claims.exp<=now||(claims.nbf!==undefined&&!(claims.nbf<=now))) return false
  stage("certificate_service")
- const response=await fetch(issuer+'/cdn-cgi/access/certs',{redirect:'error',signal:AbortSignal.timeout(15000)})
+ let response
+ try{response=await fetch(issuer+'/cdn-cgi/access/certs',{redirect:'manual',signal:AbortSignal.timeout(15000)})}catch(error){stage(error.name==='TimeoutError'?'cert_timeout':error.name==='TypeError'?'cert_transport':'cert_fetch');return false}
  if(!response.ok){stage("certificates_"+response.status);return false}
  stage("key_selection")
  const jwk=(await response.json()).keys.find(k=>k.kid===header.kid&&k.kty==='RSA')
@@ -82,9 +83,10 @@ export async function query(a,e,send=fetch,cache){
  meta.actual_cost_usd=null
  let data
  try{
-  const r=await send('https://api.dataforseo.com/v3/'+endpoint,{method:'POST',body,redirect:'error',
+  const r=await send('https://api.dataforseo.com/v3/'+endpoint,{method:'POST',body,redirect:'manual',
    headers:{'Content-Type':'application/json',Authorization:'Basic '+btoa(e.DATAFORSEO_LOGIN+':'+e.DATAFORSEO_PASSWORD)},
    signal:AbortSignal.timeout(45000)})
+  if(r.status>=300&&r.status<400)throw Error('redirect')
   data=await r.json()
   if(typeof data.cost==='number'&&Number.isFinite(data.cost)&&data.cost>=0){
    meta.actual_cost_usd=data.cost
