@@ -13,17 +13,21 @@ export async function onRequestPost({request,env}) {
     request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({error:'origin'},403)
   const email=request.headers.get('Cf-Access-Authenticated-User-Email')
   if(!email || email!==env.SEO_MCP_EMAIL)return json({error:'website_login'},401)
-  let id
+  let id,stage="assertion"
   try {
     const encoded=request.headers.get('Cf-Access-Jwt-Assertion').split('.')[1]
     const payload=JSON.parse(atob(encoded.replace(/-/g,'+').replace(/_/g,'/')))
+    stage="token_type"
+    if(payload.type!=='app')throw Error()
+    stage='application_list'
     if(payload.type!=='app'||!Array.isArray(payload.aud)||payload.aud.length!==1||
-      !/^[a-f0-9]{64}$/.test(payload.aud[0])||payload.aud[0]===env.SEO_MCP_AUD)throw Error()
+      !/^[a-f0-9]{64}$/.test(payload.aud[0]))throw Error()
     const audience=payload.aud[0]
+    stage='signature'
     if(!await authorized(request,{...env,SEO_MCP_AUD:audience}))throw Error()
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(audience))
     id=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')
-  }catch{return json({error:'website_identity'},403)}
+  }catch{return json({error:'website_identity_'+stage},403)}
   if(dashboardId==='UNCONFIGURED')return json({setup:id},409)
   if(id!==dashboardId)return json({error:'application'},403)
   const body=await request.json().catch(()=>null)
