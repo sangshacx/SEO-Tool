@@ -3,7 +3,7 @@
 // Pin the fingerprint of the dashboard's public application ID independently.
 import {authorized, query} from '../../mcp.js'
 
-const dashboardId = 'UNCONFIGURED'
+const dashboardId = 'b9ba4d0a7cdace109920c2aa48ef92b711119c8ad0cd37cbc0eb5e8877e21122'
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}})
 
 export async function onRequestPost({request,env}) {
@@ -20,7 +20,7 @@ export async function onRequestPost({request,env}) {
     stage="token_type"
     if(payload.type!=='app')throw Error()
     stage='application_list'
-    if(payload.type!=='app'||!Array.isArray(payload.aud)||payload.aud.length!==1||
+    if(!Array.isArray(payload.aud)||payload.aud.length!==1||
       !/^[a-f0-9]{64}$/.test(payload.aud[0]))throw Error()
     const audience=payload.aud[0]
     stage='signature'
@@ -28,7 +28,6 @@ export async function onRequestPost({request,env}) {
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(audience))
     id=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')
   }catch{return json({error:'website_identity_'+stage},403)}
-  if(dashboardId==='UNCONFIGURED')return json({setup:id},409)
   if(id!==dashboardId)return json({error:'application'},403)
   const body=await request.json().catch(()=>null)
   if(!Array.isArray(body?.keywords)||typeof body.allow_live_request!=='boolean'||

@@ -16,7 +16,6 @@
       body:JSON.stringify({keywords,allow_live_request:paid})
     })
     const data=await res.json()
-    if(data.setup)throw Error('待绑定正式站应用标识指纹 '+data.setup)
     if(!res.ok)throw Error('HTTP '+res.status+' · '+(data.error||'请检查正式站授权'))
     if(data.scope!=='worldwide' || data.location_code!=null || data.language_code!=null) throw Error('全球范围校验失败。')
     return data
