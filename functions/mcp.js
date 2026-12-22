@@ -11,24 +11,30 @@ const tool={name:'seo_keywords',description:'DataForSEO Google keyword metrics. 
 
 const decode=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))
 const parse=s=>JSON.parse(new TextDecoder().decode(decode(s)))
-export async function authorized(request,e){
+export async function authorized(request,e,stage=()=>{}){
+ stage('configuration')
  const {SEO_MCP_TEAM:team,SEO_MCP_AUD:aud,SEO_MCP_EMAIL:email,SEO_MCP_HOST:host}=e
  if(!team||!/^[a-z0-9-]+$/.test(team)||!email||!aud||new URL(request.url).origin!=='https://'+host) return false
  const origin=request.headers.get('Origin')
  if(origin && origin!=='https://'+host && origin!=='https://chatgpt.com') return false
  const parts=request.headers.get('Cf-Access-Jwt-Assertion')?.split('.')
  if(parts?.length!==3) return false
+ stage("claims")
  const [h,b,s]=parts, header=parse(h),claims=parse(b),now=Date.now()/1000
  const issuer='https://'+team+'.cloudflareaccess.com'
  if(header.alg!=='RS256'||!header.kid||claims.iss!==issuer||claims.email!==email||
     !Array.isArray(claims.aud)||!claims.aud.includes(aud)||!Number.isFinite(claims.exp)||
     claims.exp<=now||(claims.nbf!==undefined&&!(claims.nbf<=now))) return false
- const response=await fetch(issuer+'/cdn-cgi/access/certs',{redirect:'error',signal:AbortSignal.timeout(5000)})
- if(!response.ok)return false
+ stage("certificate_service")
+ const response=await fetch(issuer+'/cdn-cgi/access/certs',{redirect:'error',signal:AbortSignal.timeout(15000)})
+ if(!response.ok){stage("certificates_"+response.status);return false}
+ stage("key_selection")
  const jwk=(await response.json()).keys.find(k=>k.kid===header.kid&&k.kty==='RSA')
  if(!jwk)return false
  const alg={name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'}
+ stage("key_import")
  const key=await crypto.subtle.importKey('jwk',jwk,alg,false,['verify'])
+ stage("verify")
  return crypto.subtle.verify(alg,key,decode(s),new TextEncoder().encode(h+'.'+b))
 }
 

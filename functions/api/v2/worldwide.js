@@ -24,7 +24,7 @@ export async function onRequestPost({request,env}) {
       !/^[a-f0-9]{64}$/.test(payload.aud[0]))throw Error()
     const audience=payload.aud[0]
     stage='signature'
-    if(!await authorized(request,{...env,SEO_MCP_AUD:audience}))throw Error()
+    if(!await authorized(request,{...env,SEO_MCP_AUD:audience},name=>{stage=name}))throw Error()
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(audience))
     id=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')
   }catch{return json({error:'website_identity_'+stage},403)}
