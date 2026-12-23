@@ -3,14 +3,24 @@
 <meta name="robots" content="noindex,nofollow"><title>全球关键词搜索量 · Sunny SEO Tool</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#162944;font:16px/1.65 system-ui,sans-serif}main{max-width:960px;margin:auto;padding:36px 5%}a{color:#145db4}h1{font-size:clamp(23px,4vw,34px);margin-bottom:0}p{margin:8px 0 20px}section{background:white;padding:22px;border:1px solid #dae4ee;border-radius:12px;margin:16px 0}textarea{display:block;width:100%;padding:12px;border:1px solid #a0b4c9;border-radius:6px;margin:10px 0;font:16px/1.5 system-ui}button{cursor:pointer;background:#104d9a;color:white;border:none;padding:12px 16px;border-radius:6px;margin:5px 8px 5px 0;font:inherit}button:disabled{opacity:.45;cursor:default}#live{background:#006c60}output{display:block;white-space:pre-wrap;margin-top:12px;font-weight:bold}table{border-collapse:collapse;width:100%;min-width:530px}th,td{text-align:left;padding:9px;border-bottom:1px solid #dae4ee}td:first-child{overflow-wrap:anywhere;max-width:275px}small{color:#47607b}#panel{overflow:auto}
-</style></head><body><main>
+input,select{font:inherit;padding:7px;max-width:100%;margin:4px}input[type=number]{width:90px}textarea{box-sizing:border-box;width:100%}section{overflow:auto}</style></head><body><main>
 <a href="/v2">← Sunny SEO Tool</a>
-<h1>全球关键词月搜索量</h1><p>全球版 1.3 · Google Ads · DataForSEO · 所有国家和语言</p>
-<section><label for="words">每行一个关键词，最多 20 个。系统自动去重，每批最多 10 个。</label>
-<textarea id="words" rows="7" maxlength="2600" placeholder="SBS membrane"></textarea>
+<h1>全球搜索量与市场关键词难度</h1><p>DataForSEO · 全球 Google Ads 或指定市场 Google Labs · 两个范围单独核算</p>
+<section><label>范围 <select id="scope"><option value="worldwide">全球 · 不提供 KD</option><option value="market">指定市场 · 含自然 KD</option></select></label>
+<span id="region" hidden> 地区代码 <input id="country" size="6" value="2840" title="美国 2840，澳大利亚 2036"> 语言 <input id="lang" size="4" value="en"></span>
+<label>任务上限 USD <input id="cap" type="number" min="0" max="10" step="0.001" value="0"></label><p></p><label for="words">每行一个关键词，最多 200 个。系统自动去重，每批最多 10 个。</label>
+<textarea id="words" rows="7" maxlength="16500" placeholder="SBS membrane"></textarea>
 <button id="quote">检查缓存和费用</button><button id="live" disabled>确认付费查询</button>
 <output id="status" role="status">先检查缓存，费用为 $0。按报价确认后才会查询未缓存的批次。</output>
 <small>每批最多预留 $0.10，沿用连接器每月 $10 限额。查询不会自动重试。</small></section>
-<section id="panel" hidden><table><thead><tr><th>关键词</th><th>月搜索量</th><th>广告竞争</th><th>CPC 美元</th><th>数据来源</th></tr></thead><tbody id="rows"></tbody></table>
-<p id="dates"></p><small>相近词可能合并。未返回独立数据不等于零。广告竞争不代表自然排名难度。</small></section>
-<script src="/worldwide.js?v=3" defer></script></main></body></html>
+<section id="panel" hidden><table><thead><tr><th>关键词</th><th>月搜索量</th><th>自然 KD</th><th>广告竞争</th><th>CPC 美元</th><th>数据来源</th></tr></thead><tbody id="rows"></tbody></table>
+<button id="export">导出核查结果 CSV</button><p id="dates"></p><small>相近词可能合并。未返回独立数据不等于零。广告竞争不代表自然排名难度。</small></section>
+<section><h2>前 20 自然结果与采购表现</h2>
+<p>导入实际采集记录。按关键词、市场、语言、设备与日期分组。支持从表格直接粘贴，缺失网址留空，不推断隐藏链接。只在本浏览器保存，无付费请求。</p>
+<small>每行按 Tab 分隔，依次为日期、关键词、市场、语言、设备、自然排名 1–20、标题、域名、网址、页面类型、PAA。页面类型可填本地服务、零售、OEM、工厂、技术指南或标准机构。</small>
+<textarea id="organic" rows="4"></textarea>
+<p>业务记录按 Tab 分隔，依次为统计截止日、关键词、市场、语言、设备、产品或文章网址、GSC 展示、GSC 点击、产品点击、计算器使用、有效采购询盘。统一采用截至当日的 28 天汇总，不含客户身份数据。</p>
+<textarea id="events" rows="3"></textarea>
+<button id="saveEvidence">合并记录</button><button id="downloadEvidence">导出关联明细</button><button id="erase">清除本地记录</button><output id="notice"></output>
+<table><thead><tr><th>检索与日期</th><th>自然结果</th><th>有网址</th><th>目标页</th><th>展示 / 点击</th><th>产品 / 计算器 / 询盘</th></tr></thead><tbody id="evidence"></tbody></table>
+</section><script src="/worldwide.js?v=4" defer></script></main></body></html>

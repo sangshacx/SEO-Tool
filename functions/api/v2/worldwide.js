@@ -31,9 +31,11 @@ export async function onRequestPost({request,env}) {
   if(id!==dashboardId)return json({error:'application'},403)
   const body=await request.json().catch(()=>null)
   if(!Array.isArray(body?.keywords)||typeof body.allow_live_request!=='boolean'||
-    Object.keys(body).some(k=>!['keywords','allow_live_request'].includes(k)))return json({error:'invalid'},400)
+    Object.keys(body).some(k=>!['keywords','allow_live_request','scope','location_code','language_code'].includes(k)))return json({error:'invalid'},400)
+  if(!['worldwide','market'].includes(body.scope??'worldwide')||
+    (body.scope!=='market'&&(body.location_code!=null||body.language_code!=null)))return json({error:'scope'},400)
   try {
-    const result=await query({scope:'worldwide',keywords:body.keywords,allow_live_request:body.allow_live_request},env,fetch,globalThis.caches?.default)
+    const result=await query({scope:'worldwide',...body},env,fetch,globalThis.caches?.default)
     return json(result)
   }catch{return json({error:'invalid_or_unavailable'},400)}
 }

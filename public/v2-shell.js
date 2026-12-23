@@ -106,11 +106,20 @@ export function submitSeoResearchRequest(workflow, fields, {
   if (!endpoint) throw new TypeError(`Unknown SEO research workflow: ${workflow}`);
   if (typeof fetchImpl !== "function") throw new Error("Fetch is not available.");
   const payload = buildSeoResearchRequestBody(fields, context);
-  const send = (body) => fetchImpl(endpoint, {
+  const current = () => {
+    if(typeof document==='undefined')return;
+    const input=sel=>document.querySelector(sel)?.value;
+    const market=context.get(), country=input('[data-v2-market-country]'),lang=input('[data-v2-market-language]');
+    if(country!==undefined && (country!==market.location_name || lang!==market.language_name ||
+       String(market.location_code)!==String(payload.location_code)||market.language_code!==payload.language_code||
+       (input('#location') && input('#location')!==String(payload.location_code))))throw Error('请先确认国家和语言，市场不一致，已停止查询。');
+    if(['keywordOverview','serpWeakness','serpCompetitors','seoOpportunity'].includes(workflow)&&input('#keyword')!==undefined&&input('#keyword').trim()!==payload.keyword)throw Error('关键词已变更，请重新查询。');
+  };
+  const send = (body) => {current();return fetchImpl(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-  });
+  });};
   if (!CONFIRM_LIVE_RESEARCH.has(workflow) || !confirmLive) return send(payload);
 
   return send({ ...payload, allow_live_request: false }).then(async (response) => {
@@ -120,6 +129,7 @@ export function submitSeoResearchRequest(workflow, fields, {
 
     const target = payload.keyword ?? payload.seed_keyword ?? payload.domain;
     const quantity = payload.limit ? ` · ${payload.limit} 条` : "";
+    current();
     const confirmed = confirmLive(
       `没有可用缓存。是否允许本次付费 DataForSEO 请求？\n` +
       `${target} · 市场代码 ${payload.location_code} · 语言 ${payload.language_code}${quantity}\n` +
@@ -1042,6 +1052,8 @@ async function initializeSites(shell) {
     const languages = compatibleLanguages(catalog, market.location_code);
     updateDatalist(languageList, languages, "language_code", "language_name");
     countryInput.value = market.location_name;
+    const legacy=document.getElementById('location');
+    if(legacy){ legacy.replaceChildren(new Option(market.location_name,market.location_code)); legacy.disabled=true; }
     languageInput.value = market.language_name;
     shell.querySelector("[data-v2-market-summary]").textContent = `${market.country_iso_code || market.location_name} · ${market.language_name}`;
     applyMarketToRoot(shell, market);
