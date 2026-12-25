@@ -4,6 +4,18 @@
 
 ## Unreleased
 
+### Verification
+
+- Sunny MCP 1.1：独立候选 d2ddf56 全仓隔离回归 809/809、Pages Functions、Cloudflare 预览隔离及生产预算只读检查通过。修复全球工具链接同站可移植性；未改动 WordPress 或生产数据库设置。发布后回读另记。
+
+### Added
+
+- 远程私人 MCP 1.1.0 增加 `seo_competitor_keywords`、`seo_keyword_ideas`、`seo_keyword_suggestions`、`seo_search_intent`。保留 `seo_keywords`。
+
+### Security
+
+- 共用原有月度 10 美元预算、缓存和原子预留/结算代码；仅允许固定端点及受限参数。13 项隔离测试通过，未触发真实 DataForSEO 或生产变更。
+
 ### Changed
 
 - Site Explorer 的自然关键词、热门页面和排名变化默认查询全球所有语种。单一市场仍可选。关键词和排名变化支持按已加载的地区与语种筛选，导出保留行级来源。

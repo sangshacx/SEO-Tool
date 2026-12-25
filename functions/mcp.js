@@ -1,4 +1,5 @@
-import {isDataForSeoDisabled} from '../src/v2/providers/dataforseo-switch.js'
+import {executeQuery} from '../src/mcp/paid-query.js'
+import {queryResearch,researchTools} from '../src/mcp/research.js'
 
 const schema={type:'object',additionalProperties:false,required:['keywords','scope'],properties:{
   keywords:{type:'array',minItems:1,maxItems:10,items:{type:'string',maxLength:80}},
@@ -51,70 +52,19 @@ export async function query(a,e,send=fetch,cache){
  const body=JSON.stringify([world?{keywords}:{keywords,location_code:loc,language_code:lang}])
  const meta={source:'DataForSEO '+endpoint,scope,location_code:loc??null,language_code:lang??null,
    period:'Provider monthly average; close variants may be grouped',task_count:0,actual_cost_usd:0}
- let key
- if(cache){
-  const bytes=new TextEncoder().encode(JSON.stringify([e.SEO_MCP_AUD,e.SEO_MCP_EMAIL,endpoint,body]))
-  key='https://'+e.SEO_MCP_HOST+'/mcp/cache/'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('')
-  const hit=await cache.match(key)
-  if(hit)return {...await hit.json(),mode:'cache',reserved_usd:0,actual_cost_usd:0,task_count:0}
- }
  const price=world?0.09:(12000+120*keywords.length)/1000000
- if(isDataForSeoDisabled(e)||e.DATAFORSEO_ENABLED!=='true'||!e.DATAFORSEO_LOGIN||!e.DATAFORSEO_PASSWORD||
-    !(price>0&&Number.isFinite(price)))return {...meta,mode:'disabled'}
- meta.estimated_cost_usd=price
- if(!live)return {...meta,mode:'quote',planned_tasks:1}
- // One atomic insert serializes concurrent reservations across all edge locations.
- // Charge the Shanghai calendar month in which the request is admitted.
- const month=new Date(Date.now()+28800000).toISOString().slice(0,7)
- const id=crypto.randomUUID()
- meta.budget_month=month
- meta.monthly_limit_usd=10
- try{
-  await e.DB.prepare(`CREATE TABLE IF NOT EXISTS seo_mcp_charges_v1 (
-    month TEXT NOT NULL, id TEXT NOT NULL, micros INTEGER NOT NULL CHECK(micros>=0),
-    settled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(month,id))`).run()
-  const admitted=await e.DB.prepare(`INSERT INTO seo_mcp_charges_v1(month,id,micros)
-    SELECT ?,?,100000 WHERE (SELECT COALESCE(SUM(micros),0)
-    FROM seo_mcp_charges_v1 WHERE month=?) <= 9900000 RETURNING id`).bind(month,id,month).first()
-  if(!admitted)return {...meta,mode:'budget_exhausted'}
- }catch{return {...meta,mode:'budget_unavailable'}}
- meta.reserved_usd=0.10
- meta.task_count=1
- meta.actual_cost_usd=null
- let data
- try{
-  const r=await send('https://api.dataforseo.com/v3/'+endpoint,{method:'POST',body,redirect:'manual',
-   headers:{'Content-Type':'application/json',Authorization:'Basic '+btoa(e.DATAFORSEO_LOGIN+':'+e.DATAFORSEO_PASSWORD)},
-   signal:AbortSignal.timeout(45000)})
-  if(r.status>=300&&r.status<400)throw Error('redirect')
-  data=await r.json()
-  if(typeof data.cost==='number'&&Number.isFinite(data.cost)&&data.cost>=0){
-   meta.actual_cost_usd=data.cost
-   const billed=Math.ceil(data.cost*1000000)
-   try{
-    await e.DB.prepare('UPDATE seo_mcp_charges_v1 SET micros=?,settled=1 WHERE month=? AND id=? AND settled=0')
-      .bind(billed>100000?10000000:billed,month,id).run()
-    meta.reserved_usd=0
-    if(billed>100000)meta.pricing_alert=true
-   }catch{meta.settlement_pending=true}
-  }
-  if(!r.ok||data.status_code!==20000||data.tasks?.[0]?.status_code!==20000)throw Error()
- }catch{return {...meta,mode:'provider_error',code:data?.tasks?.[0]?.status_code??data?.status_code??null,retry:'Check billing before retry'}}
- const rows=data.tasks[0].result
+ return executeQuery({endpoint,body,meta,price,live,normalize:raw=>{
+ const rows=raw
  const entries=world?rows:rows?.[0]?.items
- if(!Array.isArray(entries))return {...meta,mode:'no_data'}
+ if(!Array.isArray(entries))return null
  const items=entries.map(row=>{
   const info=world?row:row.keyword_info
   return {keyword:row.keyword,search_volume:info?.search_volume??null,seo_kd:world?null:row.keyword_properties?.keyword_difficulty??null,
    ad_competition:info?.competition??null,cpc_usd:info?.cpc??null,updated_at:info?.last_updated_time??null,
    monthly_searches:info?.monthly_searches??null}
  })
- const result={...meta,mode:'live',retrieved_at:new Date().toISOString(),items}
- if(cache&&items.length&&!meta.settlement_pending&&!meta.reserved_usd){
-  try{await cache.put(key,Response.json(result,{headers:{'Cache-Control':'max-age=86400'}}))}
-  catch{result.cache_write_failed=true}
- }
- return result
+ return {items}
+ }},e,send,cache)
 }
 
 export async function onRequest({request,env}){
@@ -126,13 +76,13 @@ export async function onRequest({request,env}){
  const {id,method,params}=msg
  if(id===undefined)return new Response(null,{status:202})
  const reply=payload=>Response.json({jsonrpc:'2.0',id,...payload},{headers:{'Cache-Control':'no-store'}})
- if(method==='initialize')return reply({result:{protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(params?.protocolVersion)?params.protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'seo-tool',version:'1.0.0'}}})
+ if(method==='initialize')return reply({result:{protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(params?.protocolVersion)?params.protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'seo-tool',version:'1.1.0'}}})
  if(method==='ping')return reply({result:{}})
- if(method==='tools/list')return reply({result:{tools:[tool]}})
+ if(method==='tools/list')return reply({result:{tools:[tool,...researchTools]}})
  if(method!=='tools/call')return reply({error:{code:-32601,message:'Unknown method'}})
- if(params?.name!==tool.name)return reply({error:{code:-32602,message:'Unknown tool'}})
+ if(params?.name!==tool.name&&!researchTools.some(t=>t.name===params?.name))return reply({error:{code:-32602,message:'Unknown tool'}})
  try{
-  const value=await query(params.arguments,env,fetch,globalThis.caches?.default)
+  const value=await (params.name===tool.name?query(params.arguments,env,fetch,globalThis.caches?.default):queryResearch(params.name,params.arguments,env,fetch,globalThis.caches?.default))
   return reply({result:{isError:['disabled','provider_error','budget_unavailable','budget_exhausted'].includes(value.mode),content:[{type:'text',text:JSON.stringify(value)}]}})
  }catch{return reply({error:{code:-32602,message:'Invalid query or cache unavailable'}})}
 }

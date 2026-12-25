@@ -1,0 +1,28 @@
+name: Sunny MCP release verification (read only)
+on:
+  push:
+    branches: [codex/sunny-seo-mcp-labs, main]
+    paths:
+      - 'functions/mcp.js'
+      - 'src/mcp/**'
+      - 'tests/remote-seo.test.mjs'
+      - 'scripts/sunny-mcp-release-check.py'
+      - '.github/workflows/sunny-mcp-release-check.yml'
+      - 'public/v2.html'
+      - 'docs/chatgpt-mcp.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check deployed commit, isolated bindings, anonymous rejection and shared ledger
+        run: python3 scripts/sunny-mcp-release-check.py
