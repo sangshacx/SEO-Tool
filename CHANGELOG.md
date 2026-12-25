@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### Verification
+
+- Sunny MCP 1.1：独立候选 d2ddf56 全仓隔离回归 809/809、Pages Functions、Cloudflare 预览隔离及生产预算只读检查通过。修复全球工具链接同站可移植性；未改动 WordPress 或生产数据库设置。发布后回读另记。
+
 ### Added
 
 - 远程私人 MCP 1.1.0 增加 `seo_competitor_keywords`、`seo_keyword_ideas`、`seo_keyword_suggestions`、`seo_search_intent`。保留 `seo_keywords`。
