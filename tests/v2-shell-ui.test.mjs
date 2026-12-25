@@ -10,6 +10,7 @@ test("loads the portable V2 shell assets", () => {
   assert.match(html, /href="\.\/v2-shell\.css"/);
   assert.match(html, /src="\.\/v2-shell\.js"/);
   assert.doesNotMatch(html, /seo-tool-dme\.pages\.dev/);
+  assert.match(html, /href="\/worldwide"/);
 });
 
 test("shell maps every existing tool group and keeps Content Brief secondary", () => {
