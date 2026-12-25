@@ -1,7 +1,7 @@
 name: Opportunities preview readiness (read only)
 on:
   push:
-    branches: [audit/opportunities-v05, codex/v3-audit-handover]
+    branches: [audit/opportunities-v05, codex/v3-audit-handover, codex/sunny-seo-mcp-labs]
     paths:
       - '.github/workflows/opportunities-preview-readiness.yml'
       - 'scripts/opportunities-preview-readiness.py'
